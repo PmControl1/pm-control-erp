@@ -535,3 +535,6 @@ email-delivery-failures*.jsonl
 # before the last deploy, for a manual rollback.
 .deploy-previous-image
 .maintenance.lock
+# End-to-end harness: run output and the test stack's generated secrets
+/harness/results/
+/harness/.state/
