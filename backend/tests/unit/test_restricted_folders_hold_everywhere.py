@@ -76,7 +76,10 @@ async def _user(session: AsyncSession, name: str) -> User:
 
 
 async def _document(session: AsyncSession, project: Project, category: str, owner: User, folder: Path) -> Document:
-    path = folder / f"{category}-{WORD}.pdf"
+    # Documents are stored under their project's own folder; downloads only
+    # serve blobs from there (or a shared store), never another project's.
+    path = folder / str(project.id) / f"{category}-{WORD}.pdf"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"%PDF-1.4 synthetic")
     doc = Document(
         project_id=project.id,
@@ -306,7 +309,10 @@ async def test_global_search_only_returns_the_callers_own_contacts(session: Asyn
 async def test_global_search_skips_modules_the_role_may_not_read(session: AsyncSession, world: World) -> None:
     # A role with no read permissions at all sees nothing, even in its own project.
     assert await _global(session, world.olivia, role="no-such-role", permissions=[]) == []
-    only_tasks = await _global(session, world.olivia, permissions=["tasks.read"])
+    # A role the registry grants nothing, so only the explicit list counts (with
+    # "editor" the result depended on whether another test had loaded the
+    # module permission registry first).
+    only_tasks = await _global(session, world.olivia, role="no-such-role", permissions=["tasks.read"])
     assert {r["module"] for r in only_tasks} <= {"tasks"}
     assert {r["module"] for r in await _global(session, world.olivia)} >= {"documents"}
 
