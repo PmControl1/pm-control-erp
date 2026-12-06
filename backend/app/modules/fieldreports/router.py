@@ -29,6 +29,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from app.core.file_signature import SIGNATURE_BYTES_REQUIRED
 from app.core.file_signature import detect as detect_signature
 from app.core.i18n import get_locale
 from app.core.upload_guards import reject_if_xlsx_bomb
@@ -578,7 +579,7 @@ async def import_field_reports_file(
     # magic bytes - but the size cap above still applies.
     is_excel = filename.endswith((".xlsx", ".xls"))
     if is_excel:
-        detected = detect_signature(content[:16])
+        detected = detect_signature(content[:SIGNATURE_BYTES_REQUIRED])
         # .xlsx is a ZIP container; legacy .xls is an OLE compound doc.
         allowed = {"zip"} if filename.endswith(".xlsx") else {"ole", "zip"}
         if detected not in allowed:

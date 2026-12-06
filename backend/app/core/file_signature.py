@@ -14,18 +14,40 @@ ZIP-based Office: XLSX / DOCX / PPTX), tabular (CSV, plain XML).
 Design constraints:
 - Pure stdlib - no python-magic / filetype / libmagic (libmagic on
   Windows is a pain; python-magic pulls native deps).
-- Reads at most 16 bytes. Safe to call on arbitrarily large files.
+- ``detect`` reads at most 64 bytes. Safe to call on arbitrarily large
+  files. ``find_executable`` looks further, into ZIP members and the OLE
+  directory, to name programs a container carries (AUD-026).
 - Returns a symbolic type token ("pdf", "zip", "ifc", …) rather than a
   MIME string so callers can match against a small enumerated set.
 """
 
 from __future__ import annotations
 
-from typing import Final
+import io
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import BinaryIO, Final
 
 # Minimum bytes needed to identify every format we check. Callers can
-# read this many upfront and pass the slice to ``detect``.
-SIGNATURE_BYTES_REQUIRED: Final[int] = 16
+# read this many upfront and pass the slice to ``detect``. 64 covers the
+# DOS header up to the PE offset at 0x3C (see ``_native_executable``).
+SIGNATURE_BYTES_REQUIRED: Final[int] = 64
+
+# Bytes plain text is made of: printable ASCII plus tab, CR and LF.
+_TEXT_BYTES: Final[frozenset[int]] = frozenset(range(0x20, 0x7F)) | {0x09, 0x0A, 0x0D}
+
+# Names Windows, macOS, Linux and the common script hosts will run. A file
+# with one of these names is refused at upload, and so is an archive that
+# carries one.
+EXECUTABLE_EXTENSIONS: Final[frozenset[str]] = frozenset(
+    {
+        ".exe", ".dll", ".com", ".scr", ".pif", ".cpl", ".sys", ".drv", ".ocx",
+        ".msi", ".msp", ".mst", ".appx", ".msix", ".application", ".gadget",
+        ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse",
+        ".ws", ".wsf", ".wsh", ".hta", ".reg", ".scf", ".lnk", ".inf",
+        ".sh", ".bash", ".command", ".jar", ".apk",
+    }
+)  # fmt: skip
 
 
 # Mach-O, thin binaries in either byte order and 32 or 64 bits.
@@ -37,15 +59,18 @@ _MACH_O_THIN: Final[frozenset[bytes]] = frozenset(
 def _native_executable(head: bytes) -> str | None:
     """Return ``exe``, ``elf`` or ``mach-o`` for a program, else ``None``.
 
-    - Windows (PE and DOS): "MZ", then a binary DOS header. Text that happens
-      to start with "MZ" has no NUL bytes in it, so the header test keeps it
-      out.
+    - Windows (PE and DOS): "MZ", then a binary DOS header. The loader needs
+      nothing but "MZ" and, at 0x3C, the offset of the PE header. A header of
+      text bytes only would put that offset past 538 MB (0x20202020), beyond
+      every upload cap here, so "MZ" followed by any non-text byte in the
+      first 64 is a program, NULs or not. Text that starts with "MZ" stays
+      text.
     - Linux and other Unix: 7F "ELF".
     - macOS: the four Mach-O magics, and the universal ("fat") header
       CA FE BA BE with a small architecture count. Java class files share
       that magic but carry a version of 45 or more there, and are left alone.
     """
-    if head[:2] == b"MZ" and b"\x00" in head[2:SIGNATURE_BYTES_REQUIRED]:
+    if head[:2] == b"MZ" and any(b not in _TEXT_BYTES for b in head[2:SIGNATURE_BYTES_REQUIRED]):
         return "exe"
     if head[:4] == b"\x7fELF":
         return "elf"
@@ -54,6 +79,16 @@ def _native_executable(head: bytes) -> str | None:
     if head[:4] in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf") and len(head) >= 8:
         if 0 < int.from_bytes(head[4:8], "big") < 45:
             return "mach-o"
+    return None
+
+
+def _script(head: bytes) -> str | None:
+    """Return ``shellscript`` or ``batch`` for a script a shell would run."""
+    text = head.lstrip(b"\xef\xbb\xbf")
+    if text.startswith(b"#!"):
+        return "shellscript"
+    if text.lstrip(b" \t\r\n")[:9].lower() == b"@echo off":
+        return "batch"
     return None
 
 
@@ -70,7 +105,7 @@ def detect(head: bytes) -> str | None:
     # - Native executables - checked first so that no renaming gets one
     # past an upload gate. Named rather than left as ``None``, because
     # ``None`` means "plain text, probably" and is let through.
-    native = _native_executable(head)
+    native = _native_executable(head) or _script(head)
     if native is not None:
         return native
 
@@ -159,11 +194,10 @@ ALLOWED_PHOTO_TYPES: Final[frozenset[str]] = frozenset({"jpeg", "png", "gif", "w
 
 # Signature tokens that must NEVER be stored even if the surrounding
 # allow-list would tolerate them. ``detect`` names native programs
-# (``exe``, ``elf``, ``mach-o``) whatever the file is called. Scripts and
-# installers are not told apart by their first bytes (a script is text, an
-# MSI is an OLE container), so the extension gate still covers those; the
-# names stay here so the upload sites need no change if the detector learns
-# them.
+# (``exe``, ``elf``, ``mach-o``) and scripts with a shebang or ``@echo off``
+# (``shellscript``, ``batch``) whatever the file is called;
+# ``find_executable`` adds installers (``msi``, an OLE container) and
+# archives that carry a program.
 BANNED_SIGNATURE_TOKENS: Final[frozenset[str]] = frozenset({"exe", "elf", "mach-o", "shellscript", "batch", "msi"})
 
 # Mapping from detector tokens to canonical IANA MIME types. Used by
@@ -242,6 +276,117 @@ def require(head: bytes, allowed: frozenset[str], *, filename: str | None = None
     return detected
 
 
+# Root-storage CLSIDs of Windows Installer packages, patches and transforms
+# ({000C1084,000C1086,000C1082}-0000-0000-C000-000000000046) as stored on disk.
+_INSTALLER_CLSIDS: Final[frozenset[bytes]] = frozenset(
+    bytes.fromhex(f"{code}0c00 0000 0000 c000 0000 0000 0046".replace(" ", "")) for code in ("8410", "8610", "8210")
+)
+_MAX_ZIP_MEMBERS: Final[int] = 5000
+_MAX_NESTED_ARCHIVE_BYTES: Final[int] = 32 * 1024 * 1024
+_MAX_ARCHIVE_DEPTH: Final[int] = 2
+
+
+def has_executable_extension(name: str) -> bool:
+    """True when any part of *name* (a path) ends in an executable extension."""
+    return any(
+        PurePosixPath(part).suffix.lower() in EXECUTABLE_EXTENSIONS for part in name.replace("\\", "/").split("/")
+    )
+
+
+def _ole_is_installer(fh: BinaryIO) -> bool:
+    """True when an OLE compound file is an MSI, MSP or MST package."""
+    fh.seek(0x1E)
+    shift = int.from_bytes(fh.read(2), "little")
+    if shift not in (9, 12):
+        return False
+    fh.seek(0x30)
+    first_dir_sector = int.from_bytes(fh.read(4), "little")
+    if first_dir_sector >= 0xFFFFFFFA:
+        return False
+    # The root storage is the first 128-byte directory entry; its CLSID sits at 0x50.
+    fh.seek((first_dir_sector + 1) * (1 << shift) + 0x50)
+    return fh.read(16) in _INSTALLER_CLSIDS
+
+
+def _executable_in_zip(fh: BinaryIO, depth: int) -> str | None:
+    """Name the first member of a ZIP that is, or carries, a program."""
+    try:
+        archive = zipfile.ZipFile(fh)
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return None
+    with archive:
+        for index, info in enumerate(archive.infolist()):
+            if index >= _MAX_ZIP_MEMBERS:
+                return f"{info.filename} (archive has more than {_MAX_ZIP_MEMBERS} entries)"
+            if has_executable_extension(info.filename):
+                return info.filename
+            if info.is_dir() or info.file_size == 0:
+                continue
+            try:
+                with archive.open(info) as member:
+                    head = member.read(SIGNATURE_BYTES_REQUIRED)
+                    inner = detect(head)
+                    if inner in BANNED_SIGNATURE_TOKENS:
+                        return info.filename
+                    if (
+                        inner in ("zip", "ole")
+                        and depth < _MAX_ARCHIVE_DEPTH
+                        and info.file_size <= _MAX_NESTED_ARCHIVE_BYTES
+                    ):
+                        nested = _find_executable(io.BytesIO(head + member.read()), depth + 1)
+                        if nested is not None:
+                            return f"{info.filename}/{nested}"
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, ValueError):
+                # Encrypted or an unsupported compression: the member can't be
+                # read here, and it can't be opened by the app either.
+                continue
+    return None
+
+
+def _find_executable(fh: BinaryIO, depth: int = 0) -> str | None:
+    fh.seek(0)
+    head = fh.read(SIGNATURE_BYTES_REQUIRED)
+    token = detect(head)
+    if token in BANNED_SIGNATURE_TOKENS:
+        return token
+    if token == "ole" and _ole_is_installer(fh):
+        return "msi"
+    if token == "zip":
+        member = _executable_in_zip(fh, depth)
+        if member is not None:
+            return f"zip:{member}" if depth == 0 else member
+    return None
+
+
+def find_executable(source: bytes | Path, filename: str | None = None) -> str | None:
+    """Return what makes *source* a program, or ``None`` when it is not one.
+
+    *source* is the whole upload, in memory or on disk. Beyond the first
+    bytes ``detect`` reads, this opens an OLE file's directory (an MSI is an
+    OLE container like a ``.doc``) and every ZIP member, one archive level
+    down, so a renamed ``setup.exe`` inside ``drawings.zip`` is found.
+    ``filename`` is checked against :data:`EXECUTABLE_EXTENSIONS` too.
+    """
+    if filename and has_executable_extension(filename):
+        return f"name:{PurePosixPath(filename.replace(chr(92), '/')).name}"
+    if isinstance(source, Path):
+        with source.open("rb") as fh:
+            return _find_executable(fh)
+    return _find_executable(io.BytesIO(source))
+
+
+def reject_executable(source: bytes | Path, filename: str | None = None) -> None:
+    """Raise :class:`FileSignatureMismatch` when *source* is or carries a program."""
+    found = find_executable(source, filename)
+    if found is not None:
+        label = f" ({filename})" if filename else ""
+        raise FileSignatureMismatch(
+            f"Executable or script content is not allowed{label}: {found}.",
+            filename=filename,
+            detected=found,
+        )
+
+
 if __name__ == "__main__":
     cases = [
         (b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00", "heic"),
@@ -255,6 +400,9 @@ if __name__ == "__main__":
         (b"random nonsense", None),
         (b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff", "exe"),
         (b"MZ is where the text starts", None),
+        (b"MZ\x90\x01\x03\x02\x04\x05\x06\x07\x08\x09\x0b\x0c\x0e\x0f", "exe"),
+        (b"#!/bin/sh\nrm -rf ~\n", "shellscript"),
+        (b"@ECHO OFF\r\ndel *.*", "batch"),
         (b"\x7fELF\x02\x01\x01\x00", "elf"),
         (b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01", "mach-o"),
         (b"<?xml version='1.0'?><svg/>", "xml"),

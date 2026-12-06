@@ -496,6 +496,30 @@ async def upload_attachment(
             detail=(f"Attachment exceeds {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB cap"),
         )
 
+    # Attachments are opaque (photos, video, PDFs, notes), so there is no
+    # allow-list, but a program, script or installer is never stored, nor an
+    # archive carrying one (AUD-026). The stored type comes from the bytes
+    # where they name one; the client's header is kept only for kinds the
+    # detector doesn't know (video) and never for one a browser would run.
+    from app.core.content_disposition import is_active_content
+    from app.core.file_signature import SIGNATURE_BYTES_REQUIRED, find_executable, mime_for_signature
+    from app.core.file_signature import detect as detect_signature
+
+    executable = find_executable(content, file.filename)
+    if executable is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Executable/script content is not allowed (detected: {executable}).",
+        )
+    detected = detect_signature(content[:SIGNATURE_BYTES_REQUIRED])
+    client_mime = file.content_type or "application/octet-stream"
+    if detected is not None:
+        stored_mime = mime_for_signature(detected)
+    elif is_active_content(client_mime, file.filename):
+        stored_mime = "application/octet-stream"
+    else:
+        stored_mime = client_mime
+
     ext = Path(file.filename or "attachment.bin").suffix or ".bin"
     ext = ext.replace("/", "").replace("\\", "")
     safe_name = f"{entry_id}_{uuid.uuid4().hex[:8]}{ext}"
@@ -519,7 +543,7 @@ async def upload_attachment(
     attachment = await service.register_attachment(
         entry_id,
         filename=file.filename or safe_name,
-        mime_type=file.content_type or "application/octet-stream",
+        mime_type=stored_mime,
         size_bytes=len(content),
         storage_key=relative_path,
         uploaded_by=field_session.user_id,
