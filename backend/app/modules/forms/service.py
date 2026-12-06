@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import io
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -13,7 +12,6 @@ from typing import Any
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.content_disposition import attachment_disposition
 from app.core.json_merge import merge_metadata
 from app.modules.forms.formula import compute_formulas
 from app.modules.forms.models import FormSubmission, FormTemplate
@@ -272,8 +270,8 @@ class FormsService:
     def build_submission_pdf(self, submission: FormSubmission) -> tuple[bytes, str]:
         """Render a completed (or draft) submission to a simple PDF.
 
-        Uses only the standard library so the export needs no extra dependency,
-        mirroring the tendering package export. Returns ``(pdf_bytes, filename)``.
+        Laid out by ``app.core.text_pdf`` in a Unicode font. Returns
+        ``(pdf_bytes, filename)``.
         """
         lines = _submission_pdf_lines(submission)
         pdf = _render_text_pdf(lines)
@@ -430,67 +428,11 @@ def _format_answer(ftype: str, value: Any) -> str:
 
 
 def _render_text_pdf(lines: list[str]) -> bytes:
-    """Build a minimal single-page text PDF from ``lines`` using only stdlib.
+    """Lay the submission lines out as a PDF in a Unicode font (see app.core.text_pdf).
 
-    A pared-down version of the tendering package export: one Courier text
-    stream, fixed 12pt leading, clipped to the page. Enough for a clean,
-    printable record without pulling in reportlab.
+    The stdlib Courier/latin-1 page this replaced printed Cyrillic as ``?`` and
+    clipped everything past the first page.
     """
-    buf = io.BytesIO()
+    from app.core.text_pdf import render_lines_pdf
 
-    def _w(text: str) -> None:
-        buf.write(text.encode("latin-1", errors="replace"))
-
-    offsets: list[int] = []
-
-    def _obj() -> int:
-        idx = len(offsets) + 1
-        offsets.append(buf.tell())
-        _w(f"{idx} 0 obj\n")
-        return idx
-
-    y = 780
-    stream_lines: list[str] = ["BT", "/F1 10 Tf"]
-    for line in lines:
-        safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-        stream_lines.append(f"1 0 0 1 40 {y} Tm")
-        stream_lines.append(f"({safe}) Tj")
-        y -= 14
-        if y < 40:
-            break
-    stream_lines.append("ET")
-    stream_content = "\n".join(stream_lines)
-
-    _w("%PDF-1.4\n")
-    _obj()
-    _w("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
-    _obj()
-    _w("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
-    _obj()
-    _w(
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-        "/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
-    )
-    _obj()
-    _w(f"<< /Length {len(stream_content)} >>\nstream\n{stream_content}\nendstream\nendobj\n")
-    _obj()
-    _w("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n")
-
-    xref_offset = buf.tell()
-    _w("xref\n")
-    _w(f"0 {len(offsets) + 1}\n")
-    _w("0000000000 65535 f \n")
-    for off in offsets:
-        _w(f"{off:010d} 00000 n \n")
-    _w("trailer\n")
-    _w(f"<< /Size {len(offsets) + 1} /Root 1 0 R >>\n")
-    _w("startxref\n")
-    _w(f"{xref_offset}\n")
-    _w("%%EOF\n")
-
-    return buf.getvalue()
-
-
-# Re-exported so the router can build the download header without importing the
-# content_disposition module directly.
-__all__ = ["FormsService", "attachment_disposition", "seed_starter_templates_if_empty"]
+    return render_lines_pdf(lines)
