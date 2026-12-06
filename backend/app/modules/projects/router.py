@@ -203,6 +203,9 @@ async def _verify_project_access(
     summary="Create project",
     description="Create a new construction project. Sets the current user as owner. "
     "Uses the Bulgarian market, EUR currency and Bulgarian locale automatically.",
+    # Same bar as importing a bundle as a new project: a viewer may not
+    # create projects (they become the owner of what they create).
+    dependencies=[Depends(RequirePermission("projects.create"))],
 )
 async def create_project(
     data: BulgariaProjectCreate,

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from app.core.partner_pack import discovery, scope
 from app.core.partner_pack import router as packs_router
 from app.core.partner_pack.manifest import PartnerPackManifest
-from app.dependencies import get_current_user_id
+from app.dependencies import get_current_user_id, get_current_user_payload
 from app.modules.projects import router as projects_router
 from app.modules.projects.models import Project
 from app.modules.projects.schemas import BulgariaProjectCreate, ProjectCreate, ProjectUpdate
@@ -44,7 +44,10 @@ def project_api() -> tuple[TestClient, AsyncMock]:
 
     service.create_project.side_effect = create
     app.include_router(projects_router.router, prefix="/projects")
-    app.dependency_overrides[get_current_user_id] = lambda: str(uuid.uuid4())
+    user_id = str(uuid.uuid4())
+    app.dependency_overrides[get_current_user_id] = lambda: user_id
+    # Creating a project needs projects.create (editor and above).
+    app.dependency_overrides[get_current_user_payload] = lambda: {"sub": user_id, "role": "editor", "permissions": ["projects.create"]}
     app.dependency_overrides[projects_router._get_service] = lambda: service
     return TestClient(app), service.create_project
 
