@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import (
     CurrentUserId,
@@ -112,12 +112,20 @@ async def soft_delete(
     service: FileTrashService = Depends(_get_service),
 ) -> TrashItemResponse:
     await verify_project_access(payload.project_id, user_id, session)
+    # The server snapshots the live row itself. A snapshot sent by the client
+    # would be restored as a row (into whatever project it names) and purged
+    # as a file path, so it is never taken over HTTP.
+    if payload.payload is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="payload is not accepted; the server snapshots the file itself",
+        )
     row = await service.soft_delete(
         project_id=payload.project_id,
         kind=payload.kind,
         original_id=payload.original_id,
         canonical_name=payload.canonical_name,
-        payload=payload.payload,
+        payload=None,
         retention_days=payload.retention_days,
         actor_id=_safe_user_uuid(user_id),
     )

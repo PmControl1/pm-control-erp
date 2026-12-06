@@ -216,11 +216,22 @@ class FileTrashService:
             except (ValueError, TypeError):
                 pk_value = original_id
             original_row = await self.session.get(model, pk_value)
-            if original_row is None:
+            # The caller was checked against ``project_id`` only, so the row
+            # must belong to that project: otherwise a member of one project
+            # could trash any file of another by naming its id. Same 404 as
+            # a missing row, so other projects' ids cannot be probed.
+            row_project = getattr(original_row, "project_id", None) if original_row is not None else None
+            if original_row is None or row_project is None or str(row_project) != str(project_id):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Original {kind} row not found: {original_id}",
                 )
+            # Deleting from a restricted folder needs write on that folder,
+            # the bar the document delete endpoint already sets.
+            if kind == "document" and actor_id is not None:
+                from app.modules.documents.access import require_document_access
+
+                await require_document_access(self.session, original_row, actor_id, action="write")
             snapshot = _serialise_row(original_row)
         else:
             # Caller pre-snapshotted (no live row to delete). Reject a
@@ -314,6 +325,10 @@ class FileTrashService:
 
         # Build the ORM row using only attributes the model accepts.
         clean = {k: v for k, v in payload.items() if k in column_types}
+        # Restore into the project the trash row belongs to - the one the
+        # caller was checked against - never one the snapshot names.
+        if "project_id" in column_types:
+            clean["project_id"] = row.project_id
 
         # Guard against an incomplete snapshot (e.g. a legacy / synthetic
         # trash row whose payload never carried the kind's NOT NULL
@@ -366,6 +381,13 @@ class FileTrashService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Invalid purge confirmation token",
             )
+        # "Delete forever" removes the file too, as the retention job does;
+        # before, only the row went and the file stayed on disk with nothing
+        # pointing at it. A restored item's file is live again, so keep it.
+        if row.restored_at is None:
+            payload = row.payload_json if isinstance(row.payload_json, dict) else {}
+            for path in _candidate_storage_paths(payload):
+                _delete_storage_file(path)
         await self.repo.delete(trash_id)
 
 
@@ -405,11 +427,23 @@ def _delete_storage_file(path: str) -> bool:
     False on a hard OSError (permission, in-use, etc.).
     """
     import os
+    from pathlib import Path
+
+    from app.core.storage import is_within_safe_root
+    from app.modules.documents.service import UPLOAD_BASE
 
     try:
-        if os.path.exists(path):
-            os.unlink(path)
-            logger.debug("file_trash purge: removed %s", path)
+        # Only ever delete inside the platform's data roots. The path comes
+        # from a JSON snapshot, and resolving first means neither a path
+        # outside the roots nor a symlink inside them can aim the purge at
+        # some other file on the server.
+        target = Path(path).resolve()
+        if not is_within_safe_root(target, extra_roots=[Path(UPLOAD_BASE).resolve()]):
+            logger.warning("file_trash purge: refusing to delete outside the data roots: %s", path)
+            return False
+        if target.is_file():
+            os.unlink(target)
+            logger.debug("file_trash purge: removed %s", target)
         return True
     except OSError:
         logger.warning("file_trash purge: could not unlink %s", path, exc_info=True)
