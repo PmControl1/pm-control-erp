@@ -43,6 +43,10 @@ from app.modules.legal_entities.validators import Issue
 router = APIRouter(tags=["legal-entities"])
 
 _MANAGE = Depends(RequirePermission("legal_entities.manage"))
+# Reads needed only a session (AUD-022). They now need the declared read
+# permission, viewer+ by default so the finance filters keep working, which an
+# operator can raise in the permission matrix.
+_READ = Depends(RequirePermission("legal_entities.read"))
 
 
 def _branch_response(branch: Branch, warnings: list[Issue]) -> BranchResponse:
@@ -51,7 +55,7 @@ def _branch_response(branch: Branch, warnings: list[Issue]) -> BranchResponse:
     return out
 
 
-@router.get("/entities/", response_model=LegalEntityListResponse)
+@router.get("/entities/", response_model=LegalEntityListResponse, dependencies=[_READ])
 async def list_entities(
     session: SessionDep,
     _user_id: CurrentUserId,
@@ -61,7 +65,7 @@ async def list_entities(
     return LegalEntityListResponse(items=[LegalEntityResponse.model_validate(e) for e in items], total=len(items))
 
 
-@router.get("/entities/default", response_model=LegalEntityResponse | None)
+@router.get("/entities/default", response_model=LegalEntityResponse | None, dependencies=[_READ])
 async def get_default_entity(session: SessionDep, _user_id: CurrentUserId) -> LegalEntityResponse | None:
     entity = await LegalEntityService(session).default_entity()
     return LegalEntityResponse.model_validate(entity) if entity is not None else None
@@ -78,7 +82,7 @@ async def create_entity(data: LegalEntityCreate, session: SessionDep, _user_id: 
     return LegalEntityResponse.model_validate(entity)
 
 
-@router.get("/entities/{entity_id}", response_model=LegalEntityResponse)
+@router.get("/entities/{entity_id}", response_model=LegalEntityResponse, dependencies=[_READ])
 async def get_entity(entity_id: uuid.UUID, session: SessionDep, _user_id: CurrentUserId) -> LegalEntityResponse:
     return LegalEntityResponse.model_validate(await LegalEntityService(session).get_entity(entity_id))
 
