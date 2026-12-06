@@ -8,11 +8,9 @@ name: PM CI
 #   typecheck full TypeScript diagnostics in memory-bounded compiler batches
 #   image     builds and smoke-tests the production image on PRs, publishes on main
 #
-# The `changes` job skips the backend or frontend half when a change does not
-# touch it, so a frontend-only fix does not pay for six backend shards. That
-# matters while the repository is private: GitHub's free plan gives a private
-# repository a fixed number of Actions minutes a month, and one full run costs
-# a few hours of runner time across the shards.
+# On a pull request the `changes` job skips the backend or frontend half when
+# the PR does not touch it, so a frontend-only fix does not pay for six backend
+# shards. A push to main always runs everything: it is what publishes :main.
 
 on:
   push:
@@ -21,9 +19,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: pmpm-ci-${{ github.ref }}
   # A newer push to the same pull request makes the older run worthless.
-  # On main every push gets its own verdict and its own image.
+  # On main every push needs its own verdict, so its sha is the group:
+  # cancel-in-progress: false alone is not enough, because GitHub keeps only
+  # one *pending* run per group and drops the rest, which once let merges
+  # reach :main with no backend test at all (AUD-009).
+  group: pmpm-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -46,14 +47,14 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           base=""
+          # Only a pull request may narrow the run to what it changed. A push
+          # to main tests everything: it publishes :main, and a diff against
+          # the previous push alone misses whatever earlier runs never tested.
           if [ "$EVENT" = "pull_request" ]; then
             base="$PR_BASE"
-          elif [ "$EVENT" = "push" ] && [ "${PUSH_BEFORE:-0000000000000000000000000000000000000000}" != "0000000000000000000000000000000000000000" ]; then
-            base="$PUSH_BEFORE"
           fi
 
           backend=true
@@ -171,7 +172,9 @@ jobs:
             exit 1
           fi
           r="${{ needs.backend.result }}"
-          if [ "$r" = "success" ] || [ "$r" = "skipped" ]; then
+          # "skipped" passes only when the change filter chose to skip the
+          # backend, not when the shards never ran for some other reason.
+          if [ "$r" = "success" ] || { [ "$r" = "skipped" ] && [ "${{ needs.changes.outputs.backend }}" = "false" ]; }; then
             echo "Backend: $r"
           else
             echo "::error::Backend shards: $r"
@@ -249,17 +252,24 @@ jobs:
 
   image:
     name: Docker image
-    needs: [backend-result, frontend, typecheck, deployment]
+    needs: [changes, backend-result, frontend, typecheck, deployment]
+    # One publish at a time on main, so the tip check below and the push of
+    # :main cannot interleave with another run's.
+    concurrency:
+      group: pmpm-image-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+      cancel-in-progress: false
     # PR images are local validation artifacts. Only main may publish, and
     # publication requires every applicable check, including TypeScript.
     if: >-
       ${{ !cancelled()
           && needs.backend-result.result == 'success'
           && needs.deployment.result == 'success'
-          && (needs.frontend.result == 'success' || needs.frontend.result == 'skipped')
+          && (needs.frontend.result == 'success'
+              || (needs.frontend.result == 'skipped' && needs.changes.outputs.frontend == 'false'))
           && (github.event_name == 'pull_request'
               || (github.ref == 'refs/heads/main'
-                  && (needs.typecheck.result == 'success' || needs.typecheck.result == 'skipped'))) }}
+                  && (needs.typecheck.result == 'success'
+                      || (needs.typecheck.result == 'skipped' && needs.changes.outputs.frontend == 'false')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -319,19 +329,24 @@ jobs:
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         env:
           IMAGE: ${{ steps.name.outputs.image }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker push "$IMAGE:main"
-
-      - name: Summary
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-        run: |
+          # main runs no longer drop each other, so an older run can finish
+          # after a newer one. Move :main only while this commit is still the
+          # tip of main; otherwise the newer run publishes it.
+          tip="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            docker push "$IMAGE:main"
+            moved="\`$IMAGE:main\` and "
+          else
+            echo "::notice::main has moved on to ${tip:0:9}; published sha-${GITHUB_SHA:0:9} only, not :main"
+            moved=""
+          fi
           {
             echo "### Image pushed"
             echo ""
-            echo "- \`${{ steps.name.outputs.image }}:main\`"
-            echo "- \`${{ steps.name.outputs.image }}:sha-${{ github.sha }}\`"
+            echo "${moved}\`$IMAGE:sha-$GITHUB_SHA\`"
             echo ""
             echo "On the server: \`cd /opt/pmpm && ./deploy.sh\`"
           } >> "$GITHUB_STEP_SUMMARY"
-
