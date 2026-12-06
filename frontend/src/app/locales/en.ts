@@ -16817,6 +16817,8 @@ const resource = {
     "login.feat_ai_title": "AI-assisted, human-confirmed",
     "login.feat_ai": "Smart suggestions with confidence scores. You always have the final say.",
     "login.workspace_tagline": "Professional construction project workspace",
+    "login.licence_and_source": "AGPL-3.0 · Source code",
+    "about.licence_title": "Licence and credits",
     // --- /LoginPage i18n backfill ---
 
     // --- Pricing engine polish (Wave 8) ---

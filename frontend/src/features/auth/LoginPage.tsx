@@ -31,7 +31,7 @@ import { safeNextPath } from './nextPath';
 import { MARKET_UI_LANGUAGES as SUPPORTED_LANGUAGES } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { useThemeStore } from '@/stores/useThemeStore';
-import { BRAND_NAME, TEST_BUILD } from '@/shared/brand';
+import { BRAND_NAME, BRAND_SOURCE_URL, TEST_BUILD } from '@/shared/brand';
 
 /* Segmented theme switch (Light / Dark / System) for the login page. */
 function ThemeSwitch() {
@@ -1074,6 +1074,20 @@ export function LoginPage() {
               treatment (v{APP_VERSION}). */}
           <div className="mt-3 text-center text-2xs font-mono text-content-quaternary/80 tabular-nums">
             v{APP_VERSION}
+          </div>
+          {/* AGPL-3.0 sections 5(d) and 13: the licence and the source offer
+              reach signed-out users too, since /about needs a sign-in. Shown in
+              every build, unlike the upstream links gated above. */}
+          <div className="mt-1 text-center text-2xs text-content-quaternary/80">
+            <a
+              data-licence-notice
+              href={BRAND_SOURCE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-content-secondary transition-colors"
+            >
+              {t('login.licence_and_source', { defaultValue: 'AGPL-3.0 · Source code' })}
+            </a>
           </div>
         </div>
       </div>

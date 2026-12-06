@@ -3285,26 +3285,27 @@ def create_app() -> FastAPI:
 
     @app.get("/api/source", tags=["System"])
     async def source_code() -> dict:
-        """AGPL-3.0 Source Code Disclosure.
+        """AGPL-3.0 source offer (section 13) for the version this server runs.
 
-        As required by AGPL-3.0, this endpoint provides access to the
-        complete corresponding source code of this application.
-        DataDrivenConstruction · OpenConstructionERP · DDC-CWICR-OE-2026
+        Points at this product's own repository, which holds the complete
+        corresponding source including its modifications, and credits the
+        upstream project it is based on.
         """
         return {
             "license": "AGPL-3.0",
-            "source_code": "https://github.com/datadrivenconstruction/OpenConstructionERP",
-            "copyright": "Copyright (c) 2026 Artem Boiko / DataDrivenConstruction",
+            "license_url": "https://www.gnu.org/licenses/agpl-3.0.html",
+            "source_code": settings.source_code_url,
+            "version": settings.app_version,
+            "modified": True,
             "notice": (
-                "This software is licensed under AGPL-3.0. "
-                "If you modify and deploy this software, you MUST make your "
-                "complete source code available to all users under the same license. "
-                "For commercial licensing without AGPL obligations, contact: "
-                "datadrivenconstruction.io/contact-support/"
+                f"{settings.app_name} is free software under the GNU Affero General Public "
+                "License v3.0. It is a modified version of OpenConstructionERP. The complete "
+                f"corresponding source code of this version is available at {settings.source_code_url}."
             ),
-            "projects": {
-                "CWICR": "https://github.com/datadrivenconstruction/OpenConstructionEstimate-DDC-CWICR",
-                "cad2data": "https://github.com/datadrivenconstruction/cad2data-Revit-IFC-DWG-DGN-pipeline-with-conversion-validation-qto",
+            "upstream": {
+                "name": "OpenConstructionERP",
+                "source_code": "https://github.com/datadrivenconstruction/OpenConstructionERP",
+                "copyright": "Copyright (c) 2026 Artem Boiko / DataDrivenConstruction",
             },
         }
 
@@ -3510,7 +3511,7 @@ def create_app() -> FastAPI:
             registration_mode=settings.registration_mode,
             analytics_bundled=False,
             license_name="AGPL-3.0",
-            repository="https://github.com/datadrivenconstruction/OpenConstructionERP",
+            repository=settings.source_code_url,
         )
 
     def _semver_tuple(v: str) -> tuple[int, ...]:

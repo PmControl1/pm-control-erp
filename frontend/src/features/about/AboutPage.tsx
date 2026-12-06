@@ -3,7 +3,7 @@
 // Modified 2026 for PM Project Management: upstream's About page (project
 // story, sponsors, donation and community links) is replaced by the product
 // identity, the licence notice and the upstream credit that AGPL-3.0 and the
-// upstream trademark policy call for.
+// upstream trademark policy call for. They show in every build.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
@@ -15,7 +15,6 @@ import {
   BRAND_NAME,
   BRAND_SOURCE_URL,
   BRAND_SUPPORT_EMAIL,
-  TEST_BUILD,
   UPSTREAM_AUTHOR,
   UPSTREAM_NAME,
   UPSTREAM_SOURCE_URL,
@@ -40,12 +39,10 @@ export function AboutPage() {
             <h2 className="text-2xl font-bold text-content-primary tracking-tight">{BRAND_NAME}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-content-tertiary">
               <span className="font-mono">v{APP_VERSION}</span>
-              {!TEST_BUILD && (
-                <>
-                  <span>&middot;</span>
-                  <Badge variant="blue" size="sm">AGPL-3.0</Badge>
-                </>
-              )}
+              {/* AGPL-3.0 section 5(d) and 13: the notice and the source offer
+                  show in every build, internal ones included. */}
+              <span>&middot;</span>
+              <Badge variant="blue" size="sm">AGPL-3.0</Badge>
             </div>
             {BRAND_SUPPORT_EMAIL && (
               <p className="mt-2 text-sm text-content-secondary">
@@ -82,7 +79,7 @@ function ReleaseDetails() {
 
   return (
     <>
-      {!TEST_BUILD && <Card>
+      <Card>
         <h3 className="text-base font-semibold text-content-primary mb-3">
           {t('about.licence_title', { defaultValue: 'Licence and credits' })}
         </h3>
@@ -98,8 +95,9 @@ function ReleaseDetails() {
             >
               {UPSTREAM_NAME}
             </a>
-            , Copyright &copy; 2026 {UPSTREAM_AUTHOR}. This product is not affiliated with, endorsed
-            by, or sponsored by DataDrivenConstruction.
+            , Copyright &copy; 2026 {UPSTREAM_AUTHOR}. This version was modified for {BRAND_NAME} in
+            2026. This product is not affiliated with, endorsed by, or sponsored by
+            DataDrivenConstruction.
           </p>
           <p>
             This program is free software: you can redistribute it and/or modify it under the terms
@@ -139,14 +137,14 @@ function ReleaseDetails() {
             )}
           </p>
         </div>
-      </Card>}
+      </Card>
 
-      {!TEST_BUILD && <Card>
+      <Card>
         <h3 className="text-base font-semibold text-content-primary mb-3">
           {t('about.third_party_title', { defaultValue: 'Third-party software' })}
         </h3>
         <ThirdPartyLicenses />
-      </Card>}
+      </Card>
 
       <Card>
         <div className="p-2" data-changelog-anchor>
