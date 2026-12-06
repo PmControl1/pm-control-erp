@@ -359,3 +359,20 @@ async def test_an_email_link_serves_only_files_inside_the_data_roots(
         with pytest.raises(HTTPException) as denied:
             await _open()
         assert denied.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_shared_svg_downloads_instead_of_running_as_a_page(
+    session: AsyncSession, world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # AUD-025: the share route served every image/* inline, SVG included.
+    monkeypatch.setattr(documents_service, "UPLOAD_BASE", tmp_path)
+    for name, expected in (("plan.svg", "attachment"), ("site.png", "inline")):
+        target = Path(world.drawing.file_path).with_name(name)
+        target.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')
+        world.drawing.file_path = str(target)
+        world.drawing.name = name
+        await session.flush()
+        token = (await _email_link(session, world.drawing, world.olivia)).url.rsplit("/", 1)[1]
+        response = await projects_router.get_share_file(token=token, session=session, settings=get_settings())
+        assert response.headers["content-disposition"].startswith(expected), name

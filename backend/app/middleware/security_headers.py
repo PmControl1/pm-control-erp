@@ -21,6 +21,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.core.content_disposition import is_active_content
+
 logger = logging.getLogger(__name__)
 
 _HTTPS_ORIGIN = re.compile(r"^https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?$")
@@ -45,6 +47,12 @@ def parse_csp_connect_extra(raw: str | None) -> list[str]:
         else:
             logger.warning("OE_CSP_CONNECT_SRC_EXTRA: ignoring invalid origin %r", origin)
     return origins
+
+
+_SANDBOX_CSP = (
+    "sandbox; default-src 'none'; img-src 'self' data: blob:; "
+    "style-src 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'self'"
+)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -152,12 +160,22 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # IMPORTANT: don't apply to /api/docs or /api/redoc - they need
         # inline scripts from CDN-hosted Swagger UI.
         path = request.url.path
-        if not (
+        is_docs = (
             path.startswith("/docs")
             or path.startswith("/redoc")
             or path.startswith("/api/docs")
             or path.startswith("/api/redoc")
-        ):
+        )
+        if not is_docs and path.startswith("/api/") and is_active_content(response.headers.get("content-type")):
+            # An API response a browser would run as a page (HTML, SVG, XML) is
+            # either an uploaded file or a rendered report the app shows in a
+            # sandboxed iframe via srcdoc. Neither needs script, and an uploaded
+            # one must not get it under the app's own origin, so it is opened
+            # sandboxed with nothing allowed but its own styles and images
+            # (AUD-025). This replaces the SPA policy, whose 'unsafe-inline'
+            # would let an <svg onload> run.
+            response.headers["Content-Security-Policy"] = _SANDBOX_CSP
+        elif not is_docs:
             response.headers.setdefault("Content-Security-Policy", self._csp)
 
         # HSTS - only over HTTPS, to avoid pinning insecure local dev.

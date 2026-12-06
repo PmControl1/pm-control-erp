@@ -52,6 +52,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from app.core.content_disposition import may_serve_inline
 from app.core.rate_limiter import client_identifier, registration_limiter, upload_limiter
 from app.dependencies import CurrentUserId, RequirePermission, SessionDep
 from app.modules.bim_hub import file_storage as bim_file_storage
@@ -612,7 +613,7 @@ async def portal_me_document_content(
     )
 
     media_type = row.mime_type or mimetypes.guess_type(row.name)[0] or "application/octet-stream"
-    inline = media_type.split("/", 1)[0] in {"video", "audio", "image"}
+    inline = may_serve_inline(media_type, row.name)
     return FileResponse(
         path,
         media_type=media_type,
