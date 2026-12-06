@@ -930,12 +930,17 @@ class UserService:
         full_name: str,
         auto_create: bool = True,
         role_from_groups: str | None = None,
+        email_verified: bool = False,
     ) -> TokenResponse:
         """Authenticate via OIDC: find or create user by oidc_sub, issue tokens.
 
         When *role_from_groups* is set (resolved from the OIDC_GROUP_ROLE_MAP
         configuration), it is applied to the user on every login so that group
         membership changes in Keycloak propagate without manual intervention.
+
+        An existing local account is linked by email only when the provider
+        says it verified that email; otherwise anyone who can set that address
+        on an IdP account would take the local account over (AUD-040).
         """
         from sqlalchemy import select
 
@@ -947,6 +952,11 @@ class UserService:
         if user is None:
             # Try matching by email
             user = await self.user_repo.get_by_email(email)
+            if user is not None and not email_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="The identity provider has not verified this email address.",
+                )
             if user is not None:
                 # Link existing account to OIDC
                 user.oidc_sub = oidc_sub
@@ -969,16 +979,18 @@ class UserService:
                 )
                 self.session.add(user)
                 await self.session.flush()
-        else:
-            # Existing OIDC user - sync role from groups on every login
-            if role_from_groups and user.role != role_from_groups:
-                user.role = role_from_groups
-                await self.session.flush()
             else:
+                # The refusal used to hang off the role-sync below, so every
+                # returning SSO user whose role was unchanged got 403, and
+                # this case fell through to ``None.is_active`` (AUD-040).
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="No matching account found and auto-creation is disabled.",
                 )
+        elif role_from_groups and user.role != role_from_groups:
+            # Existing OIDC user - sync role from groups on every login
+            user.role = role_from_groups
+            await self.session.flush()
 
         if not user.is_active:
             raise HTTPException(

@@ -32,6 +32,7 @@ import { MARKET_UI_LANGUAGES as SUPPORTED_LANGUAGES } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { BRAND_NAME, BRAND_SOURCE_URL, TEST_BUILD } from '@/shared/brand';
+import { buildOidcAuthorizeUrl } from './oidcFlow';
 
 /* Segmented theme switch (Light / Dark / System) for the login page. */
 function ThemeSwitch() {
@@ -905,13 +906,10 @@ export function LoginPage() {
                   className="w-full"
                   icon={<ShieldCheck size={16} />}
                   onClick={() => {
-                    const params = new URLSearchParams({
-                      client_id: oidcConfig.client_id,
-                      response_type: 'code',
-                      scope: oidcConfig.scopes,
-                      redirect_uri: `${window.location.origin}/auth/oidc/callback`,
+                    // state + PKCE, checked on the way back (AUD-040).
+                    void buildOidcAuthorizeUrl(oidcConfig, window.location.origin).then((url) => {
+                      window.location.href = url;
                     });
-                    window.location.href = `${oidcConfig.issuer_url}/protocol/openid-connect/auth?${params}`;
                   }}
                 >
                   {t('auth.sso_login', { defaultValue: 'Sign in with SSO' })}

@@ -34,6 +34,7 @@ Endpoints:
     PATCH /{id}                 - Update user (admin only)
 """
 
+import re
 import uuid
 from typing import Any, Literal
 
@@ -435,6 +436,8 @@ async def refresh(
 
 # ── OIDC / Keycloak authentication ─────────────────────────────────────────
 
+_PKCE_VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
+
 
 @router.get("/auth/oidc/config/")
 async def oidc_config() -> dict:
@@ -464,13 +467,23 @@ async def oidc_callback(
     """Exchange an OIDC authorization code for local JWT tokens.
 
     The frontend redirects the user to the OIDC provider's authorization
-    endpoint. After consent, the provider redirects back with an authorization
-    code. The frontend POSTs that code here, and this endpoint:
+    endpoint with a random ``state`` and a PKCE S256 challenge, both kept in
+    the tab's sessionStorage. After consent, the provider redirects back with
+    an authorization code; the frontend checks ``state`` and POSTs the code
+    with its PKCE ``code_verifier`` here, and this endpoint:
 
-    1. Exchanges it for an ID token at the provider's token endpoint.
-    2. Validates the ID token signature and claims.
-    3. Finds or creates a local User matched by ``oidc_sub``.
-    4. Issues local JWT access + refresh tokens.
+    1. Reads the provider's discovery document and checks its ``issuer`` is
+       the configured one.
+    2. Exchanges the code (with the verifier) at the token endpoint, over the
+       back channel with the client secret.
+    3. Reads the claims from the userinfo endpoint with that access token.
+    4. Finds or creates a local User matched by ``oidc_sub``.
+    5. Issues local JWT access + refresh tokens.
+
+    The verifier is required: a code minted in someone else's browser can't
+    be redeemed without the verifier that browser kept, which is what stops a
+    crafted callback link from signing a victim into the attacker's account
+    (login CSRF, AUD-040).
     """
     from app.config import get_settings
 
@@ -481,8 +494,14 @@ async def oidc_callback(
     body = await request.json()
     code = body.get("code", "")
     redirect_uri = body.get("redirect_uri", "")
+    code_verifier = body.get("code_verifier", "")
     if not code:
         raise HTTPException(status_code=400, detail="Authorization code is required.")
+    # RFC 7636: 43-128 characters from the unreserved set.
+    if not isinstance(code_verifier, str) or not _PKCE_VERIFIER.fullmatch(code_verifier):
+        raise HTTPException(status_code=400, detail="A PKCE code_verifier is required.")
+    if not isinstance(redirect_uri, str) or not redirect_uri.endswith("/auth/oidc/callback"):
+        raise HTTPException(status_code=400, detail="Unexpected redirect_uri.")
 
     import httpx
 
@@ -493,16 +512,27 @@ async def oidc_callback(
         if disc_resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Could not reach OIDC provider.")
         disc = disc_resp.json()
+        # OpenID Connect Discovery 1.0 section 4.3: the document must name the
+        # issuer it was fetched for, so a misrouted or spoofed answer can't
+        # send the code and client secret elsewhere.
+        if not isinstance(disc, dict) or str(disc.get("issuer", "")).rstrip("/") != s.oidc_issuer_url.rstrip("/"):
+            raise HTTPException(status_code=502, detail="OIDC provider issuer does not match the configuration.")
+        token_endpoint = disc.get("token_endpoint", "")
+        userinfo_endpoint = disc.get("userinfo_endpoint", "")
+        if not all(isinstance(u, str) and u.startswith("https://") for u in (token_endpoint, userinfo_endpoint)):
+            if not s.oidc_issuer_url.startswith("http://"):
+                raise HTTPException(status_code=502, detail="OIDC provider endpoints must use HTTPS.")
 
         # Exchange code for tokens
         token_resp = await client.post(
-            disc["token_endpoint"],
+            token_endpoint,
             data={
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": redirect_uri,
                 "client_id": s.oidc_client_id,
                 "client_secret": s.oidc_client_secret,
+                "code_verifier": code_verifier,
             },
         )
         if token_resp.status_code != 200:
@@ -511,7 +541,7 @@ async def oidc_callback(
 
         # Fetch userinfo
         userinfo_resp = await client.get(
-            disc["userinfo_endpoint"],
+            userinfo_endpoint,
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
         if userinfo_resp.status_code != 200:
@@ -547,6 +577,7 @@ async def oidc_callback(
         full_name=name,
         auto_create=s.oidc_auto_create_users,
         role_from_groups=role_from_groups,
+        email_verified=userinfo.get("email_verified") is True,
     )
 
 
