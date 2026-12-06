@@ -400,11 +400,20 @@ async def test_soft_delete_needs_write_on_a_restricted_folder(session: AsyncSess
     team = Team(project_id=project_id, name="Default", is_default=True)
     session.add(team)
     await session.flush()
-    session.add_all([TeamMembership(team_id=team.id, user_id=member.id), TeamMembership(team_id=team.id, user_id=granted.id)])
+    session.add_all(
+        [TeamMembership(team_id=team.id, user_id=member.id), TeamMembership(team_id=team.id, user_id=granted.id)]
+    )
     await session.flush()
     # A grant to someone else restricts the contract folder; ``member`` has none.
-    await grant_permission(session, project_id=project_id, user_id=granted.id, scope_kind="document",
-                           scope_path="contract", role="viewer", granted_by=owner_id)
+    await grant_permission(
+        session,
+        project_id=project_id,
+        user_id=granted.id,
+        scope_kind="document",
+        scope_path="contract",
+        role="viewer",
+        granted_by=owner_id,
+    )
     doc = await _seed_document(session, project_id)
 
     with pytest.raises(HTTPException) as denied:
@@ -425,9 +434,17 @@ async def test_restore_goes_back_into_the_trash_rows_own_project(session: AsyncS
         project_id=project_b,
         kind="document",
         original_id=str(uuid.uuid4()),
-        payload={"id": str(uuid.uuid4()), "project_id": str(project_a), "name": "x.pdf", "category": "other",
-                 "file_size": 1, "mime_type": "application/pdf", "file_path": "/tmp/x.pdf", "version": 1,
-                 "uploaded_by": "t"},
+        payload={
+            "id": str(uuid.uuid4()),
+            "project_id": str(project_a),
+            "name": "x.pdf",
+            "category": "other",
+            "file_size": 1,
+            "mime_type": "application/pdf",
+            "file_path": "/tmp/x.pdf",
+            "version": 1,
+            "uploaded_by": "t",
+        },
     )
     await svc.restore(forged.id)
     restored = (await session.execute(select(Document).where(Document.name == "x.pdf"))).scalar_one()
@@ -436,7 +453,9 @@ async def test_restore_goes_back_into_the_trash_rows_own_project(session: AsyncS
 
 @pytest.mark.asyncio
 async def test_purge_removes_the_file_but_never_outside_the_data_roots(
-    session: AsyncSession, tmp_path, monkeypatch  # type: ignore[no-untyped-def]
+    session: AsyncSession,
+    tmp_path,
+    monkeypatch,  # type: ignore[no-untyped-def]
 ) -> None:
     from app.modules.documents import service as documents_service
 
@@ -456,9 +475,20 @@ async def test_purge_removes_the_file_but_never_outside_the_data_roots(
     outside = tmp_path.parent / f"outside-{uuid.uuid4().hex[:6]}.txt"
     outside.write_text("not the app's")
     forged = await svc.soft_delete(
-        project_id=project_id, kind="document", original_id=str(uuid.uuid4()),
-        payload={"id": str(uuid.uuid4()), "project_id": str(project_id), "name": "y", "file_path": str(outside),
-                 "category": "other", "file_size": 1, "mime_type": "text/plain", "version": 1, "uploaded_by": "t"},
+        project_id=project_id,
+        kind="document",
+        original_id=str(uuid.uuid4()),
+        payload={
+            "id": str(uuid.uuid4()),
+            "project_id": str(project_id),
+            "name": "y",
+            "file_path": str(outside),
+            "category": "other",
+            "file_size": 1,
+            "mime_type": "text/plain",
+            "version": 1,
+            "uploaded_by": "t",
+        },
     )
     await svc.purge(forged.id, confirm_token=forged.restore_token)
     assert outside.exists()
@@ -472,11 +502,24 @@ async def test_the_http_route_does_not_take_a_client_snapshot(session: AsyncSess
     from app.modules.file_trash.schemas import TrashSoftDeleteRequest
 
     owner_id, project_id = await _seed_project(session)
-    body = TrashSoftDeleteRequest(project_id=project_id, kind="document", original_id=str(uuid.uuid4()),
-                                  payload={"id": str(uuid.uuid4()), "project_id": str(project_id), "name": "z",
-                                           "file_path": "/etc/hostname", "category": "other", "file_size": 1,
-                                           "mime_type": "text/plain", "version": 1, "uploaded_by": "t"})
+    body = TrashSoftDeleteRequest(
+        project_id=project_id,
+        kind="document",
+        original_id=str(uuid.uuid4()),
+        payload={
+            "id": str(uuid.uuid4()),
+            "project_id": str(project_id),
+            "name": "z",
+            "file_path": "/etc/hostname",
+            "category": "other",
+            "file_size": 1,
+            "mime_type": "text/plain",
+            "version": 1,
+            "uploaded_by": "t",
+        },
+    )
     with pytest.raises(HTTPException) as refused:
-        await trash_router.soft_delete(payload=body, session=session, user_id=str(owner_id),
-                                       service=FileTrashService(session))
+        await trash_router.soft_delete(
+            payload=body, session=session, user_id=str(owner_id), service=FileTrashService(session)
+        )
     assert refused.value.status_code == 422

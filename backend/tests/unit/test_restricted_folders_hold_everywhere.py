@@ -32,10 +32,10 @@ from app.core import global_search_router
 from app.core.vector_index import COLLECTION_DOCUMENTS, VectorHit
 from app.modules.contacts.models import Contact
 from app.modules.documents import router as documents_router
+from app.modules.documents import service as documents_service
 from app.modules.documents.access import readable_document_ids, require_document_access
 from app.modules.documents.folder_permissions_service import grant_permission
 from app.modules.documents.models import Document
-from app.modules.documents import service as documents_service
 from app.modules.documents.service import DocumentService
 from app.modules.file_search.models import FileSearchIndex
 from app.modules.file_search.service import search_content

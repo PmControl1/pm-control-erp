@@ -47,7 +47,11 @@ def project_api() -> tuple[TestClient, AsyncMock]:
     user_id = str(uuid.uuid4())
     app.dependency_overrides[get_current_user_id] = lambda: user_id
     # Creating a project needs projects.create (editor and above).
-    app.dependency_overrides[get_current_user_payload] = lambda: {"sub": user_id, "role": "editor", "permissions": ["projects.create"]}
+    app.dependency_overrides[get_current_user_payload] = lambda: {
+        "sub": user_id,
+        "role": "editor",
+        "permissions": ["projects.create"],
+    }
     app.dependency_overrides[projects_router._get_service] = lambda: service
     return TestClient(app), service.create_project
 
