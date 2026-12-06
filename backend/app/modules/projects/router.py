@@ -317,7 +317,13 @@ async def update_project(
     service: ProjectService = Depends(_get_service),
 ) -> ProjectResponse:
     """Update project fields. Verifies ownership."""
-    await _verify_project_owner(service, project_id, user_id, payload)
+    from app.core.market_profile import refuse_leaving_the_market
+
+    current = await _verify_project_owner(service, project_id, user_id, payload)
+    try:
+        refuse_leaving_the_market(current, data.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     project = await service.update_project(project_id, data, changed_by=user_id)
     return ProjectResponse.model_validate(project)
 
