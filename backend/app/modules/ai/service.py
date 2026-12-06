@@ -15,6 +15,7 @@ import logging
 import math
 import time
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -827,13 +828,18 @@ class AIService:
         settings = await self.settings_repo.get_by_user_id(uid)
 
         if settings is None:
-            # Create default settings for the user
+            # Answer with the defaults without storing them. Reading the page
+            # used to write a personal settings row for every user who opened
+            # it (AUD-043); only the owner can save settings now, and saving
+            # creates the row.
+            now = datetime.now(UTC)
             settings = AISettings(
+                id=uuid.uuid5(uuid.NAMESPACE_URL, f"oe-ai-settings:{uid}"),
                 user_id=uid,
                 preferred_model="claude-sonnet",
+                created_at=now,
+                updated_at=now,
             )
-            settings = await self.settings_repo.create(settings)
-            logger.info("Created default AI settings for user %s", user_id)
 
         return _build_settings_response(settings)
 
@@ -849,7 +855,11 @@ class AIService:
         Returns:
             Updated AISettingsResponse.
         """
-        if workspace.current() is not None and not await workspace.is_owner_user(self.session, user_id):
+        # Owner-only whether or not Workspace AI is set (AUD-043). The open
+        # per-user path let any editor store a personal key that billed a
+        # third party, or point a self-hosted provider at a loopback or
+        # internal address the server would then call.
+        if not await workspace.is_owner_user(self.session, user_id):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "AI settings are managed by the workspace owner.")
         uid = uuid.UUID(user_id)
         settings = await self.settings_repo.get_by_user_id(uid)

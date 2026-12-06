@@ -250,7 +250,7 @@ async def test_ai_connection(
 
     Returns success status and response latency.
     """
-    if workspace.current() is not None and not await workspace.is_owner_user(service.session, user_id):
+    if not await workspace.is_owner_user(service.session, user_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "AI connection diagnostics are managed by the workspace owner.")
 
     # Every provider the dispatch knows, read from the same table rather than

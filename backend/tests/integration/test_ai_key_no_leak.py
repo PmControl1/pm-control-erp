@@ -37,7 +37,14 @@ async def session() -> AsyncSession:
 
 
 @pytest.fixture
-def user_id() -> str:
+def user_id(monkeypatch: pytest.MonkeyPatch) -> str:
+    """The caller is the platform owner, the only one who may save keys (AUD-043)."""
+    from app.modules.ai import workspace
+
+    async def _is_owner(_session, _user_id) -> bool:  # type: ignore[no-untyped-def]
+        return True
+
+    monkeypatch.setattr(workspace, "is_owner_user", _is_owner)
     return str(uuid.uuid4())
 
 

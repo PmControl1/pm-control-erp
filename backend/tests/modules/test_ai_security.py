@@ -675,15 +675,19 @@ def test_ai_estimate_permission_exists() -> None:
 @pytest.mark.asyncio
 async def test_settings_update_scoped_per_user(
     session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """One user's settings update must NEVER leak into another user's
     row. Sanity test for the per-user partitioning of API keys —
     leaking keys cross-user would be catastrophic.
+
+    Only a platform owner may save settings (AUD-043), so both are owners.
     """
     from app.modules.ai.schemas import AISettingsUpdate
 
-    alice = await _make_user(session)
-    bob = await _make_user(session)
+    alice = await _make_user(session, role="admin")
+    bob = await _make_user(session, role="admin")
+    monkeypatch.setenv("PLATFORM_OWNER_USER_IDS", f"{alice.id},{bob.id}")
     service = AIService(session)
 
     await service.update_ai_settings(
