@@ -174,6 +174,13 @@ approval_limiter = RateLimiter(max_requests=40, window_seconds=60)
 # enough for legitimate batch BIM uploads while rejecting abuse.
 upload_limiter = RateLimiter(max_requests=30, window_seconds=60)
 
+# Public document share links carry a bcrypt password check and no session, so
+# the link token plus the caller's address is the only thing to count a guesser
+# by. Per-address buckets stop one host, the per-token bucket stops a spread of
+# hosts from walking a short password list.
+share_link_limiter = RateLimiter(max_requests=20, window_seconds=60)
+share_link_token_limiter = RateLimiter(max_requests=120, window_seconds=60)
+
 
 def _register_hourly_max() -> int:
     try:
