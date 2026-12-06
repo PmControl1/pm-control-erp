@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.dependencies import CurrentUserId, SessionDep
+from app.dependencies import CurrentUserId, SessionDep, verify_project_access
 
 router = APIRouter(prefix="/api/v1/sidebar", tags=["Sidebar"])
 logger = logging.getLogger(__name__)
@@ -44,7 +44,12 @@ async def sidebar_badges(
 
     Uses COUNT queries (no full row fetches) for minimal DB load.
     Gracefully returns 0 for any module whose table doesn't exist yet.
+
+    Only for a project the caller can open: the counts of anyone else's
+    project answer 404, the same as the project itself (AUD-021).
     """
+    await verify_project_access(project_id, str(user_id), session)
+
     tasks_open = 0
     rfi_open = 0
     safety_open = 0

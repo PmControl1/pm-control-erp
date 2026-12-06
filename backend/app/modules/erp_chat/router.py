@@ -392,7 +392,10 @@ router.include_router(
         adapter=_chat_message_adapter,
         statement_factory=_chat_statement,
         read_permission=None,
-        write_permission=None,
+        # The reindex walks every project's chat history and can purge the
+        # collection, so it is the observability permission's (manager+),
+        # not any signed-in user's (AUD-108).
+        write_permission="erp_chat.admin",
     )
 )
 
