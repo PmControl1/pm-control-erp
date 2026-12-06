@@ -27,6 +27,7 @@ import pytest_asyncio
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.core import global_search_router
 from app.core.vector_index import COLLECTION_DOCUMENTS, VectorHit
 from app.modules.contacts.models import Contact
@@ -34,9 +35,11 @@ from app.modules.documents import router as documents_router
 from app.modules.documents.access import readable_document_ids, require_document_access
 from app.modules.documents.folder_permissions_service import grant_permission
 from app.modules.documents.models import Document
+from app.modules.documents import service as documents_service
 from app.modules.documents.service import DocumentService
 from app.modules.file_search.models import FileSearchIndex
 from app.modules.file_search.service import search_content
+from app.modules.projects import router as projects_router
 from app.modules.projects.models import Project
 from app.modules.search.service import _drop_unreadable_document_hits
 from app.modules.tasks.models import Task
@@ -306,3 +309,47 @@ async def test_global_search_skips_modules_the_role_may_not_read(session: AsyncS
     only_tasks = await _global(session, world.olivia, permissions=["tasks.read"])
     assert {r["module"] for r in only_tasks} <= {"tasks"}
     assert {r["module"] for r in await _global(session, world.olivia)} >= {"documents"}
+
+
+# -- the project file "email link" (an anonymous download URL) -----------------
+
+
+async def _email_link(session: AsyncSession, doc: Document, user: User):  # type: ignore[no-untyped-def]
+    return await projects_router.post_email_link(
+        file_id=doc.id, user_id=str(user.id), session=session, settings=get_settings(), ttl_hours=1
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_email_link_needs_write_access_to_the_folder(session: AsyncSession, world: World) -> None:
+    # No grant, a viewer grant, another project: none may take the file outside.
+    for who in (world.mia, world.ivo, world.otto):
+        with pytest.raises(HTTPException) as denied:
+            await _email_link(session, world.contract, who)
+        assert denied.value.status_code in (403, 404)
+    assert (await _email_link(session, world.contract, world.olivia)).url
+    assert (await _email_link(session, world.drawing, world.mia)).url  # open folder
+
+
+@pytest.mark.asyncio
+async def test_an_email_link_serves_only_files_inside_the_data_roots(
+    session: AsyncSession, world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(documents_service, "UPLOAD_BASE", tmp_path)
+    token = (await _email_link(session, world.drawing, world.olivia)).url.rsplit("/", 1)[1]
+
+    async def _open():  # type: ignore[no-untyped-def]
+        return await projects_router.get_share_file(token=token, session=session, settings=get_settings())
+
+    assert Path((await _open()).path).resolve() == Path(world.drawing.file_path).resolve()
+
+    outside = tmp_path.parent / f"outside-{uuid.uuid4().hex[:6]}.pdf"
+    outside.write_bytes(b"%PDF-1.4 someone else's")
+    escape = tmp_path / "looks-innocent.pdf"
+    escape.symlink_to(outside)
+    for target in (outside, escape):
+        world.drawing.file_path = str(target)
+        await session.flush()
+        with pytest.raises(HTTPException) as denied:
+            await _open()
+        assert denied.value.status_code == 404

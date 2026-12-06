@@ -3242,6 +3242,16 @@ async def post_email_link(
             detail="File not found",
         )
 
+    # A document lives in a folder that can be restricted. A public link takes
+    # the file outside the project, which the document endpoints treat as a
+    # write (editor or above on the folder), so apply that same rule here.
+    # Without it a member denied the folder (404 everywhere else) could still
+    # mint an anonymous download link for any file in it.
+    if found_kind == "document":
+        from app.modules.documents.access import require_document_access
+
+        await require_document_access(session, found_row, user_id, action="write")
+
     # Project access gate: owner OR any project team member may share a
     # file. Mirrors the team-readable policy used by the file-manager and
     # document endpoints (owner / admin / member), instead of owner-only.
@@ -3399,6 +3409,23 @@ async def get_share_file(
     path = getattr(row, path_attr, None)
     if not path or not os.path.exists(path):
         raise HTTPException(status_code=410, detail="File is no longer on disk")
+
+    # The stored path comes from the database, which imports and older
+    # releases also wrote. Serve it only from inside the platform's data roots
+    # (resolving first, so a symlink cannot point the download elsewhere),
+    # the same rule the authenticated and document-share downloads apply.
+    from pathlib import Path
+
+    from app.core.storage import is_within_safe_root
+    from app.modules.documents.service import UPLOAD_BASE
+
+    resolved = Path(path).resolve()
+    if not resolved.is_file() or not is_within_safe_root(
+        resolved,
+        extra_roots=[Path(UPLOAD_BASE).resolve()],
+    ):
+        raise HTTPException(status_code=404, detail="File not found")
+    path = str(resolved)
 
     fname = getattr(row, name_attr, None) or os.path.basename(path)
 
