@@ -105,6 +105,13 @@ class FileVersion(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     checksum: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    # Where this version's own bytes are on disk. A document revision points
+    # ``Document.file_path`` at a new file and keeps the old one, but nothing
+    # recorded which file was which version, so a restore could only flip
+    # ``is_current`` while the download kept serving the newest bytes
+    # (AUD-027). Set by the server's upload paths only, never by a client;
+    # NULL on rows written before it existed, which can't be restored.
+    storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True, default=None)
 
     def __repr__(self) -> str:
         return (

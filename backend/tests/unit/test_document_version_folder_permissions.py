@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -189,14 +190,24 @@ async def test_a_folder_viewer_cannot_change_version_history(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("user_role", ["owner", "editor"])
 async def test_document_writers_can_register_and_restore_versions(
-    session: AsyncSession, world: World, user_role: str
+    session: AsyncSession, world: World, user_role: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from app.modules.documents import service as documents_service
+
+    # A restore puts the version's own file back (AUD-027), so it needs one.
+    monkeypatch.setattr(documents_service, "UPLOAD_BASE", tmp_path)
+    kept = tmp_path / "contract-v1.pdf"
+    kept.write_bytes(b"%PDF-1.4 v1")
+    world.contract_version.storage_path = str(kept)
+    await session.flush()
+
     service = FileVersionService(session)
     user = getattr(world, user_role)
     new = await router.create_version(_payload(world.contract), session, str(user.id), service)
     assert new.version_number == 2 and new.is_current
     restored = await router.restore_version(world.contract_version.id, session, str(user.id), service)
     assert restored.id == world.contract_version.id and restored.is_current
+    assert world.contract.file_path == str(kept.resolve())
 
 
 @pytest.mark.asyncio
@@ -265,11 +276,18 @@ async def test_an_explicit_previous_version_must_belong_to_the_same_document_cha
 
 @pytest.mark.asyncio
 async def test_deleted_historical_uploads_do_not_block_the_live_document_chain(
-    session: AsyncSession, world: World
+    session: AsyncSession, world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from app.modules.documents import service as documents_service
+
+    monkeypatch.setattr(documents_service, "UPLOAD_BASE", tmp_path)
+    kept = tmp_path / "drawing-v2.pdf"
+    kept.write_bytes(b"%PDF-1.4 v2")
     service = FileVersionService(session)
     current_document = await _document(session, world.project, world.owner, "drawing", name=world.drawing.name)
-    current = await service.register_new_version(_payload(current_document), uploaded_by_id=world.owner.id)
+    current = await service.register_new_version(
+        _payload(current_document), uploaded_by_id=world.owner.id, storage_path=str(kept)
+    )
     deleted_version_id = world.drawing_version.id
     await session.delete(world.drawing)
     await session.flush()

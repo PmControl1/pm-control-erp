@@ -59,11 +59,12 @@ async def _seed_project(session: AsyncSession) -> uuid.UUID:
 async def _seed_payload(
     session: AsyncSession,
     name: str = "drawing-001.pdf",
+    file_kind: str = "document",
 ) -> FileVersionCreate:
     project_id = await _seed_project(session)
     return FileVersionCreate(
         project_id=project_id,
-        file_kind="document",
+        file_kind=file_kind,  # type: ignore[arg-type]
         file_id=uuid.uuid4().hex,
         canonical_name=name,
         notes=None,
@@ -138,7 +139,9 @@ async def test_list_chain_newest_first(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_restore_promotes_old_version(session: AsyncSession) -> None:
     svc = FileVersionService(session)
-    seed = await _seed_payload(session, "restore-me.pdf")
+    # The chain pointers, on a kind whose restore is only those pointers. A
+    # document restore also swaps the file: test_restoring_a_version_restores_its_file.
+    seed = await _seed_payload(session, "restore-me.pdf", file_kind="markup")
     v1 = await svc.register_new_version(seed, uploaded_by_id=None)
     seed2 = seed.model_copy(update={"file_id": uuid.uuid4().hex, "notes": "v2"})
     v2 = await svc.register_new_version(seed2, uploaded_by_id=None)

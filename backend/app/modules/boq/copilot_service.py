@@ -513,6 +513,9 @@ def _position_update_for(
 # ── Service ─────────────────────────────────────────────────────────────────
 
 
+_COPILOT_FAILED = "The AI request did not complete. Please try again in a moment."
+
+
 class BOQCopilotService:
     """Stateless business logic for the per-position AI copilot."""
 
@@ -727,11 +730,18 @@ class BOQCopilotService:
                 reply_text = (raw_response or "").strip() or "I could not produce a suggestion for that."
         except Exception as exc:  # noqa: BLE001 - surface as a friendly chat turn
             logger.warning("copilot AI call failed for position %s: %s", position_id, exc)
+            # The turn is stored and shown to everyone on the position, so it
+            # carries only what public_error lets through: nothing of the
+            # workspace provider, its key or model, and nothing from an
+            # unexpected exception at all (AUD-044). The full text is logged.
+            from app.modules.ai import workspace
+
+            public = workspace.public_error(str(exc)) if isinstance(exc, ValueError) else None
             assistant_row = await self._persist(
                 position=position,
                 project_id=project_id,
                 role="assistant",
-                content=f"The AI request did not complete: {exc}",
+                content=public or _COPILOT_FAILED,
                 actions=[],
                 user_id=None,
             )

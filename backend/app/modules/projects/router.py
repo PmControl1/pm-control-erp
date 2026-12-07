@@ -22,7 +22,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from app.core.content_disposition import attachment_disposition
+from app.core.content_disposition import attachment_disposition, may_serve_inline
 from app.dependencies import (
     CurrentUserId,
     CurrentUserPayload,
@@ -317,7 +317,13 @@ async def update_project(
     service: ProjectService = Depends(_get_service),
 ) -> ProjectResponse:
     """Update project fields. Verifies ownership."""
-    await _verify_project_owner(service, project_id, user_id, payload)
+    from app.core.market_profile import refuse_leaving_the_market
+
+    current = await _verify_project_owner(service, project_id, user_id, payload)
+    try:
+        refuse_leaving_the_market(current, data.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     project = await service.update_project(project_id, data, changed_by=user_id)
     return ProjectResponse.model_validate(project)
 
@@ -3449,14 +3455,15 @@ async def get_share_file(
     # application/octet-stream, so a shared video sat on the loading spinner and
     # never played. Media (video/audio/image) is served inline with its real
     # content type so the native player/viewer can load it; every other kind
-    # keeps downloading as an attachment exactly as before.
+    # keeps downloading as an attachment exactly as before. An SVG is an image
+    # that can carry script, so it downloads too (AUD-025).
     import mimetypes
 
     from fastapi.responses import FileResponse
 
     guessed, _ = mimetypes.guess_type(fname)
     media_type = guessed or "application/octet-stream"
-    inline = media_type.split("/", 1)[0] in {"video", "audio", "image"}
+    inline = may_serve_inline(media_type, fname)
     return FileResponse(
         path,
         media_type=media_type,

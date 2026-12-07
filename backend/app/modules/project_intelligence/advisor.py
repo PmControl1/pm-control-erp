@@ -16,6 +16,7 @@ Cost discipline (v4.2.2+):
 import hashlib
 import logging
 import time
+import uuid
 from collections import OrderedDict
 from typing import Any
 
@@ -278,18 +279,24 @@ def _build_context_prompt(state: ProjectState, score: ProjectScore) -> str:
     return "\n".join(lines)
 
 
-async def _get_ai_settings(session: AsyncSession) -> Any:
-    """Load AI settings from the database."""
-    try:
-        from sqlalchemy import text
+async def _get_ai_settings(session: AsyncSession, user_id: str | None) -> Any:
+    """Load the caller's own AI settings row, or ``None``.
 
-        row = (await session.execute(text("SELECT * FROM oe_ai_settings LIMIT 1"))).first()
-        return row
+    This used to read ``SELECT * FROM oe_ai_settings LIMIT 1``: whichever
+    user's row came first, so one member's questions ran on (and were billed
+    to) another member's personal API key (AUD-042).
+    """
+    if not user_id:
+        return None
+    try:
+        from app.modules.ai.repository import AISettingsRepository
+
+        return await AISettingsRepository(session).get_by_user_id(uuid.UUID(str(user_id)))
     except Exception:
         return None
 
 
-async def _resolve_provider(session: AsyncSession) -> tuple[str, str, str | None] | None:
+async def _resolve_provider(session: AsyncSession, user_id: str | None = None) -> tuple[str, str, str | None] | None:
     """Resolve (provider, key, model_override). None if no LLM configured.
 
     The model override (Settings > AI) is returned so the advisor honors the
@@ -299,7 +306,7 @@ async def _resolve_provider(session: AsyncSession) -> tuple[str, str, str | None
         from app.modules.ai import workspace
         from app.modules.ai.ai_client import resolve_provider_key_model
 
-        settings = await _get_ai_settings(session)
+        settings = await _get_ai_settings(session, user_id)
         if settings is None and workspace.current() is None:
             return None
         provider, key, model_override = resolve_provider_key_model(settings)
@@ -314,6 +321,7 @@ async def generate_recommendations(
     score: ProjectScore,
     role: str = "estimator",
     language: str = "en",
+    user_id: str | None = None,
 ) -> str:
     """Generate AI recommendations for the project.
 
@@ -328,7 +336,7 @@ async def generate_recommendations(
         Recommendation text (from LLM or rule-based fallback).
     """
     # Try LLM first
-    provider_info = await _resolve_provider(session)
+    provider_info = await _resolve_provider(session, user_id)
     if provider_info:
         try:
             provider, api_key, model_override = provider_info
@@ -361,6 +369,7 @@ async def explain_gap(
     gap: CriticalGap,
     state: ProjectState,
     language: str = "en",
+    user_id: str | None = None,
 ) -> str:
     """Generate a detailed explanation for a specific gap.
 
@@ -373,7 +382,7 @@ async def explain_gap(
     Returns:
         Explanation text.
     """
-    provider_info = await _resolve_provider(session)
+    provider_info = await _resolve_provider(session, user_id)
     if provider_info:
         try:
             provider, api_key, model_override = provider_info
@@ -461,6 +470,7 @@ async def answer_question(
     question: str,
     role: str = "estimator",
     language: str = "en",
+    user_id: str | None = None,
 ) -> str:
     """Answer a user question about the project.
 
@@ -475,7 +485,7 @@ async def answer_question(
     Returns:
         Answer text.
     """
-    provider_info = await _resolve_provider(session)
+    provider_info = await _resolve_provider(session, user_id)
     if provider_info:
         try:
             provider, api_key, model_override = provider_info

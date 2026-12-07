@@ -350,11 +350,10 @@ class ImageSourceAdapter:
             logger.warning("ImageAdapter: AI module not available: %s", exc)
             return []
 
-        # Resolve the most-recent AI settings row. The match-elements
-        # session has no per-user binding (the matcher never stores
-        # ``user_id``) so we pick the first usable settings row - for
-        # single-tenant deploys this is correct, and multi-tenant
-        # deploys gate vision on a system-level key anyway.
+        # The match session's creator's own AI settings, or the server's. It
+        # used to fall back to "any settings row with a usable key", which ran
+        # the vision call on, and billed it to, another user's personal key
+        # (AUD-042).
         provider: str | None = None
         api_key: str | None = None
         from app.modules.ai import workspace
@@ -366,39 +365,16 @@ class ImageSourceAdapter:
                 logger.warning("ImageAdapter: workspace AI unusable: %s", exc)
         elif self.session is not None:
             try:
-                repo = AISettingsRepository(self.session)
-                # Prefer the session creator's settings if available.
                 creator_id = getattr(self.match_session, "created_by", None)
                 settings_row = None
                 if creator_id is not None:
-                    settings_row = await repo.get_by_user_id(creator_id)
-                if settings_row is None:
-                    # Fallback: any settings row with a usable key.
-                    from sqlalchemy import select
-
-                    from app.modules.ai.models import AISettings
-
-                    rows = (
-                        (
-                            await self.session.execute(
-                                select(AISettings).limit(50),
-                            )
-                        )
-                        .scalars()
-                        .all()
+                    settings_row = await AISettingsRepository(self.session).get_by_user_id(
+                        creator_id if isinstance(creator_id, uuid.UUID) else uuid.UUID(str(creator_id))
                     )
-                    for row in rows:
-                        try:
-                            provider, api_key = resolve_provider_and_key(row)
-                            settings_row = row
-                            break
-                        except ValueError:
-                            continue
-                if settings_row is not None and provider is None:
-                    try:
-                        provider, api_key = resolve_provider_and_key(settings_row)
-                    except ValueError:
-                        provider, api_key = None, None
+                try:
+                    provider, api_key = resolve_provider_and_key(settings_row)
+                except ValueError:
+                    provider, api_key = None, None
             except Exception as exc:  # noqa: BLE001 - AI is best-effort
                 logger.warning("ImageAdapter: settings lookup failed: %s", exc)
 

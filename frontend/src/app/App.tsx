@@ -30,6 +30,7 @@ import GlobalSearchModal from '@/features/search/GlobalSearchModal';
 import { useGlobalSearchStore } from '@/stores/useGlobalSearchStore';
 import { FloatingQueuePanel } from './layout/FloatingQueuePanel';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { RoleGate, type GatedRole } from '@/shared/ui/RoleGate';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAppearanceStore } from '@/stores/useAppearanceStore';
 import { applyAppearance } from '@/shared/lib/appearance';
@@ -914,6 +915,12 @@ function P({ title, children }: { title: string; children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** An /admin/* page: {@link P} plus a minimum role (AUD-022). These routes
+ *  used the auth-only {@link P}, so any member could open them. */
+function A({ title, minRole = 'admin', children }: { title: string; minRole?: GatedRole; children: React.ReactNode }) {
+  return <P title={title}><RoleGate minRole={minRole}>{children}</RoleGate></P>;
+}
+
 /** /bim/rules is one page with two halves: the quantity rules and the
  *  compliance requirements (`?mode=requirements`, or a tab picked on the page,
  *  which the page writes as `?tab=`). The top bar names the half on screen,
@@ -1542,7 +1549,7 @@ export default function App() {
             per-project and edited by the project owner, not deployment-wide
             policy set by an administrator. */}
         <Route path="/teams" element={<P title="Teams and Visibility"><TeamsPage /></P>} />
-        <Route path="/admin/audit-log" element={<P title="Audit Log"><AuditLogPage /></P>} />
+        <Route path="/admin/audit-log" element={<A title="Audit Log" minRole="manager"><AuditLogPage /></A>} />
         {/* Governance — merged home for Permissions, Approval Routes and
             Validation Rules (three /modules-style top tabs). The active
             tab is driven by ?tab=permissions|approvals|validation. */}
@@ -1551,7 +1558,7 @@ export default function App() {
             inside GovernancePage). Redirect old links — and any internal
             navigations — to the matching tab so nothing breaks. */}
         <Route path="/admin/permissions" element={<Navigate to="/governance?tab=permissions" replace />} />
-        <Route path="/admin/webhook-targets" element={<P title="Webhook Targets"><WebhookTargetsPage /></P>} />
+        <Route path="/admin/webhook-targets" element={<A title="Webhook Targets"><WebhookTargetsPage /></A>} />
         <Route path="/admin/validation-rules" element={<Navigate to="/governance?tab=validation" replace />} />
         <Route path="/approval-routes" element={<Navigate to="/governance?tab=approvals" replace />} />
         {/* Legacy redirect — moved 2026-05-23 from PropDev settings; now to Governance. */}
@@ -1668,7 +1675,7 @@ export default function App() {
         <Route path="/payment-clock" element={<P title="Payment Clock"><PaymentClockPage /></P>} />
         <Route path="/tax-withholding" element={<P title="Withholding Tax"><TaxWithholdingPage /></P>} />
         <Route path="/tax-rates" element={<P title="Tax Rates"><TaxRatesPage /></P>} />
-        <Route path="/admin/legal-entities" element={<P title="Legal Entities"><LegalEntitiesPage /></P>} />
+        <Route path="/admin/legal-entities" element={<A title="Legal Entities"><LegalEntitiesPage /></A>} />
         <Route path="/einvoice-clearance" element={<P title="E-invoice Clearance"><EInvoiceClearancePage /></P>} />
         <Route path="/cost-match" element={<P title="Cost Match"><CostMatchPage /></P>} />
         <Route path="/full-evm" element={<P title="Earned Value"><FullEvmPage /></P>} />

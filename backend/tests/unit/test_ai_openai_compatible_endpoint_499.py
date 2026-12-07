@@ -137,9 +137,14 @@ async def test_the_connection_test_uses_the_same_url_rule_and_the_stored_key(mon
             return row
 
     class _Service:
+        session = None
         settings_repo = _Repo()
 
+    async def _is_owner(_session: Any, _user_id: Any) -> bool:
+        return True  # the connection test is the platform owner's (AUD-043)
+
     monkeypatch.setattr(ai_router, "call_ai", _fake_call_ai)
+    monkeypatch.setattr(ai_router.workspace, "is_owner_user", _is_owner)
     result = await ai_router.test_ai_connection({"provider": "vllm"}, str(uuid.uuid4()), _Service())  # type: ignore[arg-type]
 
     assert result["success"] is True

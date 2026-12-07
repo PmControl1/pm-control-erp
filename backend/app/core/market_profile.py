@@ -55,3 +55,37 @@ def bulgarian_project_defaults(payload: Any) -> Any:
     values.update(country_code=MARKET_COUNTRY, region=MARKET_REGION, currency=MARKET_CURRENCY)
     values["locale"] = locale or MARKET_LOCALE
     return values
+
+
+def refuse_leaving_the_market(project: Any, changes: Mapping[str, Any]) -> None:
+    """Refuse an update that moves a project to another market (AUD-049).
+
+    New projects are pinned to Bulgaria, but ``PATCH /projects/{id}`` took any
+    country, region, currency or site-address country, so a Bulgarian project
+    could be turned German and its BOQs and contracts follow (19% MwSt,
+    VOB/B). Each of those fields may keep the value it has (historical
+    records from before the lock stay editable) or move to the Bulgarian
+    market; nothing else.
+    """
+
+    def _same(a: Any, b: Any) -> bool:
+        return str(a or "").strip().upper() == str(b or "").strip().upper()
+
+    if "country_code" in changes:
+        new = changes["country_code"]
+        if new and not _same(new, project.country_code) and not _same(new, MARKET_COUNTRY):
+            raise ValueError("Projects stay in Bulgaria (BG); the country can't be changed to another market.")
+    if "region" in changes:
+        new = str(changes["region"] or "").strip()
+        if new and not _same(new, project.region) and not _is_bulgaria(new):
+            raise ValueError("Projects stay in the Bulgarian market (BG); the region can't be changed to another one.")
+    if "currency" in changes:
+        new = changes["currency"]
+        if new and not _same(new, project.currency) and not _same(new, MARKET_CURRENCY):
+            raise ValueError("Bulgarian projects use EUR; the currency can't be changed to another one.")
+    address = changes.get("address")
+    if isinstance(address, Mapping) and str(address.get("country") or "").strip():
+        new = str(address["country"])
+        current = (project.address or {}).get("country") if isinstance(project.address, Mapping) else None
+        if not _same(new, current) and not _is_bulgaria(new):
+            raise ValueError("Project site addresses stay in Bulgaria.")

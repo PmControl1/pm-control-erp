@@ -101,13 +101,24 @@ class ApplyRequest(BaseModel):
     )
 
 
-@router.get("/applied", summary="Currently applied pack + update status")
+# The inspection routes below need a signed-in caller like /current and
+# /installed: they answered anyone, leaking the applied config and module
+# plans (AUD-071). Logo, favicon and locale stay public for the login page.
+@router.get(
+    "/applied",
+    summary="Currently applied pack + update status",
+    dependencies=[Depends(get_current_user_payload)],
+)
 def applied_status() -> dict[str, Any]:
     """Return which pack is applied in-app and whether a newer version exists."""
     return get_applied_info()
 
 
-@router.get("/apply-preview/{slug}", summary="Dry-run preview of applying a pack")
+@router.get(
+    "/apply-preview/{slug}",
+    summary="Dry-run preview of applying a pack",
+    dependencies=[Depends(get_current_user_payload)],
+)
 def apply_preview(slug: str) -> dict[str, Any]:
     """Return the field-by-field effect plan without changing anything."""
     _require_bulgarian_pack(slug)
@@ -398,7 +409,11 @@ def partner_favicon() -> Response:
     return Response(content=data, media_type="image/x-icon")
 
 
-@router.get("/onboarding-script", summary="Partner onboarding script (YAML/JSON)")
+@router.get(
+    "/onboarding-script",
+    summary="Partner onboarding script (YAML/JSON)",
+    dependencies=[Depends(get_current_user_payload)],
+)
 def partner_onboarding_script() -> Response:
     """Stream the onboarding YAML/JSON shipped by the active pack.
 
@@ -471,7 +486,11 @@ def partner_locale(code: str) -> Response:
     return Response(content=data, media_type="application/json")
 
 
-@router.get("/by-slug/{slug}", summary="Inspect a non-active pack (admin / pre-install preview)")
+@router.get(
+    "/by-slug/{slug}",
+    summary="Inspect a non-active pack (admin / pre-install preview)",
+    dependencies=[Depends(get_current_user_payload)],
+)
 def inspect_pack(slug: str) -> dict[str, Any]:
     """Return the public manifest of any installed pack by slug."""
     m = get_pack_by_slug(slug)

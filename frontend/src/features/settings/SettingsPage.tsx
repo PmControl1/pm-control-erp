@@ -1619,8 +1619,10 @@ export function SettingsPage() {
   const validTabIds = useMemo(() => visibleTabs.map((t) => t.id), [visibleTabs]);
   const workspaceAi = useWorkspaceAI().data;
   const workspaceAiConfigured = workspaceAi?.configured ?? false;
-  const canConfigurePersonalAi = workspaceAi != null && !workspaceAiConfigured;
-  const canViewAiDiagnostics = workspaceAi != null && (!workspaceAi.configured || workspaceAi.can_manage);
+  // Personal keys and connection diagnostics are the platform owner's alone,
+  // with or without Workspace AI; the server refuses anyone else (AUD-043).
+  const canConfigurePersonalAi = workspaceAi != null && !workspaceAiConfigured && workspaceAi.can_manage;
+  const canViewAiDiagnostics = workspaceAi != null && workspaceAi.can_manage;
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     validTabIds.includes(initialTab) ? initialTab : 'general',
   );

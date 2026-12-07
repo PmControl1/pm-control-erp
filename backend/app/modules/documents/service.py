@@ -30,6 +30,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cde_states import CDEState, CDEStateMachine
+from app.core.file_signature import EXECUTABLE_EXTENSIONS
 from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
 from app.core.upload_streaming import stream_upload_to_temp
@@ -123,6 +124,7 @@ async def _register_version_safely(
     file_id: str,
     file_size: int,
     uploaded_by: str | None,
+    storage_path: str | None = None,
 ) -> None:
     """Best-effort register-new-version call.
 
@@ -161,7 +163,7 @@ async def _register_version_safely(
         # rest of the upload path, so a failure here is the one with the most
         # left to damage.
         async with session.begin_nested():
-            await svc.register_new_version(payload, uploaded_by_id=uploaded_by_uuid)
+            await svc.register_new_version(payload, uploaded_by_id=uploaded_by_uuid, storage_path=storage_path)
     except Exception:
         logger.warning(
             "Failed to register FileVersion chain row for kind=%s file_id=%s",
@@ -267,27 +269,9 @@ ALLOWED_IMAGE_TYPES = {
     "image/heif",
     "image/tiff",
 }
-BLOCKED_EXTENSIONS = {
-    ".exe",
-    ".bat",
-    ".cmd",
-    ".sh",
-    ".ps1",
-    ".com",
-    ".scr",
-    ".msi",
-    ".dll",
-    ".vbs",
-    ".js",
-    ".ws",
-    ".wsf",
-    ".pif",
-    ".hta",
-    ".cpl",
-    ".msp",
-    ".mst",
-    ".reg",
-}
+# Names a desktop would run. The list lives with the signature check so an
+# archive member is judged by the same names as a top-level upload.
+BLOCKED_EXTENSIONS = set(EXECUTABLE_EXTENSIONS)
 
 
 def _sanitize_filename(name: str) -> str:
@@ -772,11 +756,13 @@ class DocumentService:
         from app.core.file_signature import (
             ALLOWED_CAD_TYPES,
             ALLOWED_DOCUMENT_TYPES,
-            BANNED_SIGNATURE_TOKENS,
             SIGNATURE_BYTES_REQUIRED,
         )
         from app.core.file_signature import (
             detect as _sig_detect,
+        )
+        from app.core.file_signature import (
+            find_executable as _find_executable,
         )
         from app.core.file_signature import (
             mime_for_signature as _mime_for_signature,
@@ -784,12 +770,14 @@ class DocumentService:
 
         allowed_signatures = ALLOWED_DOCUMENT_TYPES | ALLOWED_CAD_TYPES
         detected_type = _sig_detect(content[:SIGNATURE_BYTES_REQUIRED])
-        # Reject explicitly banned types (executables, scripts, …) even
-        # if a future detector update surfaces them as named tokens.
-        if detected_type is not None and detected_type in BANNED_SIGNATURE_TOKENS:
+        # Reject programs, scripts, installers and archives that carry one,
+        # whatever the file is called and whatever the allow-list tolerates
+        # (AUD-026: an MSI is an OLE file, setup.exe hides inside a ZIP).
+        executable = _find_executable(content)
+        if executable is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(f"Executable/script content is not allowed (detected: {detected_type})."),
+                detail=(f"Executable/script content is not allowed (detected: {executable})."),
             )
         if detected_type is not None and detected_type not in allowed_signatures:
             raise HTTPException(
@@ -950,6 +938,7 @@ class DocumentService:
             file_id=str(document.id),
             file_size=len(content),
             uploaded_by=user_id,
+            storage_path=document.file_path,
         )
 
         return document
@@ -1005,18 +994,19 @@ class DocumentService:
         from app.core.file_signature import (
             ALLOWED_CAD_TYPES,
             ALLOWED_DOCUMENT_TYPES,
-            BANNED_SIGNATURE_TOKENS,
             SIGNATURE_BYTES_REQUIRED,
         )
         from app.core.file_signature import detect as _sig_detect
+        from app.core.file_signature import find_executable as _find_executable
         from app.core.file_signature import mime_for_signature as _mime_for_signature
 
         allowed = ALLOWED_DOCUMENT_TYPES | ALLOWED_CAD_TYPES
         detected = _sig_detect(content[:SIGNATURE_BYTES_REQUIRED])
-        if detected is not None and detected in BANNED_SIGNATURE_TOKENS:
+        executable = _find_executable(content)
+        if executable is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(f"Executable/script content is not allowed (detected: {detected})."),
+                detail=(f"Executable/script content is not allowed (detected: {executable})."),
             )
         if detected is not None and detected not in allowed:
             raise HTTPException(
@@ -1075,7 +1065,7 @@ class DocumentService:
                 file_size=len(content),
                 notes=notes,
             )
-            await svc.register_new_version(payload, uploaded_by_id=uploader_uuid)
+            await svc.register_new_version(payload, uploaded_by_id=uploader_uuid, storage_path=str(file_path))
         except Exception:
             logger.warning(
                 "Failed to register FileVersion chain row for revision (doc=%s)",
@@ -3052,6 +3042,7 @@ class SheetService:
             file_id=str(document.id),
             file_size=len(content),
             uploaded_by=user_id,
+            storage_path=getattr(document, "file_path", None),
         )
         for sheet in sheets:
             await _register_version_safely(

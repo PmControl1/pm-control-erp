@@ -68,7 +68,9 @@ for (const entry of sliceBetween(
 }
 
 const routeTitles = new Set<string>();
-for (const match of APP_SOURCE.matchAll(/<P\s+title=(["'])(.*?)\1/gs)) {
+// `<A>` is `<P>` with a minimum role (the /admin/* pages) and hands its title
+// to `<P>` unchanged, so its titles go through the same map.
+for (const match of APP_SOURCE.matchAll(/<[PA]\s+title=(["'])(.*?)\1/gs)) {
   if (match[2]) routeTitles.add(match[2]);
 }
 

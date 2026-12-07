@@ -1159,6 +1159,8 @@ async def upload_bim_data(
                     ),
                 ) from exc
         has_geometry = geometry_upload is not None and geometry_upload.size > 0
+        if has_geometry and geometry_upload is not None and geometry_file is not None:
+            _refuse_if_not_geometry(geometry_upload.path, geometry_upload.head, geometry_file.filename or "")
 
         # --- Convert rows to element dicts ---
         element_dicts = _rows_to_elements(rows, has_geometry=has_geometry)
@@ -1323,15 +1325,50 @@ def _refuse_if_converter_cannot_run(ext: str) -> None:
         )
 
 
-def _refuse_if_signature_mismatch(head: bytes, filename: str) -> None:
-    """Raise the coded 400 when the file content is not one of the CAD containers."""
-    from app.core.file_signature import ALLOWED_BIM_TYPES, FileSignatureMismatch
+def _refuse_if_signature_mismatch(head: bytes, filename: str, path: pathlib.Path | None = None) -> None:
+    """Raise the coded 400 when the file content is not one of the CAD containers.
+
+    With ``path`` the whole file is checked too, so an RVT-looking OLE file
+    that is an MSI, or an IFC-ZIP carrying a program, is refused (AUD-026).
+    """
+    from app.core.file_signature import ALLOWED_BIM_TYPES, FileSignatureMismatch, reject_executable
     from app.core.file_signature import require as _require_sig
 
     try:
         _require_sig(head, ALLOWED_BIM_TYPES, filename=filename)
+        if path is not None:
+            reject_executable(path, filename)
     except FileSignatureMismatch as exc:
         raise _refusal("file_content_mismatch", str(exc), filename=filename) from exc
+
+
+def _refuse_if_not_geometry(path: pathlib.Path, head: bytes, filename: str) -> None:
+    """Raise the coded 400 unless a geometry upload is the mesh its name says.
+
+    The geometry file is stored and later served next to the model, and only
+    its extension used to be looked at (AUD-026). GLB is binary glTF, DAE is
+    COLLADA XML, glTF is JSON.
+    """
+    from app.core.file_signature import FileSignatureMismatch, detect, reject_executable
+
+    ext = pathlib.Path(filename).suffix.lower()
+    detected = detect(head)
+    looks_right = {
+        ".glb": detected == "glb",
+        ".dae": detected == "xml",
+        ".gltf": detected is None and head.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] == b"{",
+    }.get(ext, False)
+    try:
+        reject_executable(path, filename)
+    except FileSignatureMismatch as exc:
+        raise _refusal("file_content_mismatch", str(exc), filename=filename) from exc
+    if not looks_right:
+        raise _refusal(
+            "file_content_mismatch",
+            f"Geometry file content does not match its {ext or 'missing'} extension "
+            f"(detected signature: {detected or 'unknown'}).",
+            filename=filename,
+        )
 
 
 # Formats that require an external converter binary. IFC has a built-in
@@ -2424,7 +2461,7 @@ async def upload_cad_file(
 
         # Content check first: a file that is not a CAD container must not
         # leave a placeholder model row behind, whatever the converter state.
-        _refuse_if_signature_mismatch(upload.head, filename)
+        _refuse_if_signature_mismatch(upload.head, filename, upload.path)
 
         # Preflight: when the required converter binary isn't installed on
         # this server, **persist** the upload and create a placeholder model

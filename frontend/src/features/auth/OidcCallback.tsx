@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { readRememberChoice, useAuthStore } from '@/stores/useAuthStore';
+import { OIDC_CALLBACK_PATH, takeOidcVerifier } from './oidcFlow';
 
 export function OidcCallback() {
   const [searchParams] = useSearchParams();
@@ -29,13 +30,20 @@ export function OidcCallback() {
       setError('No authorization code received from the identity provider.');
       return;
     }
+    // Only redeem a code for the sign-in this tab started (AUD-040).
+    const codeVerifier = takeOidcVerifier(searchParams.get('state'));
+    if (!codeVerifier) {
+      setError('This sign-in was not started from this browser tab. Please start again from the login page.');
+      return;
+    }
 
     fetch('/api/v1/users/auth/oidc/callback/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         code,
-        redirect_uri: `${window.location.origin}/auth/oidc/callback`,
+        code_verifier: codeVerifier,
+        redirect_uri: `${window.location.origin}${OIDC_CALLBACK_PATH}`,
       }),
     })
       .then(async (res) => {

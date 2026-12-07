@@ -930,12 +930,17 @@ class UserService:
         full_name: str,
         auto_create: bool = True,
         role_from_groups: str | None = None,
+        email_verified: bool = False,
     ) -> TokenResponse:
         """Authenticate via OIDC: find or create user by oidc_sub, issue tokens.
 
         When *role_from_groups* is set (resolved from the OIDC_GROUP_ROLE_MAP
         configuration), it is applied to the user on every login so that group
         membership changes in Keycloak propagate without manual intervention.
+
+        An existing local account is linked by email only when the provider
+        says it verified that email; otherwise anyone who can set that address
+        on an IdP account would take the local account over (AUD-040).
         """
         from sqlalchemy import select
 
@@ -947,6 +952,11 @@ class UserService:
         if user is None:
             # Try matching by email
             user = await self.user_repo.get_by_email(email)
+            if user is not None and not email_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="The identity provider has not verified this email address.",
+                )
             if user is not None:
                 # Link existing account to OIDC
                 user.oidc_sub = oidc_sub
@@ -969,16 +979,18 @@ class UserService:
                 )
                 self.session.add(user)
                 await self.session.flush()
-        else:
-            # Existing OIDC user - sync role from groups on every login
-            if role_from_groups and user.role != role_from_groups:
-                user.role = role_from_groups
-                await self.session.flush()
             else:
+                # The refusal used to hang off the role-sync below, so every
+                # returning SSO user whose role was unchanged got 403, and
+                # this case fell through to ``None.is_active`` (AUD-040).
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="No matching account found and auto-creation is disabled.",
                 )
+        elif role_from_groups and user.role != role_from_groups:
+            # Existing OIDC user - sync role from groups on every login
+            user.role = role_from_groups
+            await self.session.flush()
 
         if not user.is_active:
             raise HTTPException(
@@ -1220,11 +1232,24 @@ class UserService:
         # Capture old role before overwriting so the audit row has before/after.
         old_role: str | None = None
         new_role: str | None = None
-        if "role" in fields:
+        if "role" in fields or "is_active" in fields:
             prior = await self.user_repo.get_by_id(user_id)
-            if prior is not None:
+            if prior is None or prior.deleted_at is not None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+            demoting = "role" in fields and str(fields["role"]) != "admin"
+            deactivating = fields.get("is_active") is False
+            if prior.role == "admin" and prior.is_active and (demoting or deactivating):
+                if await self.user_repo.count_active_admins(exclude_id=user_id) == 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "This is the last active administrator. Promote another user to "
+                            "admin first so the workspace is not left without an administrator."
+                        ),
+                    )
+            if "role" in fields:
                 old_role = prior.role
-            new_role = str(fields["role"])
+                new_role = str(fields["role"])
 
         await self.user_repo.update_fields(user_id, **fields)
         user = await self.user_repo.get_by_id(user_id)
