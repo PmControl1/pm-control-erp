@@ -333,7 +333,12 @@ def test_a_lev_bill_converts_to_euro_and_keeps_its_lev_rates() -> None:
         # ЗВЕРБ чл. 12: divide by 1.95583, round to the cent half up.
         expected = (Decimal(str(lev)) / Decimal("1.95583")).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
         assert position.unit_rate == float(expected)
-        assert position.metadata["original_currency"] == {"currency": "BGN", "unit_rate": lev, "rate": "1.95583"}
+        # Kept as the exact decimal string, never a float (AUD-051).
+        assert position.metadata["original_currency"] == {
+            "currency": "BGN",
+            "unit_rate": str(Decimal(str(lev))),
+            "rate": "1.95583",
+        }
     assert work[0].unit_rate == 6.39  # 12.50 лв.
     assert all(p.unit_rate == 0 for p in result.positions if p.is_section)
     assert "currency_converted_to_euro" in [w.get("code") for w in result.warnings]

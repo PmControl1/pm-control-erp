@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from decimal import Decimal
 from typing import Any
 
 from app.core.euro_conversion import fixed_euro_rate, is_replaced_by_euro, to_euro
@@ -261,7 +262,7 @@ def convert_to_euro(imported: Any, currency: str) -> dict[str, Any] | None:
 
     ``imported`` is an :class:`~app.modules.boq.importers.ImportedBOQ`. Each
     converted line keeps what it was written as under ``metadata["original_
-    currency"]`` (``{"currency": "BGN", "unit_rate": 12.5, "rate": "1.95583"}``),
+    currency"]`` (``{"currency": "BGN", "unit_rate": "12.5", "rate": "1.95583"}``),
     so a document can print the lev figure beside the euro one and an auditor
     can check every line. Quantities do not change.
 
@@ -276,10 +277,16 @@ def convert_to_euro(imported: Any, currency: str) -> dict[str, Any] | None:
     for position in imported.positions:
         if position.is_section or not position.unit_rate:
             continue
-        original = float(position.unit_rate)
-        position.unit_rate = float(to_euro(original, code))
+        # The lev rate is read through its shortest decimal spelling and kept
+        # as that string, and the euro rate comes from Decimal arithmetic at
+        # the fixed rate; no step goes through binary float (AUD-051). The
+        # position field itself is a float by its dataclass, set from the
+        # cent-rounded euro value.
+        original = Decimal(str(position.unit_rate))
+        euro = to_euro(original, code)
+        position.unit_rate = float(euro)
         metadata = dict(position.metadata or {})
-        metadata["original_currency"] = {"currency": code, "unit_rate": original, "rate": str(rate)}
+        metadata["original_currency"] = {"currency": code, "unit_rate": str(original), "rate": str(rate)}
         position.metadata = metadata
         converted += 1
     imported.currency = "EUR"

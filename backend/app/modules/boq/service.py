@@ -472,6 +472,17 @@ def _round_currency(value: Decimal | float | int | str | None) -> Decimal:
     return d.quantize(_CURRENCY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
+def _cents_total(direct_cost: Decimal | float | int | str | None, markup_amounts: Iterable[Any]) -> Decimal:
+    """The total a reader can add up from the figures shown beside it.
+
+    The direct cost and each markup are shown rounded to cents, so the total
+    is their rounded sum. Rounding the unrounded sum instead could disagree
+    by a cent: 12.345 net with 20% ДДС showed 12.35 + 2.47 over a total of
+    14.81 (AUD-051).
+    """
+    return _round_currency(direct_cost) + sum((_round_currency(a) for a in markup_amounts), Decimal("0"))
+
+
 def _coerce_audit_value(value: Any) -> Any:
     """Convert a Position attribute to a JSON-safe primitive (BUG-AUDIT01).
 
@@ -3210,8 +3221,8 @@ class BOQService:
                 lambda pos, _fx=fx_map, _base=base: _leaf_total_base_with_resources(pos, _fx, _base),
                 escalation.factors,
             )
-            markup_total = sum((amount for _, amount in markup_results), Decimal("0"))
-            grand_total = direct_cost + markup_total
+            markup_total = sum((_round_currency(amount) for _, amount in markup_results), Decimal("0"))
+            grand_total = _cents_total(direct_cost, (amount for _, amount in markup_results))
 
             non_base = {c for c in currencies if c and c != base}
             breakdown[boq_id] = {
@@ -8183,7 +8194,7 @@ class BOQService:
             )
             markup_total += amount
 
-        net_total = direct_cost + markup_total
+        net_total = _cents_total(direct_cost, (amount for _, amount in markup_results))
 
         return BOQWithSections(
             id=boq.id,
@@ -8424,7 +8435,10 @@ class BOQService:
 
         # OC-47: keep as str-serialised Decimal so openpyxl writes a clean
         # number without binary-float tails like 30695.000000000004.
-        grand_total = direct_cost_val + markup_total
+        grand_total = _cents_total(
+            direct_cost_val,
+            (amount for markup_obj, amount in (markup_results if markups_orm else []) if markup_obj.is_active),
+        )
 
         # Top 10 resources by cost
         top_resources: list[CostBreakdownResource] = []
@@ -8520,8 +8534,7 @@ class BOQService:
             None,
             (await self._resolve_escalation_factors(markups_orm)).factors,
         )
-        markup_total = sum(amount for _, amount in markup_results)
-        grand_total = float(str(direct_cost + markup_total))
+        grand_total = _cents_total(direct_cost, (amount for _, amount in markup_results))
 
         return BOQStatisticsResponse(
             boq_id=str(boq_id),
