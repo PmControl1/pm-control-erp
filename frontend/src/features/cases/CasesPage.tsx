@@ -62,6 +62,7 @@ import {
   EmptyState,
 } from "@/shared/ui";
 import { fmtList } from "@/shared/lib/formatters";
+import { UPSTREAM_PROMPTS_ENABLED } from "@/shared/brand";
 import { useNearViewport } from "@/shared/hooks/useNearViewport";
 import { useActiveProjectId } from "@/shared/hooks/useActiveProjectId";
 import { useProjectContextStore } from "@/stores/useProjectContextStore";
@@ -768,7 +769,8 @@ function CasesList() {
       </div>
 
       {/* The article on why the cases exist, moved here from the sidebar. */}
-      <FeaturedArticle />
+      {/* An article on upstream's site (AUD-056). */}
+      {UPSTREAM_PROMPTS_ENABLED && <FeaturedArticle />}
 
       {allPlaybooks.length > 0 && (
         <>

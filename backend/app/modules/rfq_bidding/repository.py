@@ -76,10 +76,18 @@ class RFQRepository:
         return items, total
 
     async def create(self, rfq: RFQ) -> RFQ:
-        """Insert a new RFQ."""
+        """Insert a new RFQ and return it as ``get`` loads one.
+
+        The flushed instance cannot be answered as it stands: its ``bids`` were
+        never loaded and the database has just filled its timestamps, so the
+        first read of either is a lazy load, which an async session refuses.
+        Serialising it raised ``MissingGreenlet`` and every ``POST`` failed
+        with a 500 (AUD-020).
+        """
         self.session.add(rfq)
         await self.session.flush()
-        return rfq
+        loaded = await self.get(rfq.id)
+        return loaded if loaded is not None else rfq
 
     async def update(self, rfq_id: uuid.UUID, **fields: object) -> None:
         """Update specific fields on an RFQ."""
@@ -178,10 +186,19 @@ class RFQBidRepository:
         return items, total
 
     async def create(self, bid: RFQBid) -> RFQBid:
-        """Insert a new bid."""
+        """Insert a new bid and return it with its lines and terms loaded.
+
+        A bid sent without lines or adjustments never touched either list, so
+        the flushed instance had them unloaded and serialising it failed with
+        ``MissingGreenlet``, as a new RFQ did (AUD-020). ``session.get`` would
+        answer from the identity map unchanged, hence the query.
+        """
         self.session.add(bid)
         await self.session.flush()
-        return bid
+        result = await self.session.execute(
+            select(RFQBid).where(RFQBid.id == bid.id).execution_options(populate_existing=True)
+        )
+        return result.scalar_one()
 
     async def update(self, bid_id: uuid.UUID, **fields: object) -> None:
         """Update specific fields on a bid."""

@@ -151,10 +151,23 @@ def _readable_pdf(inv: EInvoice, locale: str = DEFAULT_PDF_LOCALE) -> bytes:
         styled = pdf_style_for_text(style, text)
         p = Paragraph(html.escape(text, quote=True), styled)
         pw, ph = p.wrapOn(c, 9999, size * 2)
+        # A one-line Paragraph of leading ``size`` puts its baseline ``size``
+        # below its top, so the bottom goes at ``y - ph + size`` for the
+        # baseline to sit on ``y``, level with the drawString text beside it.
+        # The offset used to be ``size * 0.22``, which set every non-Latin
+        # string 0.78 of its size too low: a Cyrillic city overprinted the VAT
+        # number under it and line descriptions fell below their quantities
+        # (AUD-045).
+        #
+        # Right alignment goes by the width of the text itself. ``wrapOn``
+        # answers the width it was offered (9999 pt here), so aligning by it
+        # put every right-aligned non-Latin string - the dates, three column
+        # headers, the total labels - far off the left of the page.
         if align_right:
-            p.drawOn(c, x - pw, y - ph + size * 0.22)
+            text_width = max(p.getActualLineWidths0() or [pw])
+            p.drawOn(c, x - text_width, y - ph + size)
         else:
-            p.drawOn(c, x, y - ph + size * 0.22)
+            p.drawOn(c, x, y - ph + size)
         c.setFont(base, size)
 
     def fit(text: str, *, base: str, size: int, budget: float, cap: int | None = None) -> str:
@@ -282,14 +295,18 @@ def _readable_pdf(inv: EInvoice, locale: str = DEFAULT_PDF_LOCALE) -> bytes:
     c.setFont("Helvetica", 8)
     ry = ty - 7 * mm
     for ln in inv.lines:
+        qty_text = fmt_number(ln.quantity, locale)
+        # The quantity is right-aligned on left + 95mm, so the description has
+        # to stop short of where the quantity starts, not of where it ends.
+        desc_budget = 95 * mm - pdfmetrics.stringWidth(qty_text, "Helvetica", 8) - 3 * mm
         put(
             left,
             ry,
-            fit(ln.name or "-", base="Helvetica", size=8, budget=95 * mm, cap=60),
+            fit(ln.name or "-", base="Helvetica", size=8, budget=desc_budget, cap=60),
             base="Helvetica",
             size=8,
         )
-        put(left + 95 * mm, ry, fmt_number(ln.quantity, locale), base="Helvetica", size=8, align_right=True)
+        put(left + 95 * mm, ry, qty_text, base="Helvetica", size=8, align_right=True)
         put(left + 100 * mm, ry, (ln.unit or "")[:8], base="Helvetica", size=8)
         put(
             left + 140 * mm,

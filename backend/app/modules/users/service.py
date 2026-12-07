@@ -1005,11 +1005,11 @@ class UserService:
 
         Raises HTTPException 401 if refresh token is invalid.
         """
-        from jose import JWTError
+        from jwt import PyJWTError
 
         try:
             payload = decode_jwt(refresh_token, self.settings)
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid refresh token",
@@ -1134,11 +1134,11 @@ class UserService:
         blocklist is needed; the existing ``password_changed_at`` column
         already serves as the invalidation timestamp.
         """
-        from jose import JWTError
+        from jwt import PyJWTError
 
         try:
             payload = decode_jwt(data.token, self.settings)
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired reset token",

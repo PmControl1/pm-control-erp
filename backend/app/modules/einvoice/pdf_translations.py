@@ -58,7 +58,7 @@ DEFAULT_PDF_LOCALE = "en"
 
 #: Languages the invoice page can actually render. Extend the table below when
 #: adding a language; anything else falls back to English.
-SUPPORTED_PDF_LOCALES: tuple[str, ...] = ("en", "de")
+SUPPORTED_PDF_LOCALES: tuple[str, ...] = ("en", "de", "bg")
 
 # ── Catalog ──────────────────────────────────────────────────────────────
 # The English values are byte-for-byte the literals the renderer shipped
@@ -129,6 +129,40 @@ _STRINGS: dict[str, dict[str, str]] = {
         "date_format": "%d.%m.%Y",
         "decimal_separator": ",",
         "group_separator": ".",
+    },
+    # Bulgarian (AUD-045): the page fell back to English with ISO dates and
+    # "22,825.20". Labels follow a Bulgarian invoice: доставчик / получател,
+    # ИН по ЗДДС, данъчна основа. Numbers read 22 825,20 (a no-break space
+    # groups thousands) and dates 30.11.2026.
+    "bg": {
+        "doc_title": "ФАКТУРА",
+        "date": "Дата на издаване: {value}",
+        "due": "Срок за плащане: {value}",
+        "from": "Доставчик",
+        "bill_to": "Получател",
+        "vat_id": "ИН по ЗДДС: {value}",
+        "ref": "Референция: {value}",
+        "th_description": "Наименование",
+        "th_qty": "Кол.",
+        "th_unit": "Мярка",
+        "th_unit_price": "Ед. цена",
+        "th_net": "Стойност ({currency})",
+        "net_total": "Данъчна основа",
+        "vat_total": "ДДС",
+        "grand_total": "Обща стойност",
+        "retention_prepaid": "Задържано / платено",
+        "amount_due": "Сума за плащане",
+        "payment": "Плащане",
+        "iban": "IBAN: {value}",
+        "bic": "BIC: {value}",
+        "account_number": "Сметка: {value}",
+        "bank_code": "Банков код: {value}",
+        "account_holder": "Титуляр: {value}",
+        "footer": "Този PDF съдържа вградена електронна фактура по EN 16931 "
+        "(Factur-X / ZUGFeRD). Меродавен е вграденият XML.",
+        "date_format": "%d.%m.%Y",
+        "decimal_separator": ",",
+        "group_separator": "\u00a0",
     },
 }
 

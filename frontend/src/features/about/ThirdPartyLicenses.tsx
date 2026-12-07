@@ -24,6 +24,7 @@ import { ChevronDown, ExternalLink, FileText } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/shared/ui';
 import { apiGet, ApiError } from '@/shared/lib/api';
+import { BRAND_SOURCE_URL } from '@/shared/brand';
 
 /** One licence text as the listing describes it, without its body. */
 export interface LicenseTextSummary {
@@ -51,7 +52,10 @@ export interface LicenseTextDetail extends LicenseTextSummary {
   text: string;
 }
 
-const NOTICE_URL = 'https://github.com/datadrivenconstruction/OpenConstructionERP/blob/main/NOTICE';
+// The NOTICE file of the source this build is made from: this distribution's
+// own repository. Upstream's copy was hidden by the branding CSS, leaving the
+// LGPL attribution without its link (AUD-056).
+const NOTICE_URL = `${BRAND_SOURCE_URL}/blob/main/NOTICE`;
 
 /**
  * The bundled LGPL components and their licence texts.

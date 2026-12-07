@@ -197,7 +197,21 @@ async def _verify_contract_access(
 ) -> Contract:
     contract = await _load_contract_or_404(session, contract_id)
     await verify_project_access(contract.project_id, user_id, session)
+    await _refuse_if_restricted(session, contract, user_id)
     return contract
+
+
+async def _refuse_if_restricted(session, contract: Contract, user_id: str) -> None:
+    """404 when the contract is restricted to a team the caller is not on (AUD-039)."""
+    from app.modules.teams.access import refuse_if_restricted
+
+    await refuse_if_restricted(
+        session,
+        entity_type="contract",
+        entity_id=contract.id,
+        project_id=contract.project_id,
+        user_id=user_id,
+    )
 
 
 async def _verify_claim_access(
@@ -208,6 +222,8 @@ async def _verify_claim_access(
     claim = await _load_claim_or_404(session, claim_id)
     contract = await _load_contract_or_404(session, claim.contract_id)
     await verify_project_access(contract.project_id, user_id, session)
+    # A claim is read through its contract, so the contract's restriction holds.
+    await _refuse_if_restricted(session, contract, user_id)
     return claim
 
 
@@ -324,8 +340,14 @@ async def list_contracts(
         counterparty_type=counterparty_type,
         contract_type=contract_type,
     )
+    from app.modules.teams.access import without_restricted
+
+    # Restricted contracts are left out of the page, and out of the count too
+    # when any were (AUD-039).
+    shown = await without_restricted(session, list(items), entity_type="contract", user_id=user_id)
+    total -= len(items) - len(shown)
     return ContractListResponse(
-        items=[_contract_to_response(i) for i in items],
+        items=[_contract_to_response(i) for i in shown],
         total=total,
         offset=offset,
         limit=limit,

@@ -186,6 +186,9 @@ describe('a refused write on the public demonstration', () => {
 
   it('names every way to install it in release mode, and links to where they live', async () => {
     vi.spyOn(brand, 'TEST_BUILD', 'get').mockReturnValue(false);
+    // Upstream's own release, with its prompts on; this distribution ships
+    // them off (UPSTREAM_PROMPTS_ENABLED, AUD-056).
+    vi.spyOn(brand, 'UPSTREAM_PROMPTS_ENABLED', 'get').mockReturnValue(true);
     const user = userEvent.setup();
     stubFetch({ status: 403, body: DEMO_REFUSAL_BODY });
     renderScreen();

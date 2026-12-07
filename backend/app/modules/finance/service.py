@@ -836,6 +836,7 @@ class FinanceService:
         # client had been posting a figure truncated at its own thousands
         # separator, and because the server rebuilt the number on every write,
         # the database looked right and nothing anywhere reported the client.
+        data = await self._tax_from_config(data)
         asserted_total = data.amount_total if "amount_total" in data.model_fields_set else None
         _refuse_inconsistent_amounts(
             subtotal=data.amount_subtotal,
@@ -1469,6 +1470,41 @@ class FinanceService:
         """
         if all(item.vat_rate is not None for item in items):
             return None
+        return await self._project_vat_default(project_id, invoice_date)
+
+    async def _tax_from_config(self, data: InvoiceCreate) -> InvoiceCreate:
+        """``data`` with its tax worked out from ``tax_config_id`` when it states none.
+
+        An invoice naming a tax configuration and no tax amount was stored
+        with 0.00 tax and the configuration ignored (AUD-050). A tax amount the
+        caller did send is kept as it is, and checked against the totals as
+        before.
+        """
+        if not data.tax_config_id or "tax_amount" in data.model_fields_set:
+            return data
+        from app.modules.i18n_foundation.models import TaxConfiguration
+
+        try:
+            config = await self.session.get(TaxConfiguration, uuid.UUID(str(data.tax_config_id)))
+        except (ValueError, TypeError):
+            config = None
+        if config is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Tax configuration {data.tax_config_id} not found.",
+            )
+        rate = _safe_decimal(config.rate_pct, Decimal("0"))
+        tax = (_safe_decimal(data.amount_subtotal, Decimal("0")) * rate / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        return data.model_copy(update={"tax_amount": str(tax)})
+
+    async def _project_vat_default(self, project_id: uuid.UUID, invoice_date: object) -> Decimal | None:
+        """The project's VAT rate on ``invoice_date``: its own setting, else its country's.
+
+        The lookup behind :meth:`_default_vat_rate`, without the line check,
+        for an invoice raised from a document that states no rate of its own.
+        """
         try:
             from app.modules.i18n_foundation.service import I18nFoundationService
             from app.modules.projects.repository import ProjectRepository
@@ -2182,12 +2218,29 @@ class FinanceService:
         # invoice could have answered from data the platform already had.
         contract_einvoice = dict((contract.metadata_ or {}).get("einvoice") or {})
         vat_rate = _safe_decimal(contract_einvoice.get("vat_rate"), Decimal("0"))
+        line_vat_rate: Decimal | None = None
+        if "vat_rate" not in contract_einvoice and not on_certificate:
+            # A contract that states no VAT treatment takes the project's own
+            # rate when it has one. A Bulgarian project without one takes the
+            # Bulgarian rate on the claim date: a construction supply there is
+            # taxed unless the contract says otherwise, and these invoices
+            # carried 0.00 ДДС (AUD-050). A rate the contract does state, 0 for
+            # an exempt or reverse-charge supply included, is kept as it is,
+            # and elsewhere no rate is invented where nobody agreed one.
+            from app.core.market_profile import MARKET_COUNTRY
+
+            project_rate = _project_vat_rate(project)
+            in_market = (getattr(project, "country_code", None) or "").strip().upper() == MARKET_COUNTRY
+            if project_rate is None and in_market:
+                project_rate = await self._project_vat_default(project_id, (claim.claim_date or "")[:10])
+            if project_rate is not None:
+                vat_rate = project_rate
+                line_vat_rate = project_rate
         tax_base = (
             (gross_base * vat_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             if vat_rate > 0
             else Decimal("0")
         )
-        line_vat_rate: Decimal | None = None
         if on_certificate:
             # The second VAT calculation ends here: on a certificate the VAT is
             # read from the claim's confirmed statutory taxes, never recomputed

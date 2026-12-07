@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -2814,7 +2814,10 @@ function DashboardPageInner() {
 
       {/* ─── 2. Hero · row B - thin meta-strip ───────────────────────── */}
       <div className="flex items-center flex-wrap gap-x-4 gap-y-2 pl-2 animate-stagger-in" style={{ animationDelay: '140ms' }}>
-        {!TEST_BUILD && (
+        {/* Upstream's site and repository: off in this distribution with the
+            other upstream prompts. Hidden one by one by CSS before, they left
+            their dividers behind (AUD-056). Credit stays on the About page. */}
+        {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && (
           <>
             {/* DDC attribution - slim inline link with tiny logo */}
             <a

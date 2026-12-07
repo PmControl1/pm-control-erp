@@ -360,6 +360,10 @@ async def _verify_boqs_owner(
         )
     ).all()
     by_boq = {row[0]: row for row in rows}
+    # Bills a member reaches through the project, by project: a team
+    # restriction may still take them away (AUD-039). The owner is never
+    # restricted from their own project, and admins returned above.
+    reached_as_member: dict[uuid.UUID, list[str]] = {}
     for boq_id in boq_ids:
         row = by_boq.get(boq_id)
         if row is None:
@@ -370,12 +374,23 @@ async def _verify_boqs_owner(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=translate("errors.project_not_found", locale=get_locale()),
             )
-        if str(owner_id) == user_id or is_member:
+        if str(owner_id) == user_id:
+            continue
+        if is_member:
+            reached_as_member.setdefault(project_id, []).append(str(boq_id))
             continue
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="BOQ not found",
         )
+    if reached_as_member:
+        from app.modules.teams.access import hidden_entity_ids
+
+        for project_id, ids in reached_as_member.items():
+            if await hidden_entity_ids(
+                session, project_id=project_id, entity_type="boq", entity_ids=ids, user_id=user_id
+            ):
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
 
 
 async def _verify_project_owner_for_boq(
@@ -699,6 +714,10 @@ async def list_boqs(
     """List all BOQs for a given project with computed grand totals."""
     await _verify_project_owner_for_boq(session, project_id, _user_id, payload)
     boqs, _ = await service.list_boqs_for_project(project_id, offset=offset, limit=limit)
+    from app.modules.teams.access import without_restricted
+
+    # A bill restricted to a team the caller is not on is not listed (AUD-039).
+    boqs = await without_restricted(session, list(boqs), entity_type="boq", user_id=_user_id, payload=payload)
     return await _boq_list_items(service, boqs)
 
 
@@ -740,7 +759,16 @@ async def list_boqs_by_projects(
     if not project_ids:
         return {}
     by_project = await service.list_boqs_for_projects(project_ids, offset=offset, limit=limit)
-    items = await _boq_list_items(service, [boq for pid in project_ids for boq in by_project.get(pid, [])])
+    from app.modules.teams.access import without_restricted
+
+    bills = await without_restricted(
+        session,
+        [boq for pid in project_ids for boq in by_project.get(pid, [])],
+        entity_type="boq",
+        user_id=_user_id,
+        payload=payload,
+    )
+    items = await _boq_list_items(service, bills)
     register: dict[str, list[BOQListItem]] = {str(pid): [] for pid in project_ids}
     for item in items:
         register[str(item.project_id)].append(item)

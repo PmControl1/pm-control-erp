@@ -38,7 +38,7 @@
  * for a new link" message.
  */
 
-import { BRAND_LOGO_URL, TEST_BUILD } from '@/shared/brand';
+import { BRAND_LOGO_URL, BRAND_SUPPORT_EMAIL, TEST_BUILD } from '@/shared/brand';
 import {
   useEffect,
   useMemo,
@@ -1905,15 +1905,20 @@ function ShellWrapper({
       {!TEST_BUILD && <footer className="w-full border-t border-border-light mt-10">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 text-2xs text-content-tertiary flex items-center justify-between gap-3 flex-wrap">
           <span>
-            {t('buyer_portal.footer.contact', {
-              defaultValue: 'Questions? Email',
-            })}{' '}
-            <a
-              href="mailto:info@datadrivenconstruction.io"
-              className="text-oe-blue hover:underline"
-            >
-              info@datadrivenconstruction.io
-            </a>
+            {/* This distribution's support address, not upstream's (AUD-056). */}
+            {BRAND_SUPPORT_EMAIL.trim() && (
+              <>
+                {t('buyer_portal.footer.contact', {
+                  defaultValue: 'Questions? Email',
+                })}{' '}
+                <a
+                  href={`mailto:${BRAND_SUPPORT_EMAIL.trim()}`}
+                  className="text-oe-blue hover:underline"
+                >
+                  {BRAND_SUPPORT_EMAIL.trim()}
+                </a>
+              </>
+            )}
           </span>
           <a
             href="https://www.gnu.org/licenses/agpl-3.0.html"
