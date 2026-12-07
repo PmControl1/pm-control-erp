@@ -22,6 +22,16 @@ import type { Plugin } from 'vite';
 //
 // ``apply: 'build'`` on purpose: the dev server and vitest keep reading the
 // source files verbatim, which is what the locale tests assert against.
+//
+// Memory (AUD-017). The catalogues are about 250 MB of source, and the build
+// used to keep every one of them in memory as an object from the start of the
+// build to the end, then hand Rollup each one as an array literal of 58 000
+// strings, which Rollup holds as one AST node per string until the bundle is
+// written. Together that pushed the image build past 6 GB and got it OOM-killed
+// on a Docker Desktop VM. Now only the key list is kept; each catalogue is read
+// when Rollup asks for it and dropped after, and its values reach Rollup as one
+// JSON string literal, parsed once in the browser (JSON.parse of a large array
+// is also faster there than evaluating the literal).
 
 const KEYS_ID = 'virtual:locale-keys';
 const RESOLVED_KEYS_ID = '\0' + KEYS_ID;
@@ -81,7 +91,7 @@ export function packCatalogue(keys: string[], translation: Catalogue): string {
   while (values.length > 0 && values[values.length - 1] === null) values.pop();
   return [
     `import K from '${KEYS_ID}';`,
-    `const V = ${JSON.stringify(values)};`,
+    `const V = JSON.parse(${JSON.stringify(JSON.stringify(values))});`,
     'const translation = {};',
     'for (let i = 0; i < V.length; i++) { if (V[i] !== null) translation[K[i]] = V[i]; }',
     'export default { translation };',
@@ -91,7 +101,7 @@ export function packCatalogue(keys: string[], translation: Catalogue): string {
 
 export function localeKeyIndex(root: string): Plugin {
   const localesDir = path.resolve(root, 'src/app/locales');
-  let catalogues: Map<string, Catalogue> | null = null;
+  let files: Set<string> | null = null;
   let keys: string[] = [];
 
   return {
@@ -99,16 +109,17 @@ export function localeKeyIndex(root: string): Plugin {
     apply: 'build',
     enforce: 'pre',
     buildStart() {
-      const loaded = new Map<string, Catalogue>();
+      // Only the keys are kept; the catalogues are read again one at a time
+      // in transform, so no more than one is in memory at once.
+      const found = new Set<string>();
       const union = new Set<string>();
       for (const name of readdirSync(localesDir).sort()) {
         const file = path.join(localesDir, name);
         if (!isPackedLocaleId(file)) continue;
-        const translation = readCatalogue(file);
-        loaded.set(path.normalize(file), translation);
-        for (const key of Object.keys(translation)) union.add(key);
+        for (const key of Object.keys(readCatalogue(file))) union.add(key);
+        found.add(path.normalize(file));
       }
-      catalogues = loaded;
+      files = found;
       keys = [...union].sort();
     },
     resolveId(id) {
@@ -118,10 +129,10 @@ export function localeKeyIndex(root: string): Plugin {
       return id === RESOLVED_KEYS_ID ? `export default ${JSON.stringify(keys)};` : null;
     },
     transform(_code, id) {
-      if (!isPackedLocaleId(id) || catalogues === null) return null;
-      const translation = catalogues.get(path.normalize(id.split('?')[0]!));
-      if (!translation) return null;
-      return { code: packCatalogue(keys, translation), map: null };
+      if (!isPackedLocaleId(id) || files === null) return null;
+      const file = path.normalize(id.split('?')[0]!);
+      if (!files.has(file)) return null;
+      return { code: packCatalogue(keys, readCatalogue(file)), map: null };
     },
   };
 }
