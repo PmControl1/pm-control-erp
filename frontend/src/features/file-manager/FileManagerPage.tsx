@@ -37,6 +37,7 @@ import {
 } from './hooks';
 import { useFileUpload } from './useFileUpload';
 import { downloadProtectedFile } from './api';
+import { filesFromDrop } from './lib/droppedFiles';
 import { PathBar } from './components/PathBar';
 import { FileTree } from './components/FileTree';
 import { FileGrid } from './components/FileGrid';
@@ -382,7 +383,7 @@ export function FileManagerPage() {
   const baseItems = contentActive ? searchRows : flatItems;
 
   // Shared upload routine for the page-level drag-and-drop drop zone.
-  const { doUpload } = useFileUpload(projectId);
+  const { uploadGathered } = useFileUpload(projectId);
 
   // Per-user favourites — drives the star toggle + the "Favourites only"
   // filter chip. The hook returns an O(1) membership set keyed by
@@ -735,7 +736,10 @@ export function FileManagerPage() {
   // Page-level drag-and-drop upload. A depth counter keeps the overlay
   // stable while dragging over nested children (each fires its own
   // enter/leave). Files drop into the current category via the shared
-  // upload path.
+  // upload path; on the landing view, with no category open, each file goes
+  // to the folder its type belongs in (AUD-033: the landing view took no
+  // drops, and the browser opened the dropped file instead). A dropped folder
+  // is opened up and its files uploaded (AUD-032).
   const dragHasFiles = (e: React.DragEvent) =>
     Array.from(e.dataTransfer.types).includes('Files');
   function handlePageDragEnter(e: React.DragEvent) {
@@ -757,10 +761,16 @@ export function FileManagerPage() {
     e.preventDefault();
     dragDepthRef.current = 0;
     setPageDragOver(false);
-    if (e.dataTransfer.files.length > 0) {
-      void doUpload(e.dataTransfer.files, selectedKind);
-    }
+    // Read now: the browser empties the drop once this handler returns.
+    const gathering = filesFromDrop(e.dataTransfer);
+    void gathering.then((gathered) => uploadGathered(gathered, selectedKind));
   }
+  const dropZone = {
+    onDragEnter: handlePageDragEnter,
+    onDragOver: handlePageDragOver,
+    onDragLeave: handlePageDragLeave,
+    onDrop: handlePageDrop,
+  };
 
   // IntersectionObserver-driven load-more for the filename list. Attaches
   // only when a next page exists and content search is off. Older runtimes
@@ -963,7 +973,14 @@ export function FileManagerPage() {
 
         <main className="flex-1 flex flex-col min-w-0">
           {showFolderGrid ? (
-            <div className="flex-1 overflow-auto">
+            <div className="relative flex-1 overflow-auto" data-testid="files-landing" {...dropZone}>
+              {pageDragOver && (
+                <DropOverlay
+                  label={t('files.drop_to_upload_sorted', {
+                    defaultValue: 'Drop files to upload. Each goes to the folder for its type.',
+                  })}
+                />
+              )}
               <FilesStatsStrip tree={tree} locations={locations} />
               <RecentlyViewedStrip projectId={projectId} onOpen={handleOpenRecent} />
               <FolderCardGrid
@@ -1013,13 +1030,7 @@ export function FileManagerPage() {
                 projectId={projectId}
                 onClear={() => setSelectedIds(new Set())}
               />
-              <div
-                className="relative flex-1 overflow-auto"
-                onDragEnter={handlePageDragEnter}
-                onDragOver={handlePageDragOver}
-                onDragLeave={handlePageDragLeave}
-                onDrop={handlePageDrop}
-              >
+              <div className="relative flex-1 overflow-auto" data-testid="files-list-pane" {...dropZone}>
                 {/* A failed content search returns no hits, which the grid
                     below would draw as "nothing matched" - the same picture a
                     successful search of an unindexed project gives. Say which
@@ -1093,17 +1104,12 @@ export function FileManagerPage() {
 
                 {/* Drop overlay — shown while dragging files over the list. */}
                 {pageDragOver && (
-                  <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-oe-blue/10 backdrop-blur-sm">
-                    <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-oe-blue bg-surface-elevated/90 px-8 py-6 shadow-lg">
-                      <UploadCloud size={28} className="text-oe-blue" />
-                      <p className="text-sm font-semibold text-content-primary">
-                        {t('files.drop_to_upload', {
-                          defaultValue: 'Drop files to upload to {{category}}',
-                          category: activeKindLabel,
-                        })}
-                      </p>
-                    </div>
-                  </div>
+                  <DropOverlay
+                    label={t('files.drop_to_upload', {
+                      defaultValue: 'Drop files to upload to {{category}}',
+                      category: activeKindLabel,
+                    })}
+                  />
                 )}
               </div>
             </>
@@ -1202,6 +1208,18 @@ export function FileManagerPage() {
         projectId={projectId}
         onClose={() => setRenameRow(null)}
       />
+    </div>
+  );
+}
+
+/** The "drop here" veil over a drop zone while files are dragged over it. */
+function DropOverlay({ label }: { label: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-oe-blue/10 backdrop-blur-sm">
+      <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-oe-blue bg-surface-elevated/90 px-8 py-6 shadow-lg">
+        <UploadCloud size={28} className="text-oe-blue" />
+        <p className="text-sm font-semibold text-content-primary">{label}</p>
+      </div>
     </div>
   );
 }

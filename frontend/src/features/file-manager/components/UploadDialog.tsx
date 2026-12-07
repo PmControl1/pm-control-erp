@@ -15,9 +15,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { UploadCloud, X, FileUp } from 'lucide-react';
+import { UploadCloud, X, FileUp, FolderUp } from 'lucide-react';
 import clsx from 'clsx';
 import { useFileUpload } from '../useFileUpload';
+import { filesFromDrop, filesFromFolderPicker, type GatheredFiles } from '../lib/droppedFiles';
 import type { FileKind } from '../types';
 
 interface UploadDialogProps {
@@ -38,14 +39,22 @@ export function UploadDialog({
   const [dragOver, setDragOver] = useState(false);
   // The upload routine is shared with the page-level drag-and-drop drop zone
   // (see ``useFileUpload``) so both surfaces hit the exact same pipeline.
-  const { doUpload, uploading } = useFileUpload(projectId);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const { doUpload, uploadGathered, uploading } = useFileUpload(projectId);
+
+  const resetAndClose = () => {
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (folderInputRef.current) folderInputRef.current.value = '';
+    onClose();
+  };
 
   // Reset the hidden input + close the dialog once the batch is queued.
   const handleFiles = (files: FileList | File[]) => {
-    void doUpload(files, defaultKind, () => {
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      onClose();
-    });
+    void doUpload(files, defaultKind, resetAndClose);
+  };
+  // A dropped or picked folder is opened up and its files uploaded (AUD-032).
+  const handleGathered = (gathered: GatheredFiles) => {
+    void uploadGathered(gathered, defaultKind, resetAndClose);
   };
 
   // Lock background scroll when modal is open.
@@ -107,6 +116,23 @@ export function UploadDialog({
               }
             }}
           />
+          {/* ``webkitdirectory`` is not in React's input typings, so it is set
+              on the element itself. Every current browser supports it. */}
+          <input
+            ref={(el) => {
+              folderInputRef.current = el;
+              el?.setAttribute('webkitdirectory', '');
+            }}
+            type="file"
+            multiple
+            className="hidden"
+            data-testid="upload-folder-input"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                handleGathered(filesFromFolderPicker(e.target.files));
+              }
+            }}
+          />
 
           <div
             role="button"
@@ -129,7 +155,8 @@ export function UploadDialog({
             onDrop={(e) => {
               e.preventDefault();
               setDragOver(false);
-              if (e.dataTransfer.files.length > 0) handleFiles(e.dataTransfer.files);
+              // Read now: the browser empties the drop once this returns.
+              void filesFromDrop(e.dataTransfer).then(handleGathered);
             }}
             className={clsx(
               'flex flex-col items-center justify-center text-center cursor-pointer',
@@ -171,6 +198,18 @@ export function UploadDialog({
             >
               <FileUp size={14} />
               {t('files.upload_browse', { defaultValue: 'Browse files' })}
+            </button>
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={(e) => {
+                e.stopPropagation();
+                folderInputRef.current?.click();
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-oe-blue hover:bg-oe-blue/5 transition-colors disabled:opacity-60"
+            >
+              <FolderUp size={13} />
+              {t('files.upload_browse_folder', { defaultValue: 'Choose a folder' })}
             </button>
           </div>
         </div>

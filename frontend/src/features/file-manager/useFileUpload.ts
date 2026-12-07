@@ -33,6 +33,7 @@ import { useUploadQueueStore } from '@/stores/useUploadQueueStore';
 import { fileManagerKeys } from './hooks';
 import { uploadResumable, RESUMABLE_THRESHOLD_BYTES } from './resumableUpload';
 import type { FileKind } from './types';
+import type { GatheredFiles } from './lib/droppedFiles';
 // Name-only mesh check (three.js-free) so recognising a 3D file here does not
 // pull the BIM viewer's loader graph into the file-manager bundle.
 import { isMeshImportFile } from '@/features/bim/meshImport/formats';
@@ -119,6 +120,9 @@ export interface UseFileUploadResult {
   /** Upload the given files into the pipeline for ``kind``. ``onDone`` runs
    *  once the batch has been queued (not once each transfer finishes). */
   doUpload: (files: FileList | File[], kind: FileKind | null, onDone?: () => void) => Promise<void>;
+  /** Upload what a drop or a folder pick gathered (``lib/droppedFiles``),
+   *  saying what happened to any folder in it. */
+  uploadGathered: (gathered: GatheredFiles, kind: FileKind | null, onDone?: () => void) => Promise<void>;
   uploading: boolean;
 }
 
@@ -377,5 +381,42 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
     [projectId, directUploadUrl, addToast, addQueueTask, updateQueueTask, queryClient, t],
   );
 
-  return { doUpload, uploading };
+  const uploadGathered = useCallback(
+    async (gathered: GatheredFiles, kind: FileKind | null, onDone?: () => void) => {
+      if (gathered.files.length === 0) {
+        if (gathered.folders > 0) {
+          addToast({
+            type: 'info',
+            title: t('files.folder_empty', { defaultValue: 'That folder has no files to upload.' }),
+          });
+        }
+        return;
+      }
+      if (gathered.folders > 0) {
+        // The File Manager keeps files by type, without sub-folders (AUD-032).
+        const kept = t('files.folder_kept_flat', {
+          defaultValue: 'Files are kept by type here, so the folders themselves are not recreated.',
+        });
+        const renamed =
+          gathered.renamed > 0
+            ? ` ${t('files.folder_renamed', {
+                count: gathered.renamed,
+                defaultValue: '{{count}} files that shared a name now carry their folder in it, so none replaces another.',
+              })}`
+            : '';
+        addToast({
+          type: 'info',
+          title: t('files.folder_contents_queued', {
+            count: gathered.files.length,
+            defaultValue: 'Uploading the {{count}} files in the folder',
+          }),
+          message: kept + renamed,
+        });
+      }
+      await doUpload(gathered.files, kind, onDone);
+    },
+    [addToast, doUpload, t],
+  );
+
+  return { doUpload, uploadGathered, uploading };
 }
