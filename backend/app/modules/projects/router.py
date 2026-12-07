@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from app.core.content_disposition import attachment_disposition
-from app.dependencies import CurrentUserId, CurrentUserPayload, RequireRole, SessionDep, SettingsDep
+from app.dependencies import (
+    CurrentUserId,
+    CurrentUserPayload,
+    RequirePermission,
+    RequireRole,
+    SessionDep,
+    SettingsDep,
+)
 from app.modules.finance.variance import expected_outturn
 from app.modules.projects import profile_service
 from app.modules.projects.bundle_export import (
@@ -196,6 +203,9 @@ async def _verify_project_access(
     summary="Create project",
     description="Create a new construction project. Sets the current user as owner. "
     "Uses the Bulgarian market, EUR currency and Bulgarian locale automatically.",
+    # Same bar as importing a bundle as a new project: a viewer may not
+    # create projects (they become the owner of what they create).
+    dependencies=[Depends(RequirePermission("projects.create"))],
 )
 async def create_project(
     data: BulgariaProjectCreate,
@@ -3099,6 +3109,10 @@ async def post_import_bundle(
       bundled table, then insert the bundle verbatim. Destructive - the
       UI must confirm.
     """
+    # An import creates or rewrites a whole project, so it needs the same role
+    # as creating or editing one; a viewer may not import.
+    await RequirePermission("projects.create" if mode == "new_project" else "projects.update")(payload)
+
     # merge_into_existing / replace_existing write into (and replace_existing
     # WIPES) an existing project, so the caller must own it (or be admin).
     # Without this any authenticated user could pass another user's project
@@ -3241,6 +3255,16 @@ async def post_email_link(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found",
         )
+
+    # A document lives in a folder that can be restricted. A public link takes
+    # the file outside the project, which the document endpoints treat as a
+    # write (editor or above on the folder), so apply that same rule here.
+    # Without it a member denied the folder (404 everywhere else) could still
+    # mint an anonymous download link for any file in it.
+    if found_kind == "document":
+        from app.modules.documents.access import require_document_access
+
+        await require_document_access(session, found_row, user_id, action="write")
 
     # Project access gate: owner OR any project team member may share a
     # file. Mirrors the team-readable policy used by the file-manager and
@@ -3399,6 +3423,23 @@ async def get_share_file(
     path = getattr(row, path_attr, None)
     if not path or not os.path.exists(path):
         raise HTTPException(status_code=410, detail="File is no longer on disk")
+
+    # The stored path comes from the database, which imports and older
+    # releases also wrote. Serve it only from inside the platform's data roots
+    # (resolving first, so a symlink cannot point the download elsewhere),
+    # the same rule the authenticated and document-share downloads apply.
+    from pathlib import Path
+
+    from app.core.storage import is_within_safe_root
+    from app.modules.documents.service import UPLOAD_BASE
+
+    resolved = Path(path).resolve()
+    if not resolved.is_file() or not is_within_safe_root(
+        resolved,
+        extra_roots=[Path(UPLOAD_BASE).resolve()],
+    ):
+        raise HTTPException(status_code=404, detail="File not found")
+    path = str(resolved)
 
     fname = getattr(row, name_attr, None) or os.path.basename(path)
 

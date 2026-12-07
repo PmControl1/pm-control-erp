@@ -25,8 +25,9 @@ import logging
 import re
 from typing import Any
 
-#: Query keys whose value is a credential.
-_SECRET_QUERY_KEYS = ("token", "access_token", "ticket")
+#: Query keys whose value is a credential. ``key`` / ``api_key`` cover AI and
+#: map providers that take an API key in the query string.
+_SECRET_QUERY_KEYS = ("token", "access_token", "ticket", "key", "api_key", "apikey")
 
 _SECRET_QUERY_RE = re.compile(
     r"(?P<key>(?:[?&]|%3F|%26)(?:" + "|".join(_SECRET_QUERY_KEYS) + r")=)[^&\s\"'#]+",
@@ -35,8 +36,9 @@ _SECRET_QUERY_RE = re.compile(
 
 REDACTED = "[redacted]"
 
-#: The loggers uvicorn writes request paths to.
-URL_LOGGERS = ("uvicorn.access", "uvicorn.error")
+#: The loggers that write request URLs: uvicorn's for incoming requests and
+#: httpx's ("HTTP Request: POST https://...") for every outgoing call.
+URL_LOGGERS = ("uvicorn.access", "uvicorn.error", "httpx")
 
 
 def redact_secret_query(text: str) -> str:
@@ -45,8 +47,12 @@ def redact_secret_query(text: str) -> str:
 
 
 def _redact(value: Any) -> Any:
-    if isinstance(value, str) and "=" in value:
-        return redact_secret_query(value)
+    if isinstance(value, str):
+        return redact_secret_query(value) if "=" in value else value
+    # httpx hands its logger the URL object itself, not a string.
+    if type(value).__name__ == "URL" and type(value).__module__.startswith("httpx"):
+        text = str(value)
+        return redact_secret_query(text) if "=" in text else value
     return value
 
 

@@ -455,7 +455,9 @@ async def call_gemini(
         Tuple of (response_text, tokens_used).
     """
     model = model or GEMINI_MODEL
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    # The key goes in a header, never the query string: a URL ends up in
+    # httpx's request log and in the text of any HTTP error raised for it.
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     parts: list[dict[str, Any]] = []
     if image_base64:
@@ -480,6 +482,7 @@ async def call_gemini(
         response = await client.post(
             url,
             json=payload,
+            headers={"x-goog-api-key": api_key},
             timeout=effective_ai_timeout(timeout),
         )
         response.raise_for_status()
@@ -1243,6 +1246,15 @@ async def _call_with_model_recovery[T](
             raise ValueError(msg) from exc
 
         msg = f"AI provider error ({provider}, HTTP {status_code}): {detail[:200]}"
+        raise ValueError(msg) from exc
+    # A timeout or a failed connection used to escape as a raw httpx error:
+    # callers that degrade gracefully only catch ValueError, and the error's
+    # text and traceback carry the request URL.
+    except httpx.TimeoutException as exc:
+        msg = f"The AI provider ({provider}) did not answer in time. Please try again in a moment."
+        raise ValueError(msg) from exc
+    except httpx.RequestError as exc:
+        msg = f"Could not reach the AI provider ({provider}). Please try again later."
         raise ValueError(msg) from exc
 
 

@@ -295,6 +295,11 @@ class Settings(BaseSettings):
     # ── App ──────────────────────────────────────────────────────────────
     app_name: str = "PM Project Management"
     app_version: str = Field(default_factory=_detect_version)
+    # Where users get the complete corresponding source of the version they
+    # run (AGPL-3.0 section 13). This fork, not the upstream project: the
+    # offer has to cover our modifications. Override with SOURCE_CODE_URL when
+    # deploying a different fork or a private mirror users can reach.
+    source_code_url: str = "https://github.com/PmControl1/pm-control-erp"
     app_env: Literal["development", "staging", "production"] = "development"
     # Off unless asked for. Debug switches on verbose 422 bodies (the raw
     # input echoed back) and the dev console log renderer, so a server that

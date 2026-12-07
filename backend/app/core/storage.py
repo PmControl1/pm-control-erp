@@ -1714,6 +1714,31 @@ def find_existing_upload(relative_path: str | Path, primary_root: Path | None = 
     return None
 
 
+def resolve_within(base: Path, *parts: str) -> Path:
+    """Join untrusted ``parts`` under ``base`` and prove the result stays inside it.
+
+    Rejects absolute parts, drive-qualified parts (``C:x`` on Windows), NUL
+    bytes and any ``..`` traversal or symlink that lands outside ``base``.
+
+    Args:
+        base: Trusted directory the result must stay within.
+        *parts: Untrusted path segments, e.g. names taken from an archive.
+
+    Returns:
+        The resolved path, which is ``base`` itself or a descendant of it.
+
+    Raises:
+        ValueError: when any part is unsafe or the result escapes ``base``.
+    """
+    root = base.resolve()
+    for part in parts:
+        if not part or "\x00" in part or ":" in part or Path(part).is_absolute() or part.startswith(("/", "\\")):
+            raise ValueError(f"unsafe path segment: {part!r}")
+    candidate = root.joinpath(*parts).resolve()
+    candidate.relative_to(root)
+    return candidate
+
+
 def safe_data_roots() -> list[Path]:
     """Return the set of directories the platform is allowed to serve files from.
 
@@ -1788,6 +1813,54 @@ def is_within_safe_root(path: Path, *, extra_roots: list[Path] | None = None) ->
         except ValueError:
             continue
         else:
+            return True
+    return False
+
+
+#: Directories below a data root that every project shares and whose file names
+#: the platform generates (drawing and takeoff uploads, demo placeholders,
+#: punch-list photos, buyer KYC files). Any other project blob lives below a
+#: directory named after its project.
+SHARED_BLOB_DIRS: tuple[tuple[str, ...], ...] = (
+    ("dwg_uploads",),
+    ("takeoff_documents",),
+    (UPLOADS_SUBDIR, "demo"),
+    (UPLOADS_SUBDIR, "punchlist", "photos"),
+    (UPLOADS_SUBDIR, "property_dev", "portal", "kyc"),
+)
+
+
+def is_within_project_scope(path: Path, project_id: object, *, extra_roots: list[Path] | None = None) -> bool:
+    """Return True iff the resolved ``path`` is a blob of ``project_id``.
+
+    Stricter than :func:`is_within_safe_root`: the file must sit below a
+    directory named after the project (``uploads/<project>/``,
+    ``bim/<project>/``, ``uploads/<module>/<project>/``) or inside one of
+    :data:`SHARED_BLOB_DIRS`. A file directly in a data root, or in another
+    project's directory, is refused even though it is inside a platform root.
+
+    Args:
+        path: Already-resolved file path.
+        project_id: The project the row that names ``path`` belongs to.
+        extra_roots: Additional resolved roots, e.g. a module's upload base and its parent.
+
+    Returns:
+        Whether a route may serve ``path`` for that project.
+    """
+    own = str(project_id).lower()
+    roots = list(safe_data_roots())
+    for root in extra_roots or []:
+        if root not in roots:
+            roots.append(root)
+    for root in roots:
+        try:
+            rel = path.relative_to(root)
+        except ValueError:
+            continue
+        dirs = tuple(part.lower() for part in rel.parts[:-1])
+        if own in dirs:
+            return True
+        if any(dirs[: len(shared)] == shared for shared in SHARED_BLOB_DIRS):
             return True
     return False
 

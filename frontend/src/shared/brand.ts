@@ -24,11 +24,11 @@ export const BRAND_SUPPORT_EMAIL: string = '';
 
 /**
  * Public URL of THIS modified version's source code. AGPL-3.0 §13 requires
- * offering it to everyone who uses the app over a network. Fill it in (for
- * example your own GitHub repo) before giving access to anyone outside the
- * company.
+ * offering it to everyone who uses the app over a network, colleagues on an
+ * internal instance included. This fork's public repository; keep it in step
+ * with the backend's SOURCE_CODE_URL (served at /api/source).
  */
-export const BRAND_SOURCE_URL = '';
+export const BRAND_SOURCE_URL = 'https://github.com/PmControl1/pm-control-erp';
 
 /**
  * Upstream's own prompts: "Support us" / donation dialog, release news, the

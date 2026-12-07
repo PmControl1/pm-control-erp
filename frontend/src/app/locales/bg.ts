@@ -18936,6 +18936,8 @@ const resource = {
     "login.feat_ai_title": "AI-подпомогнат, потвърден от човек",
     "login.feat_ai": "Интелигентни предложения с оценки за увереност. Винаги имате последната дума.",
     "login.workspace_tagline": "Професионално работно пространство за строителни проекти",
+    "login.licence_and_source": "AGPL-3.0 · Изходен код",
+    "about.licence_title": "Лиценз и признание",
     // --- /LoginPage i18n backfill ---
     // --- i18n v4.9.0 backfill (EN placeholder) ---
     "project.layout.customize": "Персонализирай",

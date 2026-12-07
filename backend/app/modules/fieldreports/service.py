@@ -666,8 +666,7 @@ class FieldReportService:
     async def generate_pdf(self, report_id: uuid.UUID) -> bytes:
         """Generate a PDF report for a single field report.
 
-        Uses a minimal text-based PDF approach (no heavy dependencies).
-        Returns raw PDF bytes.
+        Returns raw PDF bytes, laid out by ``app.core.text_pdf``.
         """
         report = await self.get_report(report_id)
 
@@ -887,55 +886,11 @@ class FieldReportTemplateService:
 
 
 def _build_minimal_pdf(text: str) -> bytes:
-    """Build a minimal valid PDF document from plain text.
+    """Lay the report text out as a PDF in a Unicode font (see app.core.text_pdf).
 
-    This produces a basic but valid PDF without requiring any external library.
+    The hand-written Courier/latin-1 page this replaced printed every Cyrillic
+    letter as ``?`` and cut the report off at the end of page one.
     """
-    safe_text = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    from app.core.text_pdf import render_lines_pdf
 
-    text_lines = safe_text.split("\n")
-    text_commands: list[str] = []
-    text_commands.append("BT")
-    text_commands.append("/F1 10 Tf")
-    text_commands.append("50 750 Td")
-    text_commands.append("12 TL")
-    for line in text_lines:
-        text_commands.append(f"({line}) '")
-    text_commands.append("ET")
-    stream_content = "\n".join(text_commands)
-
-    objects: list[str] = []
-
-    objects.append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj")
-    objects.append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj")
-    objects.append(
-        "3 0 obj\n<< /Type /Page /Parent 2 0 R "
-        "/MediaBox [0 0 612 792] "
-        "/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj"
-    )
-    objects.append(f"4 0 obj\n<< /Length {len(stream_content)} >>\nstream\n{stream_content}\nendstream\nendobj")
-    objects.append("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj")
-
-    parts: list[str] = ["%PDF-1.4"]
-    offsets: list[int] = []
-    current = len(parts[0]) + 1
-
-    for obj in objects:
-        offsets.append(current)
-        parts.append(obj)
-        current += len(obj) + 1
-
-    xref_offset = current
-    xref_lines = [f"xref\n0 {len(objects) + 1}", "0000000000 65535 f "]
-    for off in offsets:
-        xref_lines.append(f"{off:010d} 00000 n ")
-    parts.append("\n".join(xref_lines))
-
-    parts.append(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF")
-
-    # Courier (a Type1 base font) only covers Latin-1, and the document is a
-    # single-byte stream, so any non-Latin-1 glyph in the report text (Cyrillic,
-    # CJK, emoji, …) must be substituted rather than crash the export with a
-    # UnicodeEncodeError -> HTTP 500. errors="replace" emits one '?' byte per
-    # unencodable char, which keeps each char 1 byte so the /Length stays valid.
-    return "\n".join(parts).encode("latin-1", "replace")
+    return render_lines_pdf(text.split("\n"))
