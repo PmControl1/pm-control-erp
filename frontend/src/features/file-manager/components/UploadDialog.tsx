@@ -39,7 +39,7 @@ export function UploadDialog({
   const [dragOver, setDragOver] = useState(false);
   // The upload routine is shared with the page-level drag-and-drop drop zone
   // (see ``useFileUpload``) so both surfaces hit the exact same pipeline.
-  const folderInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const { doUpload, uploadGathered, uploading } = useFileUpload(projectId);
 
   const resetAndClose = () => {
