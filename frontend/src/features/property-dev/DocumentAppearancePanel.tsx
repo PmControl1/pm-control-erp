@@ -168,14 +168,7 @@ export function DocumentAppearancePanel({
     value: DocumentAppearance[K],
   ) => setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
 
-  if (appearanceQ.isLoading || !draft) {
-    return (
-      <Card padding="md" data-testid="doc-appearance-loading">
-        <SkeletonText lines={4} />
-      </Card>
-    );
-  }
-
+  // Checked before the skeleton: a failed fetch never fills the draft.
   if (appearanceQ.isError) {
     // Not an empty space and not a blocking error: the templates below still
     // work, so this says what is unavailable and lets the page carry on.
@@ -191,6 +184,14 @@ export function DocumentAppearancePanel({
                   'Could not load the document appearance settings. Templates below are unaffected.',
               })}
         </p>
+      </Card>
+    );
+  }
+
+  if (appearanceQ.isLoading || !draft) {
+    return (
+      <Card padding="md" data-testid="doc-appearance-loading">
+        <SkeletonText lines={4} />
       </Card>
     );
   }
