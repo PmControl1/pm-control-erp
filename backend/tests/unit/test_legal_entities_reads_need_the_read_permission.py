@@ -30,7 +30,7 @@ def _client(role: str) -> TestClient:
     return TestClient(app)
 
 
-@pytest.mark.parametrize("path", ["/entities/", "/entities/default", f"/entities/{uuid.uuid4()}"])
+@pytest.mark.parametrize("path", ["/entities/", "/entities/default", "/entities/3f2b6c1e-8d4a-4f7b-9c2e-5a1d0e9b7c64"])
 def test_a_role_without_the_read_permission_is_refused(path: str) -> None:
     response = _client("no-such-role").get(f"/api/v1/legal-entities{path}")
     assert response.status_code == 403

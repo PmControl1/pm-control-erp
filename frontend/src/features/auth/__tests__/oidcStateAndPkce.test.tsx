@@ -64,7 +64,8 @@ describe('the callback page', () => {
       </MemoryRouter>,
     );
     await screen.findByText('stop here');
-    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const init = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
+    const body = JSON.parse(String(init?.body));
     expect(body.code).toBe('my-code');
     expect(body.code_verifier).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
   });
