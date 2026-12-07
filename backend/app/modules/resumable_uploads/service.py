@@ -11,7 +11,6 @@ without a DB; this layer wires that math to the ORM and the filesystem.
 
 from __future__ import annotations
 
-import io
 import logging
 import os
 import tempfile
@@ -21,6 +20,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
 
+from app.core.upload_streaming import too_large
 from app.modules.resumable_uploads import chunk_store
 from app.modules.resumable_uploads.chunking import (
     ChunkValidationError,
@@ -83,11 +83,13 @@ class ResumableUploadService:
         """
         from app.modules.documents.service import _sanitize_filename
 
-        if total_size <= 0 or total_size > MAX_TOTAL_SIZE:
+        if total_size <= 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"total_size must be in (0, {MAX_TOTAL_SIZE}] bytes",
+                detail="total_size must be positive",
             )
+        if total_size > MAX_TOTAL_SIZE:
+            raise too_large(MAX_TOTAL_SIZE)
 
         size = chunk_size or DEFAULT_CHUNK_SIZE
         if size < MIN_CHUNK_SIZE or size > MAX_CHUNK_SIZE:
@@ -287,26 +289,32 @@ class ResumableUploadService:
                 expected_sha256=record.sha256,
             )
             if not check.ok:
-                record.status = "failed"
-                await self.repo.save(record)
+                await self._mark_failed(record)
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"integrity check failed: {check.reason}",
                 )
 
-            # Hand off to the existing document pipeline. Reading the
-            # assembled file into an UploadFile matches the single-shot
-            # path, which itself does ``await file.read()`` of the whole
-            # body; we do not fork the conversion path.
-            with assembled_path.open("rb") as fh:
-                buffer = io.BytesIO(fh.read())
-            upload = UploadFile(filename=record.filename, file=buffer)
-            document = await document_service.upload_document(  # type: ignore[attr-defined]
-                record.project_id,
-                upload,
-                record.category,
-                user_id,
-            )
+            # Hand off to the existing document pipeline, which runs the same
+            # checks, storage and events as a single-shot upload. The file is
+            # passed open, not read: the document store streams it, so the
+            # assembled upload is never held in memory (AUD-031, where it was
+            # held twice, once here and once more by the store).
+            try:
+                with assembled_path.open("rb") as fh:
+                    upload = UploadFile(filename=record.filename, file=fh)
+                    document = await document_service.upload_document(  # type: ignore[attr-defined]
+                        record.project_id,
+                        upload,
+                        record.category,
+                        user_id,
+                    )
+            except Exception:
+                # The store refused the file (a program, a blocked type) or
+                # failed to keep it. The chunks are swept below, so the session
+                # cannot complete any more; say so instead of leaving it open.
+                await self._mark_failed(record, discard_pending=True)
+                raise
 
             record.status = "complete"
             record.document_id = document.id
@@ -322,6 +330,33 @@ class ResumableUploadService:
                 chunk_store.cleanup(record.id)
 
         return record
+
+    async def _mark_failed(self, record: ResumableUploadSession, *, discard_pending: bool = False) -> None:
+        """Record that ``record`` failed, in a way the request's rollback keeps.
+
+        A completion that fails answers with an error, and the request session
+        rolls back on any error. Saving ``failed`` the ordinary way was undone
+        by that rollback while the chunks were still swept, so the session
+        read "in progress" with nothing left on disk (AUD-030). Committing the
+        status before raising makes it stick.
+
+        Args:
+            record: The session that failed.
+            discard_pending: Roll back whatever else the attempt wrote first,
+                such as a document row the store created before it failed, so
+                the commit keeps only this status.
+        """
+        rollback = getattr(self.session, "rollback", None)
+        if discard_pending and rollback is not None:
+            await rollback()
+            refresh = getattr(self.session, "refresh", None)
+            if refresh is not None:
+                await refresh(record)
+        record.status = "failed"
+        await self.repo.save(record)
+        commit = getattr(self.session, "commit", None)
+        if commit is not None:
+            await commit()
 
     async def _demand_resend(
         self,

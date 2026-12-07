@@ -9,10 +9,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.documents.service import MAX_FILE_SIZE as _DOCUMENT_MAX_FILE_SIZE
+
 # Bounds shared by the schema validation and the service. Kept here so the
 # request layer rejects nonsense before the service ever runs, and the
 # service can re-assert the same limits as defence in depth.
-MAX_TOTAL_SIZE: int = 10 * 1024 * 1024 * 1024  # 10 GiB hard ceiling
+#
+# The largest file a session may declare is the largest file the document
+# store will take, because completion hands the assembled file to it. This
+# used to be 10 GiB against a 500 MB store and 32-bit size columns, so a
+# 1 GB upload could send every chunk and then be refused at the end, and one
+# past 2 GiB failed with a server error when the session was opened (AUD-028).
+MAX_TOTAL_SIZE: int = _DOCUMENT_MAX_FILE_SIZE
 MIN_CHUNK_SIZE: int = 256 * 1024  # 256 KiB
 MAX_CHUNK_SIZE: int = 256 * 1024 * 1024  # 256 MiB
 MAX_TOTAL_CHUNKS: int = 100_000  # guards against a tiny chunk_size DoS
@@ -31,7 +39,9 @@ class CreateSessionRequest(BaseModel):
 
     project_id: UUID
     filename: str = Field(min_length=1, max_length=255)
-    total_size: int = Field(gt=0, le=MAX_TOTAL_SIZE)
+    # The upper bound is checked by the service, which answers 413 with the
+    # limit in megabytes rather than a validation error quoting a byte count.
+    total_size: int = Field(gt=0)
     chunk_size: int | None = Field(default=None, ge=MIN_CHUNK_SIZE, le=MAX_CHUNK_SIZE)
     category: str = Field(default="other", max_length=64)
     sha256: str | None = Field(default=None, min_length=64, max_length=64, pattern=r"^[0-9a-fA-F]{64}$")

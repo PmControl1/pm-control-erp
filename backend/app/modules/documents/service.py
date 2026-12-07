@@ -16,9 +16,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
+import shutil
+import tempfile
 import threading
-import unicodedata
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,7 +33,12 @@ from app.core.cde_states import CDEState, CDEStateMachine
 from app.core.file_signature import EXECUTABLE_EXTENSIONS
 from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
-from app.core.upload_streaming import stream_upload_to_temp
+from app.core.upload_names import disk_filename as _disk_filename
+from app.core.upload_names import display_filename as _display_filename
+from app.core.upload_names import (
+    sanitize_filename as _sanitize_filename,  # noqa: F401 - imported from here by other modules
+)
+from app.core.upload_streaming import UploadTooLarge, save_upload_capped, stream_upload_to_temp, too_large
 from app.core.validation.messages import translate
 from app.modules.bim_hub.models import BIMElement
 from app.modules.documents.activity_service import record_activity
@@ -274,52 +279,40 @@ ALLOWED_IMAGE_TYPES = {
 BLOCKED_EXTENSIONS = set(EXECUTABLE_EXTENSIONS)
 
 
-def _sanitize_filename(name: str) -> str:
-    """Remove path components and dangerous characters from filename."""
-    name = os.path.basename(name)
-    name = re.sub(r"[^\w.\-]", "_", name)
-    if not name or name.startswith("."):
-        name = "untitled"
-    return name
+async def _hold_upload(file: UploadFile, *, max_bytes: int | None = None) -> tuple[Path, int]:
+    """Stream an upload to a temp file the caller owns, refusing it past ``max_bytes``.
+
+    ``max_bytes`` defaults to ``MAX_FILE_SIZE`` as it is when called.
+
+    The bytes go to disk a chunk at a time and are read back only as far as a
+    check needs, so nothing here holds the whole upload in memory. The caller
+    moves the returned path into place or removes it.
+
+    Returns:
+        ``(path, size_in_bytes)``.
+
+    Raises:
+        HTTPException: 413 once the upload passes ``max_bytes``.
+    """
+    if max_bytes is None:
+        max_bytes = MAX_FILE_SIZE
+    fd, name = tempfile.mkstemp(prefix="oce-upload-")
+    os.close(fd)
+    held = Path(name)
+    try:
+        size, _head = await save_upload_capped(file, held, max_bytes=max_bytes)
+    except UploadTooLarge as exc:
+        raise too_large(max_bytes) from exc
+    except BaseException:
+        held.unlink(missing_ok=True)
+        raise
+    return held, size
 
 
-# Bidirectional-text controls can disguise an extension: "invoice\u202efdp.exe"
-# is shown as "invoiceexe.pdf". They go, with the other control characters.
-_BIDI_CONTROLS = frozenset("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
-_NAME_MAX_CHARS = 255  # Document.name and ProjectPhoto.filename
-_DISK_NAME_MAX_BYTES = 150  # after the 12-character prefix; Linux allows 255 bytes per name
-
-
-def _display_filename(name: str) -> str:
-    """The name people see: the one they uploaded, without a folder path or
-    control characters. Spaces, punctuation and every script stay as they
-    were; only the copy on disk is reduced to safe characters
-    (``_disk_filename``). Reducing the shown name too turned "Протокол от
-    оглед.pdf" into "Протокол_от_оглед.pdf" in every list."""
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    name = "".join(ch for ch in name if ch not in _BIDI_CONTROLS and unicodedata.category(ch) not in ("Cc", "Cs"))
-    name = name.strip()
-    if not name.strip("."):
-        return "untitled"
-    if len(name) > _NAME_MAX_CHARS:
-        stem, ext = os.path.splitext(name)
-        ext = ext if len(ext) <= 20 else ""
-        name = stem[: _NAME_MAX_CHARS - len(ext)] + ext
-    return name
-
-
-def _disk_filename(name: str) -> str:
-    """The name a file gets on disk: safe characters only, and short enough
-    for any filesystem however long the shown name is. A Windows user can
-    send 255 characters, which in Cyrillic is 510 bytes; stored under that
-    name the upload failed with "Failed to save file to disk"."""
-    safe = _sanitize_filename(name)
-    if len(safe.encode()) <= _DISK_NAME_MAX_BYTES:
-        return safe
-    stem, ext = os.path.splitext(safe)
-    ext = ext if len(ext.encode()) <= 16 else ""
-    stem = stem.encode()[: _DISK_NAME_MAX_BYTES - len(ext.encode())].decode("utf-8", errors="ignore")
-    return (stem or "file") + ext
+def _head_of(path: Path, length: int) -> bytes:
+    """The first ``length`` bytes of ``path``, for a magic-byte check."""
+    with path.open("rb") as fh:
+        return fh.read(length)
 
 
 def _blocked_extension_segment(name: str) -> str | None:
@@ -726,25 +719,44 @@ class DocumentService:
                 category = "reality_capture"
 
         # Enforce the size cap while streaming (defence in depth; a cap is also
-        # expected at the API gateway). A bare ``await file.read()`` here pulls
-        # the entire body into RAM before the length check, so a multi-GB upload
-        # would OOM-kill the single worker first. Stream to a temp file in 1 MB
-        # chunks (aborts past the cap), then read the now-bounded bytes back for
-        # the magic-byte checks and the on-disk write below. 100 MB is enough
-        # for typical AEC drawings and contracts; oversized assets belong on
-        # direct-to-S3 paths.
+        # expected at the API gateway). The body goes to a temp file in 1 MB
+        # chunks and stays there: the checks below read it from disk and the
+        # store moves it into place, so a 500 MB drawing is never held in
+        # memory (AUD-031, where reading it back cost one full copy per
+        # concurrent upload).
+        held, size = await _hold_upload(file)
         try:
-            async with stream_upload_to_temp(file, max_bytes=MAX_FILE_SIZE) as staged:
-                content = staged.path.read_bytes()
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=(
-                    f"File too large (max {MAX_FILE_SIZE // (1024 * 1024)} MB). "
-                    "Upload a smaller file or use a direct-to-storage path."
-                ),
-            ) from exc
+            return await self._store_held_upload(
+                project_id,
+                held,
+                size,
+                safe_name=safe_name,
+                disk_name=disk_name,
+                category=category,
+                reality_capture_ext=reality_capture_ext,
+                user_id=user_id,
+            )
+        finally:
+            held.unlink(missing_ok=True)
 
+    async def _store_held_upload(
+        self,
+        project_id: uuid.UUID,
+        held: Path,
+        size: int,
+        *,
+        safe_name: str,
+        disk_name: str,
+        category: str,
+        reality_capture_ext: str | None,
+        user_id: str,
+    ) -> Document:
+        """Check the upload waiting at ``held`` and file it as a new document.
+
+        The second half of :meth:`upload_document`, which owns ``held`` and
+        removes it if this raises. On success the file has been moved into
+        the project's upload directory.
+        """
         # Magic-byte validation - BLOCKED_EXTENSIONS only rejects known-bad
         # names; this catches an attacker who renames evil.exe → evil.pdf:
         # the detector names Windows, Linux and macOS programs whatever
@@ -769,11 +781,11 @@ class DocumentService:
         )
 
         allowed_signatures = ALLOWED_DOCUMENT_TYPES | ALLOWED_CAD_TYPES
-        detected_type = _sig_detect(content[:SIGNATURE_BYTES_REQUIRED])
+        detected_type = _sig_detect(_head_of(held, SIGNATURE_BYTES_REQUIRED))
         # Reject programs, scripts, installers and archives that carry one,
         # whatever the file is called and whatever the allow-list tolerates
         # (AUD-026: an MSI is an OLE file, setup.exe hides inside a ZIP).
-        executable = _find_executable(content)
+        executable = await asyncio.to_thread(_find_executable, held)
         if executable is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -815,7 +827,7 @@ class DocumentService:
             project_id=project_id,
             name=safe_name,
             category=category,
-            file_size=len(content),
+            file_size=size,
             mime_type=stored_mime,
             file_path=str(file_path),
             uploaded_by=user_id,
@@ -823,9 +835,9 @@ class DocumentService:
         )
         document = await self.repo.create(document)
 
-        # Write file AFTER DB record so we can rollback cleanly
+        # Move the file in AFTER the DB record so we can roll back cleanly.
         try:
-            file_path.write_bytes(content)
+            await asyncio.to_thread(shutil.move, str(held), str(file_path))
         except Exception:
             logger.exception("Failed to write file to disk: %s", file_path)
             raise HTTPException(
@@ -844,7 +856,7 @@ class DocumentService:
                     "document_id": str(document.id),
                     "name": safe_name,
                     "category": category,
-                    "file_size": len(content),
+                    "file_size": size,
                     "mime_type": stored_mime,
                     "uploaded_by": user_id,
                 },
@@ -893,7 +905,7 @@ class DocumentService:
                         "document_id": str(document.id),
                         "name": safe_name,
                         "file_path": str(file_path),
-                        "file_size": len(content),
+                        "file_size": size,
                         "extension": reality_capture_ext,
                     },
                     source_module="oe_documents",
@@ -904,7 +916,7 @@ class DocumentService:
         logger.info(
             "Document uploaded: %s (%d bytes) for project %s",
             safe_name,
-            len(content),
+            size,
             project_id,
         )
 
@@ -920,7 +932,7 @@ class DocumentService:
             {
                 "name": safe_name,
                 "category": category,
-                "file_size": len(content),
+                "file_size": size,
                 "mime_type": stored_mime,
             },
         )
@@ -936,7 +948,7 @@ class DocumentService:
             file_kind="document",
             entity=document,
             file_id=str(document.id),
-            file_size=len(content),
+            file_size=size,
             uploaded_by=user_id,
             storage_path=document.file_path,
         )
@@ -982,15 +994,39 @@ class DocumentService:
                 detail=f"File type '{bad_ext}' is not allowed for security reasons.",
             )
 
+        # Same on-disk handling as a first upload (AUD-031): the revision is
+        # checked where it lies and moved into place, never read into memory.
+        held, size = await _hold_upload(file)
         try:
-            async with stream_upload_to_temp(file, max_bytes=MAX_FILE_SIZE) as staged:
-                content = staged.path.read_bytes()
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=(f"File too large (max {MAX_FILE_SIZE // (1024 * 1024)} MB)."),
-            ) from exc
+            return await self._store_held_revision(
+                document,
+                held,
+                size,
+                safe_name=safe_name,
+                disk_name=disk_name,
+                user_id=user_id,
+                notes=notes,
+            )
+        finally:
+            held.unlink(missing_ok=True)
 
+    async def _store_held_revision(
+        self,
+        document: Document,
+        held: Path,
+        size: int,
+        *,
+        safe_name: str,
+        disk_name: str,
+        user_id: str,
+        notes: str | None,
+    ) -> Document:
+        """Check the revision waiting at ``held`` and repoint ``document`` at it.
+
+        The second half of :meth:`upload_document_revision`, which owns
+        ``held`` and removes it if this raises.
+        """
+        document_id = document.id
         from app.core.file_signature import (
             ALLOWED_CAD_TYPES,
             ALLOWED_DOCUMENT_TYPES,
@@ -1001,8 +1037,8 @@ class DocumentService:
         from app.core.file_signature import mime_for_signature as _mime_for_signature
 
         allowed = ALLOWED_DOCUMENT_TYPES | ALLOWED_CAD_TYPES
-        detected = _sig_detect(content[:SIGNATURE_BYTES_REQUIRED])
-        executable = _find_executable(content)
+        detected = _sig_detect(_head_of(held, SIGNATURE_BYTES_REQUIRED))
+        executable = await asyncio.to_thread(_find_executable, held)
         if executable is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1023,7 +1059,7 @@ class DocumentService:
         file_path = upload_dir / storage_name
 
         try:
-            file_path.write_bytes(content)
+            await asyncio.to_thread(shutil.move, str(held), str(file_path))
         except Exception:
             logger.exception("Failed to write revision to disk: %s", file_path)
             raise HTTPException(
@@ -1040,7 +1076,7 @@ class DocumentService:
         await repo.update_fields(
             document_id,
             file_path=str(file_path),
-            file_size=len(content),
+            file_size=size,
             mime_type=stored_mime,
         )
         await self.session.refresh(document)
@@ -1062,7 +1098,7 @@ class DocumentService:
                 file_kind="document",
                 file_id=str(document.id),
                 canonical_name=canonical_name_for("document", document),
-                file_size=len(content),
+                file_size=size,
                 notes=notes,
             )
             await svc.register_new_version(payload, uploaded_by_id=uploader_uuid, storage_path=str(file_path))
@@ -1080,7 +1116,7 @@ class DocumentService:
             "revision_uploaded",
             {
                 "name": safe_name,
-                "file_size": len(content),
+                "file_size": size,
                 "mime_type": stored_mime,
                 "notes": notes or "",
             },

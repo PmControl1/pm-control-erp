@@ -10,11 +10,12 @@ files were stored without any content check at all.
 from __future__ import annotations
 
 import io
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import BackgroundTasks, HTTPException, UploadFile
@@ -117,13 +118,12 @@ async def _upload_document(content: bytes, filename: str) -> Any:
     svc.repo.create = AsyncMock(side_effect=_echo)
     upload = UploadFile(filename=filename, file=io.BytesIO(content))
     with (
-        patch("app.modules.documents.service.UPLOAD_BASE") as base,
+        # A real folder: the upload is moved into it. A stand-in path object
+        # left a file named after the mock in the working folder.
+        patch("app.modules.documents.service.UPLOAD_BASE", Path(tempfile.mkdtemp(prefix="oce-test-uploads-"))),
         patch("app.modules.documents.service.record_activity", new_callable=AsyncMock),
         patch("app.modules.documents.service._register_version_safely", new_callable=AsyncMock),
     ):
-        target = MagicMock()
-        target.__truediv__ = MagicMock(return_value=target)
-        base.__truediv__ = MagicMock(return_value=target)
         return await svc.upload_document(uuid.uuid4(), upload, "other", "user-1")
 
 

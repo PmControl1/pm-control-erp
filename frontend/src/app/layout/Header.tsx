@@ -2071,7 +2071,7 @@ function UploadQueueIndicator() {
             <h3 className="text-xs font-semibold text-content-primary">
               {t('queue.title', { defaultValue: 'Processing Queue' })}
             </h3>
-            {completedTasks.length > 0 && (
+            {completedTasks.length + errorTasks.length > 0 && (
               <button onClick={clearCompleted} className="text-2xs text-oe-blue hover:underline">
                 {t('queue.clear_done', { defaultValue: 'Clear completed' })}
               </button>
@@ -2092,7 +2092,9 @@ function UploadQueueIndicator() {
                     {task.status === 'error' && <XCircle size={14} className="text-semantic-error" />}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-content-primary truncate">{task.filename}</p>
+                    <p className="text-xs font-medium text-content-primary truncate" title={task.filename}>
+                      {task.filename}
+                    </p>
                     <div className="flex items-center gap-2">
                       {task.status === 'processing' && (
                         <>
@@ -2107,11 +2109,16 @@ function UploadQueueIndicator() {
                           {t('queue.open_result', { defaultValue: 'Open' })}
                         </button>
                       )}
+                      {/* In full, as in the floating panel (AUD-034). */}
                       {task.status === 'error' && (
-                        <p className="text-2xs text-semantic-error truncate">{task.error || 'Failed'}</p>
+                        <p className="text-2xs text-semantic-error break-words" title={task.error || undefined}>
+                          {task.error || t('queue.failed', { defaultValue: 'Failed' })}
+                        </p>
                       )}
-                      {task.message && task.status === 'processing' && (
-                        <p className="text-2xs text-content-quaternary truncate">{task.message}</p>
+                      {task.message && (task.status === 'processing' || task.status === 'queued') && (
+                        <p className="text-2xs text-content-quaternary truncate" title={task.message}>
+                          {task.message}
+                        </p>
                       )}
                     </div>
                   </div>

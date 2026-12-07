@@ -270,7 +270,9 @@ export function FileActionsBar({
         </div>
       )}
 
-      <div className="ms-auto flex items-center gap-2">
+      {/* Wraps inside itself, so a narrow pane moves Export to a second row
+          instead of past its edge (AUD-037). */}
+      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
         {onFavoritesOnlyChange && (
           <button
             type="button"
@@ -325,7 +327,7 @@ export function FileActionsBar({
             onClick={() => setSortOpen((p) => !p)}
             aria-haspopup="listbox"
             aria-expanded={sortOpen}
-            className="flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-border-light text-content-secondary hover:bg-surface-secondary"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-border-light text-content-secondary hover:bg-surface-secondary whitespace-nowrap"
           >
             {t('files.sort_by', { defaultValue: 'Sort' })}: {sortLabels[sort]}
             <ChevronDown size={12} className={clsx('transition-transform', sortOpen && 'rotate-180')} />

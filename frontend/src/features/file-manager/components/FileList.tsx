@@ -12,6 +12,7 @@ import { SnippetHighlight } from '@/features/file-search/SnippetHighlight';
 import { CDEBadge } from './CDEBadge';
 import { favoriteKey, type FileRow, type FileKind, type FileFilters } from '../types';
 import { fmtFixed } from '@/shared/lib/formatters';
+import { useElementWidth } from '@/shared/hooks/useElementWidth';
 import { TagPill } from '@/features/file-tags/TagPill';
 import { useTagsByFile } from '@/features/file-tags/hooks';
 
@@ -109,6 +110,28 @@ function FileListTagsCell({
 
 type SortKey = NonNullable<FileFilters['sort']>;
 
+/**
+ * Which columns fit the width the list is given (AUD-037).
+ *
+ * On a 1440 px screen the list sits between the sidebar, the folder tree
+ * and the preview pane in about 615 px, and nine columns at their natural
+ * width took all of it: every name was one letter and an ellipsis and the
+ * "Open in" column was cut off. Below each width the least useful column
+ * goes, first discipline, then status, version and type (the folder already
+ * says the type), and "Open in" keeps its icon. ``width`` 0 means not yet
+ * measured, which lays out in full.
+ */
+export function fileListColumns(width: number) {
+  const fits = (min: number) => width === 0 || width >= min;
+  return {
+    discipline: fits(940),
+    status: fits(830),
+    version: fits(740),
+    kind: fits(680),
+    openInLabel: fits(680),
+  };
+}
+
 export function FileList({
   items,
   selectedIds,
@@ -124,6 +147,16 @@ export function FileList({
 }: FileListProps) {
   const { t } = useTranslation();
   const showStar = Boolean(onToggleFavorite);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const cols = fileListColumns(useElementWidth(wrapperRef));
+  const columnCount =
+    2 + // name, open in
+    Number(showStar) +
+    2 + // size, modified
+    Number(cols.kind) +
+    Number(cols.status) +
+    Number(cols.version) +
+    Number(cols.discipline);
 
   // ── Keyboard roving navigation ──────────────────────────────────────
   // One row carries ``tabIndex={0}``; Up/Down move focus, Enter opens,
@@ -202,7 +235,7 @@ export function FileList({
   };
 
   return (
-    <div className="overflow-auto">
+    <div ref={wrapperRef} className="overflow-auto">
       <table className="w-full border-collapse text-sm">
         <thead className="sticky top-0 z-10 bg-surface-elevated border-b border-border-light">
           <tr>
@@ -213,20 +246,26 @@ export function FileList({
                 possible" and the name collapses to a letter and an ellipsis
                 at every window width. */}
             <Header field="name" label={t('files.col.name', { defaultValue: 'Name' })} className="w-full" />
-            <Header field="kind" label={t('files.col.kind', { defaultValue: 'Type' })} />
-            <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary text-center">
-              {t('files.col.status', { defaultValue: 'Status' })}
-            </th>
-            <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary text-center">
-              {t('files.col.version', { defaultValue: 'Ver.' })}
-            </th>
+            {cols.kind && <Header field="kind" label={t('files.col.kind', { defaultValue: 'Type' })} />}
+            {cols.status && (
+              <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary text-center">
+                {t('files.col.status', { defaultValue: 'Status' })}
+              </th>
+            )}
+            {cols.version && (
+              <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary text-center">
+                {t('files.col.version', { defaultValue: 'Ver.' })}
+              </th>
+            )}
             <Header field="size" label={t('files.col.size', { defaultValue: 'Size' })} align="right" />
             <Header field="modified" label={t('files.col.modified', { defaultValue: 'Modified' })} align="right" />
-            <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
-              {t('files.col.discipline', { defaultValue: 'Discipline' })}
-            </th>
-            <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
-              {t('files.col.open_in', { defaultValue: 'Open in' })}
+            {cols.discipline && (
+              <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
+                {t('files.col.discipline', { defaultValue: 'Discipline' })}
+              </th>
+            )}
+            <th className="px-3 py-2 text-2xs font-medium uppercase tracking-wider text-content-tertiary whitespace-nowrap">
+              {cols.openInLabel ? t('files.col.open_in', { defaultValue: 'Open in' }) : null}
             </th>
           </tr>
         </thead>
@@ -234,7 +273,7 @@ export function FileList({
           {isLoading && items.length === 0 ? (
             Array.from({ length: 6 }).map((_, i) => (
               <tr key={i} className="border-b border-border-light">
-                {Array.from({ length: showStar ? 9 : 8 }).map((_, j) => (
+                {Array.from({ length: columnCount }).map((_, j) => (
                   // The name column carries the same w-full here, so the
                   // columns do not jump width when the rows arrive.
                   <td key={j} className={clsx('px-3 py-2', j === (showStar ? 1 : 0) && 'w-full max-w-0')}>
@@ -245,7 +284,7 @@ export function FileList({
             ))
           ) : items.length === 0 ? (
             <tr>
-              <td colSpan={showStar ? 9 : 8} className="px-3 py-12 text-center text-sm text-content-tertiary">
+              <td colSpan={columnCount} className="px-3 py-12 text-center text-sm text-content-tertiary">
                 {t('files.empty', { defaultValue: 'No files match your filters.' })}
               </td>
             </tr>
@@ -322,7 +361,9 @@ export function FileList({
                       max-w-0 keeps a long filename from pushing the column
                       wider than that, so the truncate below is what gives. */}
                   <td className="px-3 py-2 w-full max-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
+                    {/* A floor for the name: below it the list scrolls
+                        sideways rather than shrink the name to a letter. */}
+                    <div className="flex items-center gap-2 min-w-[12rem]">
                       <Icon size={14} strokeWidth={1.75} className="shrink-0 text-content-tertiary" />
                       {typeof row.extra?.drawing_number === 'string' && row.extra.drawing_number && (
                         <span
@@ -352,34 +393,42 @@ export function FileList({
                     )}
                     <FileListTagsCell projectId={row.project_id} kind={row.kind} fileId={row.id} />
                   </td>
-                  <td className="px-3 py-2 text-content-secondary text-xs">
-                    {t(`files.category.${row.kind}`, { defaultValue: row.kind })}
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    {typeof row.extra?.cde_state === 'string' && row.extra.cde_state ? (
-                      <CDEBadge state={row.extra.cde_state} />
-                    ) : (
-                      <span className="text-content-quaternary text-xs">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-center text-content-secondary tabular-nums text-xs">
-                    {versionLabel(row.extra?.version)}
-                  </td>
+                  {cols.kind && (
+                    <td className="px-3 py-2 text-content-secondary text-xs whitespace-nowrap">
+                      {t(`files.category.${row.kind}`, { defaultValue: row.kind })}
+                    </td>
+                  )}
+                  {cols.status && (
+                    <td className="px-3 py-2 text-center">
+                      {typeof row.extra?.cde_state === 'string' && row.extra.cde_state ? (
+                        <CDEBadge state={row.extra.cde_state} />
+                      ) : (
+                        <span className="text-content-quaternary text-xs">—</span>
+                      )}
+                    </td>
+                  )}
+                  {cols.version && (
+                    <td className="px-3 py-2 text-center text-content-secondary tabular-nums text-xs">
+                      {versionLabel(row.extra?.version)}
+                    </td>
+                  )}
                   {/* A content-search hit comes from the index, not from a
                       directory listing, so it has no size and no modified date.
                       The placeholder zero would read as an empty file, hence
                       the dash. */}
-                  <td className="px-3 py-2 text-right text-content-secondary tabular-nums text-xs">
+                  <td className="px-3 py-2 text-right text-content-secondary tabular-nums text-xs whitespace-nowrap">
                     {typeof row.extra?.snippet === 'string' && row.extra.snippet
                       ? '—'
                       : fmtBytes(row.size_bytes)}
                   </td>
-                  <td className="px-3 py-2 text-right text-content-secondary text-xs">
+                  <td className="px-3 py-2 text-right text-content-secondary text-xs whitespace-nowrap">
                     {row.modified_at ? <DateDisplay value={row.modified_at} format="relative" /> : '—'}
                   </td>
-                  <td className="px-3 py-2 text-content-tertiary text-xs truncate">
-                    {row.discipline ?? '—'}
-                  </td>
+                  {cols.discipline && (
+                    <td className="px-3 py-2 text-content-tertiary text-xs truncate">
+                      {row.discipline ?? '—'}
+                    </td>
+                  )}
                   <td className="px-3 py-2">
                     <button
                       type="button"
@@ -393,10 +442,15 @@ export function FileList({
                         'hover:border-oe-blue/40 hover:text-oe-blue hover:bg-oe-blue/5',
                       )}
                       title={t(target.descriptionI18nKey, { defaultValue: target.description })}
+                      aria-label={moduleLabel}
                     >
                       <TargetIcon size={10} strokeWidth={2} className="shrink-0" />
-                      <span className="truncate max-w-[160px]">{moduleLabel}</span>
-                      <ExternalLink size={9} className="shrink-0 opacity-60" />
+                      {cols.openInLabel && (
+                        <>
+                          <span className="truncate max-w-[160px]">{moduleLabel}</span>
+                          <ExternalLink size={9} className="shrink-0 opacity-60" />
+                        </>
+                      )}
                     </button>
                   </td>
                 </tr>

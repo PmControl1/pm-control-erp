@@ -79,6 +79,8 @@ from app.core.csv_safety import neutralise_formula
 from app.core.host_disclosure import without_host_fields
 from app.core.i18n import get_locale
 from app.core.rate_limiter import ai_limiter, upload_limiter
+from app.core.upload_names import disk_filename, display_filename
+from app.core.upload_streaming import UploadTooLarge, save_upload_capped, too_large
 from app.core.validation.messages import translate
 from app.dependencies import (
     CurrentUserId,
@@ -1399,6 +1401,27 @@ async def uninstall_converter(
 
 MAX_CAD_SIZE = 500 * 1024 * 1024  # 500 MB
 
+
+def _converter_input_name(filename: str) -> str:
+    """The name a CAD upload is written under for the converter.
+
+    The bare name, without any folder path, in safe characters and short
+    enough for the filesystem: a 255-character Cyrillic name is 510 bytes
+    and could not be created at all. The extension, which picks the
+    converter, is kept.
+    """
+    return disk_filename(display_filename(filename))
+
+
+async def _save_cad_upload(file: UploadFile, dest: Path) -> int:
+    """Write a CAD upload to ``dest`` for the converter; 413 past ``MAX_CAD_SIZE``."""
+    try:
+        size, _head = await save_upload_capped(file, dest, max_bytes=MAX_CAD_SIZE)
+    except UploadTooLarge as exc:
+        raise too_large(MAX_CAD_SIZE) from exc
+    return size
+
+
 _SUPPORTED_CAD_EXTS = {"rvt", "ifc", "dwg", "rfa", "dxf"}
 
 
@@ -1475,22 +1498,23 @@ async def cad_extract(
         except ConverterUnavailableError as exc:
             raise HTTPException(status_code=400, detail=converter_error_detail(exc)) from exc
 
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-
     # Strip any directory components from the uploaded filename before
     # we use it to build a path inside the tempdir. Without this a
     # filename like "../../etc/passwd" would land outside ``tmpdir``.
-    safe_name = Path(filename).name
-    if not safe_name or safe_name in ("..", "."):
+    safe_name = _converter_input_name(filename)
+    if not safe_name:
         raise HTTPException(status_code=400, detail="Invalid filename")
 
     start_time = time.monotonic()
 
     with tempfile.TemporaryDirectory() as tmpdir:
+        # The converter reads the file from disk, so the upload is written
+        # there as it arrives and never held in memory, and refused once it
+        # passes MAX_CAD_SIZE. Both used to read any size into RAM (AUD-031).
         input_path = Path(tmpdir) / safe_name
-        input_path.write_bytes(content)
+        size = await _save_cad_upload(file, input_path)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
         output_dir = Path(tmpdir) / "output"
         output_dir.mkdir()
@@ -1742,22 +1766,23 @@ async def cad_columns(
         except ConverterUnavailableError as exc:
             raise HTTPException(status_code=400, detail=converter_error_detail(exc)) from exc
 
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-
     # Strip any directory components from the uploaded filename before
     # we use it to build a path inside the tempdir. Without this a
     # filename like "../../etc/passwd" would land outside ``tmpdir``.
-    safe_name = Path(filename).name
-    if not safe_name or safe_name in ("..", "."):
+    safe_name = _converter_input_name(filename)
+    if not safe_name:
         raise HTTPException(status_code=400, detail="Invalid filename")
 
     start_time = time.monotonic()
 
     with tempfile.TemporaryDirectory() as tmpdir:
+        # The converter reads the file from disk, so the upload is written
+        # there as it arrives and never held in memory, and refused once it
+        # passes MAX_CAD_SIZE. Both used to read any size into RAM (AUD-031).
         input_path = Path(tmpdir) / safe_name
-        input_path.write_bytes(content)
+        size = await _save_cad_upload(file, input_path)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
         output_dir = Path(tmpdir) / "output"
         output_dir.mkdir()
@@ -3672,8 +3697,13 @@ async def upload_document(
         )
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided")
+    # The name is kept as people see it, without a folder path and short enough
+    # for the 255-character name column of the Documents hub copy below. A
+    # longer one failed that insert, which left the transaction unusable and
+    # turned the whole upload into a server error (AUD-029).
+    filename = display_filename(file.filename)
 
-    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if ext != "pdf":
         raise HTTPException(
             status_code=400,
@@ -3706,7 +3736,7 @@ async def upload_document(
         )
 
     doc = await service.upload_document(
-        filename=file.filename,
+        filename=filename,
         content=content,
         size_bytes=len(content),
         owner_id=user_id,
@@ -3725,7 +3755,7 @@ async def upload_document(
 
             xlink_doc = Document(
                 project_id=_uuid.UUID(project_id),
-                name=file.filename,
+                name=filename,
                 description="Takeoff document",
                 category="drawing",
                 file_size=len(content),
@@ -3739,8 +3769,10 @@ async def upload_document(
                     "source_id": str(doc.id),
                 },
             )
-            service.session.add(xlink_doc)
-            await service.session.flush()
+            # A savepoint, so a refused insert rolls back only itself and the
+            # upload already made above still commits.
+            async with service.session.begin_nested():
+                service.session.add(xlink_doc)
             logger.info("Cross-linked takeoff doc %s -> document %s", doc.id, xlink_doc.id)
         except Exception:
             logger.exception("Failed to cross-link takeoff document to Documents hub")

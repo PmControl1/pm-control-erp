@@ -107,15 +107,16 @@ CONTRACTS: tuple[UploadContract, ...] = (
         module="app.modules.ai.router",
         path="/file-estimate/",
         enforced=lambda mod: _undotted(mod._EXT_CATEGORY),
+        max_mb=lambda mod: mod.MAX_FILE_SIZE // (1024 * 1024),
     ),
     UploadContract(
         label="AI photo estimate",
         module="app.modules.ai.router",
         path="/photo-estimate/",
-        # Gated on the request content type, not on the filename, and the
-        # handler reads the body with no cap at all: it may promise neither.
+        # Gated on the request content type, not on the filename, so it may
+        # not publish an extension list. The body is read up to the photo cap.
         enforced=None,
-        max_mb=None,
+        max_mb=lambda mod: mod.MAX_PHOTO_SIZE // (1024 * 1024),
     ),
 )
 

@@ -136,7 +136,10 @@ export function MediaLightbox({
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // The lightbox's alone, as in the PDF reader: not passed on to a page
+        // shortcut underneath (AUD-035).
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -168,8 +171,8 @@ export function MediaLightbox({
         goNext();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose, goPrev, goNext]);
 
   const handleDownload = useCallback(async () => {

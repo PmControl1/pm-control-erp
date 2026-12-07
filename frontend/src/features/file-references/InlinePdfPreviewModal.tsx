@@ -69,17 +69,21 @@ export function InlinePdfPreviewModal({
     };
   }, [open, downloadUrl]);
 
-  // Close on Escape for keyboard parity with the other drawers.
+  // Close on Escape for keyboard parity with the other drawers. Escape is the
+  // reader's alone: heard first (capture) and not passed on, so a page
+  // shortcut underneath does not also act on it (AUD-035, where the File
+  // Manager cleared its preview and left this reader's state stuck open).
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
   const handleDownload = useCallback(async () => {

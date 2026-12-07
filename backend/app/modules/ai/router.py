@@ -34,6 +34,7 @@ from app.core.file_signature import (
 )
 from app.core.i18n import get_locale
 from app.core.market_profile import MARKET_COST_REGION, MARKET_LOCALE
+from app.core.upload_streaming import UploadTooLarge, read_upload_capped, too_large
 from app.core.validation.messages import translate
 from app.dependencies import (
     CurrentUserId,
@@ -64,10 +65,20 @@ from app.modules.ai.service import AIService
 
 router = APIRouter(tags=["ai"])
 
-# Maximum upload size for photos: 50 MB
+# Largest photo the vision endpoints read: 50 MB.
 MAX_PHOTO_SIZE = 50 * 1024 * 1024
-# Maximum upload size for documents: 200 MB
+# Largest file the file estimate reads: 200 MB. Both were declared long ago
+# and never checked; the handlers read whatever arrived (AUD-031).
 MAX_FILE_SIZE = 200 * 1024 * 1024
+
+
+async def _read_capped(file: UploadFile, max_bytes: int, what: str) -> bytes:
+    """The upload's bytes, or a 413 once it passes ``max_bytes``."""
+    try:
+        return await read_upload_capped(file, max_bytes=max_bytes)
+    except UploadTooLarge as exc:
+        raise too_large(max_bytes, what) from exc
+
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg",
@@ -426,12 +437,9 @@ async def photo_estimate(
     2. Estimate quantities based on visible elements
     3. Generate a BOQ with realistic unit prices
 
-    Accepted formats: JPEG, PNG, WebP, GIF. No upload size cap is enforced.
+    Accepted formats: JPEG, PNG, WebP, GIF, up to 50 MB.
     """
-    # This docstring used to promise a 10 MB maximum a few lines above the
-    # comment that says there is no cap, so the published contract refused
-    # nothing it advertised as refused. Sizes named here are checked against
-    # the enforcing constant by
+    # Sizes named here are checked against the enforcing constant by
     # ``tests/unit/test_upload_endpoints_advertise_what_they_enforce.py``.
     response.headers["X-RateLimit-Remaining"] = str(remaining)
     # Validate file type
@@ -442,8 +450,7 @@ async def photo_estimate(
             detail=(f"Unsupported image type: {content_type}. Accepted: {', '.join(sorted(ALLOWED_IMAGE_TYPES))}"),
         )
 
-    # No upload size cap - per product policy.
-    image_bytes = await file.read()
+    image_bytes = await _read_capped(file, MAX_PHOTO_SIZE, "Image")
     if not image_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -528,7 +535,7 @@ async def photo_category_suggest(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(f"Unsupported image type: {content_type}. Accepted: {', '.join(sorted(ALLOWED_IMAGE_TYPES))}"),
         )
-    image_bytes = await file.read()
+    image_bytes = await _read_capped(file, MAX_PHOTO_SIZE, "Image")
     if not image_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
     try:
@@ -582,6 +589,8 @@ async def file_estimate(
     Accepted extensions: .pdf, .xlsx, .xls, .csv, .rvt, .rfa, .ifc, .dwg,
     .jpg, .jpeg, .png, .webp, .gif, .tiff, .bmp
 
+    Files up to 200 MB are read.
+
     The file is analysed based on its extension:
     - **PDF**: Text and tables extracted, sent to AI for BOQ generation
     - **Excel/CSV**: Parsed for structured data; falls back to AI if unstructured
@@ -599,8 +608,7 @@ async def file_estimate(
             detail=(f"Unsupported file type: .{ext}. Accepted: {', '.join(f'.{e}' for e in sorted(_EXT_CATEGORY))}"),
         )
 
-    # No upload size cap - per product policy.
-    content = await file.read()
+    content = await _read_capped(file, MAX_FILE_SIZE, "File")
     if not content:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File is empty.")
 
