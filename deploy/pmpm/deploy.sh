@@ -14,12 +14,16 @@
 # healthy either, the proxy stays stopped and ./restore.sh brings back the
 # backup taken just before.
 set -euo pipefail
-cd "$(dirname "$0")"
+# The absolute path of this script, so the lock below can run it again
+# after the cd: `bash deploy/pmpm/deploy.sh` from elsewhere used to re-run
+# a relative path that no longer existed and exit 127 (AUD-068).
+script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+cd "$(dirname "$script")"
 umask 077
 # A deploy calls backup.sh while holding this same lock. Inherit that ownership
 # rather than opening a second lock and deadlocking. Manual/timer runs serialize.
 if [ "${PMPM_MAINTENANCE_LOCKED:-}" != "$PWD" ]; then
-  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$0" "$@" && exit 0
+  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$script" "$@" && exit 0
   status=$?
   [ "$status" -ne 75 ] || echo "Another backup, restore or deployment is running." >&2
   exit "$status"
