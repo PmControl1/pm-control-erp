@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { BarChart3, Box, Eye, FileBarChart, FileText, Image as ImageIcon, MapPin, Package, Pencil, PenTool, PlayCircle, Radar, Ruler, type LucideIcon } from 'lucide-react';
+import { BarChart3, Box, Download, Eye, FileBarChart, FileText, Image as ImageIcon, MapPin, Package, Pencil, PenTool, PlayCircle, Radar, Ruler, type LucideIcon } from 'lucide-react';
 import type { FileKind } from './types';
 
 // Single source of truth for per-kind accent colours. Both the landing
@@ -147,6 +147,16 @@ export interface ModuleTarget {
    * which cannot render them. They now open in a proper viewer/player.
    */
   mediaPreview?: boolean;
+  /**
+   * When set, opening the file downloads it: nothing in the app can show it.
+   * Consumers check this flag and download instead of calling
+   * ``navigate(route(...))``; the ``route`` is the same harmless fallback.
+   *
+   * Why this exists (AUD-036): a spreadsheet, a Word file or an OBJ mesh fell
+   * through to the document kind's first module, PDF Takeoff, which refused
+   * it and left an empty upload screen.
+   */
+  downloadsFile?: boolean;
 }
 
 const PROJECT = (p: string, sub: string) => `/projects/${p}/${sub}`;
@@ -444,6 +454,20 @@ const DOC_VIDEO_VIEW: ModuleTarget = {
   route: (p, f) => withParam(PROJECT(p, 'files'), 'file', f),
 };
 
+// The primary action for a document nothing in the app can show (a
+// spreadsheet, a Word file, an archive, a mesh for the browser 3D uploader):
+// download it, to open in its own program (AUD-036). PDF Takeoff, the document
+// kind's first module, only reads PDFs.
+const DOC_DOWNLOAD: ModuleTarget = {
+  label: 'Download',
+  i18nKey: 'files.module.download',
+  description: 'Download this file to open it in its own program',
+  descriptionI18nKey: 'files.module.download_desc',
+  icon: Download,
+  downloadsFile: true,
+  route: (p, f) => withParam(PROJECT(p, 'files'), 'file', f),
+};
+
 // Extensions that live under the `document` kind but are really BIM source
 // files needing on-demand conversion when opened from the File Manager.
 const DOC_BIM_EXTS = new Set(['ifc', 'rvt', 'glb', 'gltf']);
@@ -507,6 +531,10 @@ const DOC_IMAGE_MODULES: ModuleTarget[] = [DOC_IMAGE_VIEW];
 // PDF Takeoff removed for the same reason as images (ITEM 10).
 const DOC_VIDEO_MODULES: ModuleTarget[] = [DOC_VIDEO_VIEW];
 
+// Module list for any other `document`: download it. The File Manager target
+// is left out because the file is already selected in /files.
+const DOC_OTHER_MODULES: ModuleTarget[] = [DOC_DOWNLOAD];
+
 export function primaryModule(kind: FileKind, extension?: string | null): ModuleTarget {
   // The per-extension overrides import a document on demand via ``?docId=``,
   // so they apply ONLY to the `document` kind (whose id is a Document id).
@@ -514,8 +542,9 @@ export function primaryModule(kind: FileKind, extension?: string | null): Module
   // path-based route - guarding on kind stops a real model/drawing id from
   // being mis-routed as a document import (issue #273).
   if (kind === 'document' && extension) {
-    const override = EXT_PRIMARY_OVERRIDE[extension.toLowerCase().replace(/^\./, '')];
-    if (override) return override;
+    // Any other extension is not a PDF, so PDF Takeoff would refuse it. A
+    // file with no extension at all may still be a PDF and keeps the default.
+    return EXT_PRIMARY_OVERRIDE[_normExt(extension)] ?? DOC_DOWNLOAD;
   }
   return KIND_MODULES[kind][0]!;
 }
@@ -533,6 +562,8 @@ export function modulesForKind(kind: FileKind, extension?: string | null): Modul
     // ITEM 10: images / videos open in the lightbox; PDF Takeoff is removed.
     if (IMAGE_EXTS.has(ext)) return DOC_IMAGE_MODULES;
     if (VIDEO_EXTS.has(ext)) return DOC_VIDEO_MODULES;
+    // Any other extension is not a PDF, so PDF Takeoff is not offered (AUD-036).
+    return DOC_OTHER_MODULES;
   }
   return KIND_MODULES[kind] ?? [];
 }

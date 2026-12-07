@@ -240,6 +240,11 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
       setLightboxFor(file.id);
       return;
     }
+    // AUD-036 - nothing here shows this file: download it to open elsewhere.
+    if (target.downloadsFile) {
+      void handleDownload();
+      return;
+    }
     // Clash Detection / CAD-BIM BI Explorer read the project from the
     // global context store, not a path param — bind it to this file's
     // project first so the destination opens populated instead of on the

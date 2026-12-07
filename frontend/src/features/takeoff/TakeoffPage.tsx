@@ -37,7 +37,7 @@ import { PDF_TAKEOFF_FORMATS } from '@/shared/lib/projectFileFormats';
 import type { FileKind } from '@/features/file-manager/types';
 import { PdfCompareDrawer } from './PdfCompareDrawer';
 import { takeoffGuide } from './takeoffGuide';
-import { apiGet, apiPost } from '@/shared/lib/api';
+import { ApiError, apiGet, apiPost } from '@/shared/lib/api';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { formatFileSize } from '@/shared/lib/formatters';
 import { isTauri } from '@/shared/lib/desktop';
@@ -1424,18 +1424,27 @@ export function TakeoffPage() {
           id: takeoff.id,
         });
         setActiveTab('measurements');
-      } catch {
+      } catch (err) {
         if (cancelled) return;
         // The find-or-create failed (e.g. access denied, the source blob is
         // missing, or the file is not a PDF). Surface it instead of leaving a
-        // silently empty page.
+        // silently empty page, and say which: a spreadsheet opened here was
+        // told it "may have been moved" (AUD-036).
+        // The server's one 400 about the file itself: "Only PDF documents can
+        // be opened in the takeoff viewer." (The other is a malformed id.)
+        const notPdf = err instanceof ApiError && err.status === 400 && /\bPDF\b/.test(err.message);
         useToastStore.getState().addToast({
           type: 'error',
           title: t('takeoff.open_failed_title', { defaultValue: 'Could not open file' }),
-          message: t('takeoff.open_failed_msg', {
-            defaultValue:
-              'This file could not be opened in the takeoff viewer. It may have been moved, or you may not have access to it.',
-          }),
+          message: notPdf
+            ? t('takeoff.open_not_pdf_msg', {
+                defaultValue:
+                  'Only PDF files open in the takeoff viewer. Download this file to open it in its own program.',
+              })
+            : t('takeoff.open_failed_msg', {
+                defaultValue:
+                  'This file could not be opened in the takeoff viewer. It may have been moved, or you may not have access to it.',
+              }),
         });
       }
     })();

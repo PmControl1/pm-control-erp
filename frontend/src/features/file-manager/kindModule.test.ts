@@ -309,3 +309,31 @@ describe('images & videos open in a viewer/player, NOT PDF Takeoff (ITEM 10)', (
     ).toBe(false);
   });
 });
+
+describe('a document nothing here can show is downloaded, not sent to PDF Takeoff (AUD-036)', () => {
+  // A spreadsheet, a Word file, a CSV, an archive and an OBJ mesh: all upload
+  // as `document`, and PDF Takeoff, the kind's first module, refuses them.
+  it.each(['.xlsx', '.xls', '.docx', '.csv', '.zip', '.obj', '.stl', 'XLSX'])('%s opens by downloading', (ext) => {
+    const primary = primaryModule('document', ext);
+    expect(primary.downloadsFile).toBe(true);
+    expect(primary.route('PROJ1', 'DOC-7')).not.toContain('/takeoff');
+    expect(modulesForKind('document', ext).some((m) => m.route('PROJ1', 'DOC-7').includes('/takeoff'))).toBe(false);
+  });
+
+  it('leaves every format that has a viewer where it was', () => {
+    expect(primaryModule('document', '.pdf').inlinePreview).toBe(true);
+    expect(primaryModule('document', '.ifc').route('PROJ1', 'D')).toBe('/projects/PROJ1/bim?docId=D');
+    expect(primaryModule('document', '.dwg').downloadsFile).toBeUndefined();
+    expect(primaryModule('document', '.png').mediaPreview).toBe(true);
+    expect(primaryModule('document', '.mp4').mediaPreview).toBe(true);
+  });
+
+  it('keeps the default for a document with no extension, which may still be a PDF', () => {
+    expect(primaryModule('document', '').downloadsFile).toBeUndefined();
+    expect(primaryModule('document', null).downloadsFile).toBeUndefined();
+  });
+
+  it('does not touch the other kinds', () => {
+    expect(primaryModule('photo', '.xlsx').downloadsFile).toBeUndefined();
+  });
+});

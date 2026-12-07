@@ -36,6 +36,7 @@ import {
   useToggleFavorite,
 } from './hooks';
 import { useFileUpload } from './useFileUpload';
+import { downloadProtectedFile } from './api';
 import { PathBar } from './components/PathBar';
 import { FileTree } from './components/FileTree';
 import { FileGrid } from './components/FileGrid';
@@ -536,6 +537,19 @@ export function FileManagerPage() {
     if (row) setPreviewRow(row);
   }
 
+  async function downloadToOpen(url: string | null, name: string) {
+    if (!url) return;
+    try {
+      await downloadProtectedFile(url, name);
+    } catch (e) {
+      addToast({
+        type: 'error',
+        title: t('files.actions.download_failed', { defaultValue: 'Could not download the file' }),
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
   function handleOpen(row: FileRow) {
     // Opening a file means "take me to the tool that processes it" —
     // IFC/RVT to BIM 3D Viewer, DWG to DWG Takeoff. A PDF document is the
@@ -555,6 +569,13 @@ export function FileManagerPage() {
       return;
     }
     const target = primaryModule(row.kind, row.extension);
+    // AUD-036: a spreadsheet, Word file or mesh is opened by downloading it.
+    // It used to be sent to PDF Takeoff, which refused it.
+    if (target.downloadsFile) {
+      recordRecentlyViewed(row);
+      void downloadToOpen(row.download_url, row.name);
+      return;
+    }
     // Destinations that resolve the project from the global context
     // store (Clash, BI Explorer) need it bound first or they land on
     // the empty "no project" state. Reuse the known context name when
@@ -615,6 +636,10 @@ export function FileManagerPage() {
       return;
     }
     const target = primaryModule(item.kind, item.extension);
+    if (target.downloadsFile) {
+      void downloadToOpen(recentRow?.download_url ?? `/api/v1/documents/${item.id}/download/`, item.name);
+      return;
+    }
     if (target.setsActiveProject) {
       const ctx = useProjectContextStore.getState();
       const name =

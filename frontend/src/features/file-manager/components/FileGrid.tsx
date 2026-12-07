@@ -234,7 +234,7 @@ export function FileGrid({
         // "View" / "Play" (the target label) for the same in-place reason.
         const openLabel = target.inlinePreview
           ? t('files.actions.view_file', { defaultValue: 'View' })
-          : target.mediaPreview
+          : target.mediaPreview || target.downloadsFile
             ? t(target.i18nKey, { defaultValue: target.label })
             : t('files.actions.open_in_short', {
                 defaultValue: 'Open in {{module}}',
@@ -268,7 +268,12 @@ export function FileGrid({
                     defaultValue: '{{name}} - double-click to view',
                     name: row.name,
                   })
-                : t('files.tile.tooltip', {
+                : target.downloadsFile
+                  ? t('files.tile.tooltip_download', {
+                      defaultValue: '{{name}} - double-click to download',
+                      name: row.name,
+                    })
+                  : t('files.tile.tooltip', {
                     defaultValue: '{{name}} - double-click to open in {{module}}',
                     name: row.name,
                     module: moduleLabel,

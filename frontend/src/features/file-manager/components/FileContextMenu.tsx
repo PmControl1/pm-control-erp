@@ -195,6 +195,9 @@ export function FileContextMenu({
       style={{ left: adjustedX, top: adjustedY }}
       onClick={(e) => e.stopPropagation()}
     >
+      {/* A file nothing here can show is opened by downloading it, which the
+          Download item below already does (AUD-036). */}
+      {!target.downloadsFile && (
       <MenuItem
         icon={
           inlinePreview ? (
@@ -223,6 +226,7 @@ export function FileContextMenu({
         }
         onClick={handleOpenPrimary}
       />
+      )}
       {/* #284 - explicit, separate route into PDF Takeoff for a PDF document,
           now that the default open just reads the file inline. */}
       {takeoffTarget && (
