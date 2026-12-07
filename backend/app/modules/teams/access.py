@@ -270,3 +270,107 @@ def hidden_entity_ids_subquery(
         )
     )
     return restricted.except_(allowed).scalar_subquery()
+
+
+# ── Consumer helpers (AUD-039) ───────────────────────────────────────────────
+#
+# A module adopting a restriction needs the same three facts every time: who
+# owns the project, whether the caller is a system admin, and which of its ids
+# are restricted. These two helpers resolve them, so each consumer is one call
+# in its existing access gate and one in its list.
+
+
+def _is_system_admin(payload: dict | None) -> bool:
+    return bool(payload) and payload.get("role") == "admin"  # type: ignore[union-attr]
+
+
+async def _caller_is_admin(session: AsyncSession, user_id: uuid.UUID | str, payload: dict | None) -> bool:
+    """The caller's admin role, from the token when the gate has it, else the user row.
+
+    Only asked once something is found restricted, so an unrestricted read
+    costs no extra query.
+    """
+    if payload:
+        return _is_system_admin(payload)
+    from app.modules.users.models import User
+
+    try:
+        role = (await session.execute(select(User.role).where(User.id == uuid.UUID(str(user_id))))).scalar_one_or_none()
+    except (ValueError, TypeError):
+        return False
+    return role == "admin"
+
+
+async def _owners_of(session: AsyncSession, project_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    from app.modules.projects.models import Project
+
+    if not project_ids:
+        return {}
+    rows = (await session.execute(select(Project.id, Project.owner_id).where(Project.id.in_(project_ids)))).all()
+    return {pid: str(owner) for pid, owner in rows}
+
+
+async def refuse_if_restricted(
+    session: AsyncSession,
+    *,
+    entity_type: str,
+    entity_id: uuid.UUID | str,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID | str | None,
+    payload: dict | None = None,
+    owner_id: uuid.UUID | str | None = None,
+) -> None:
+    """404 when a record the caller may otherwise reach is restricted away from them.
+
+    For a module's access gate, after it has established project access. The
+    project owner and system admins are never refused; ``owner_id`` saves a
+    query when the gate has already read it.
+    """
+    if user_id is None or _is_system_admin(payload):
+        return
+    if owner_id is None:
+        owner_id = (await _owners_of(session, {project_id})).get(project_id)
+    hidden = await hidden_entity_ids(
+        session,
+        project_id=project_id,
+        entity_type=entity_type,
+        entity_ids=[str(entity_id)],
+        user_id=user_id,
+        is_project_owner=owner_id is not None and str(owner_id) == str(user_id),
+    )
+    if hidden and not await _caller_is_admin(session, user_id, payload):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+async def without_restricted(
+    session: AsyncSession,
+    rows: list,
+    *,
+    entity_type: str,
+    user_id: uuid.UUID | str | None,
+    payload: dict | None = None,
+) -> list:
+    """``rows`` less the ones restricted away from the caller, order kept.
+
+    Each row needs ``id`` and ``project_id``. Rows may span projects (a
+    register of several): each project's owner is resolved on its own.
+    """
+    if not rows or user_id is None or _is_system_admin(payload):
+        return rows
+    by_project: dict[uuid.UUID, list[str]] = {}
+    for row in rows:
+        by_project.setdefault(row.project_id, []).append(str(row.id))
+    owners = await _owners_of(session, set(by_project))
+    hidden: set[str] = set()
+    for project_id, ids in by_project.items():
+        hidden |= await hidden_entity_ids(
+            session,
+            project_id=project_id,
+            entity_type=entity_type,
+            entity_ids=ids,
+            user_id=user_id,
+            is_project_owner=owners.get(project_id) == str(user_id),
+        )
+    if not hidden or await _caller_is_admin(session, user_id, payload):
+        return rows
+    return [row for row in rows if str(row.id) not in hidden]

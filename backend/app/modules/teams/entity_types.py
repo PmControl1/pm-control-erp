@@ -42,19 +42,21 @@ class VisibilityEntityType:
     enforced: bool = False
 
 
+# Enforced (AUD-039): each of these is subtracted in its module's access gate,
+# which every read of one record and its children passes, and in its list.
 VISIBILITY_ENTITY_TYPES: tuple[VisibilityEntityType, ...] = (
-    VisibilityEntityType("boq", "Bill of quantities", "oe_boq"),
+    VisibilityEntityType("boq", "Bill of quantities", "oe_boq", enforced=True),
     VisibilityEntityType("boq_section", "BOQ section", "oe_boq"),
     VisibilityEntityType("document", "Document", "oe_documents"),
     VisibilityEntityType("drawing", "Drawing", "oe_documents"),
-    VisibilityEntityType("model", "BIM model", "oe_bim_hub"),
+    VisibilityEntityType("model", "BIM model", "oe_bim_hub", enforced=True),
     VisibilityEntityType("cost_estimate", "Cost estimate", "oe_costs"),
-    VisibilityEntityType("tender_package", "Tender package", "oe_tendering"),
+    VisibilityEntityType("tender_package", "Tender package", "oe_tendering", enforced=True),
     VisibilityEntityType("bid", "Bid submission", "oe_bid_management"),
-    VisibilityEntityType("contract", "Contract", "oe_contracts"),
+    VisibilityEntityType("contract", "Contract", "oe_contracts", enforced=True),
     VisibilityEntityType("variation", "Variation", "oe_variations"),
     VisibilityEntityType("change_order", "Change order", "oe_changeorders"),
-    VisibilityEntityType("invoice", "Invoice", "oe_finance"),
+    VisibilityEntityType("invoice", "Invoice", "oe_finance", enforced=True),
     VisibilityEntityType("subcontractor", "Subcontractor record", "oe_subcontractors"),
     VisibilityEntityType("rfi", "Request for information", "oe_rfi"),
     VisibilityEntityType("correspondence", "Correspondence item", "oe_correspondence"),

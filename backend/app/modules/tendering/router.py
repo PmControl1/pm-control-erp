@@ -102,6 +102,18 @@ async def _verify_package_owner(
     """Load a package, then verify project access (owner + admin + team)."""
     package = await service.get_package(package_id)
     await verify_project_access(package.project_id, user_id, session)
+    from app.modules.teams.access import refuse_if_restricted
+
+    # A package restricted to a team the caller is not on is not found, and
+    # neither are its bids, which come through here (AUD-039).
+    await refuse_if_restricted(
+        session,
+        entity_type="tender_package",
+        entity_id=package.id,
+        project_id=package.project_id,
+        user_id=user_id,
+        payload=payload,
+    )
     return package
 
 
@@ -258,6 +270,12 @@ async def list_tenders_root(
         return []
     await _verify_tender_project_owner(session, project_id, user_id, payload)
     packages, _ = await service.list_packages(project_id=project_id, offset=offset, limit=limit)
+    from app.modules.teams.access import without_restricted
+
+    # Packages restricted to a team the caller is not on are not listed (AUD-039).
+    packages = await without_restricted(
+        session, list(packages), entity_type="tender_package", user_id=user_id, payload=payload
+    )
     return [_package_to_response(p) for p in packages]
 
 
@@ -340,6 +358,12 @@ async def list_packages(
     """
     await _verify_tender_project_owner(session, project_id, user_id, payload)
     packages, _ = await service.list_packages(project_id=project_id, offset=offset, limit=limit)
+    from app.modules.teams.access import without_restricted
+
+    # Packages restricted to a team the caller is not on are not listed (AUD-039).
+    packages = await without_restricted(
+        session, list(packages), entity_type="tender_package", user_id=user_id, payload=payload
+    )
     return [_package_to_response(p) for p in packages]
 
 

@@ -356,7 +356,21 @@ async def _verify_model_access(
             detail="Model not found",
         )
     await _verify_project_access(service.session, model.project_id, user_id)
+    await _refuse_if_model_restricted(service, model, user_id)
     return model
+
+
+async def _refuse_if_model_restricted(service: "BIMHubService", model: Any, user_id: str) -> None:
+    """404 when the model is restricted to a team the caller is not on (AUD-039)."""
+    from app.modules.teams.access import refuse_if_restricted
+
+    await refuse_if_restricted(
+        service.session,
+        entity_type="model",
+        entity_id=model.id,
+        project_id=model.project_id,
+        user_id=user_id,
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -3281,6 +3295,7 @@ async def get_model_geometry(
     # (owner, admin, or shared team-member).
     token_user_id = str(payload.get("sub") or "")
     await _verify_project_access(service.session, model.project_id, token_user_id)
+    await _refuse_if_model_restricted(service, model, token_user_id)
 
     project_id = str(model.project_id)
 
@@ -3847,6 +3862,12 @@ async def list_models(
     """
     await _verify_project_access(service.session, project_id, user_id or "")
     items, total = await service.list_models(project_id, offset=offset, limit=limit)
+    from app.modules.teams.access import without_restricted
+
+    # Models restricted to a team the caller is not on are not listed (AUD-039).
+    shown = await without_restricted(service.session, list(items), entity_type="model", user_id=user_id or "")
+    total -= len(items) - len(shown)
+    items = shown
 
     # Batched storage probe: ONE list_prefix sweep against the backend
     # collects artifact/original/geometry info for every model in the

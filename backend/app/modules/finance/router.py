@@ -342,6 +342,16 @@ async def _require_invoice_access(
             detail=f"Invoice {invoice_id} not found",
         )
     await _require_project_access(session, invoice.project_id, user_id)
+    from app.modules.teams.access import refuse_if_restricted
+
+    # An invoice restricted to a team the caller is not on is not found (AUD-039).
+    await refuse_if_restricted(
+        session,
+        entity_type="invoice",
+        entity_id=invoice.id,
+        project_id=invoice.project_id,
+        user_id=user_id,
+    )
     return invoice
 
 
@@ -430,6 +440,12 @@ async def list_invoices(
         offset=offset,
         limit=limit,
     )
+    from app.modules.teams.access import without_restricted
+
+    # Restricted invoices are left out of the page and the count (AUD-039).
+    shown = await without_restricted(session, list(items), entity_type="invoice", user_id=user_id)
+    total -= len(items) - len(shown)
+    items = shown
     names = await _fetch_counterparty_names(session, (i.contact_id for i in items))
     return InvoiceListResponse(
         items=[_invoice_to_response(i, names) for i in items],
@@ -509,6 +525,12 @@ async def list_invoices_alias(
         offset=offset,
         limit=limit,
     )
+    from app.modules.teams.access import without_restricted
+
+    # Restricted invoices are left out of the page and the count (AUD-039).
+    shown = await without_restricted(session, list(items), entity_type="invoice", user_id=user_id)
+    total -= len(items) - len(shown)
+    items = shown
     names = await _fetch_counterparty_names(session, (i.contact_id for i in items))
     return InvoiceListResponse(
         items=[_invoice_to_response(i, names) for i in items],
