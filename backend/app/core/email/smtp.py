@@ -90,6 +90,8 @@ class SmtpEmailBackend(EmailBackend):
 
     async def send(self, message: EmailMessage) -> DeliveryResult:
         blocker = self._unsupported_port_combination()
+        if not blocker and not (message.from_addr or self._settings.smtp_from).strip():
+            blocker = "SMTP_FROM is empty; set the address this install sends mail from"
         if blocker:
             logger.error("[email:smtp] not sending to %s - %s", message.to, blocker)
             return DeliveryResult.failure(self.name, reason=blocker)

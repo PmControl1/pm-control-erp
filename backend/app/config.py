@@ -717,7 +717,10 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "info@datadrivenconstruction.io"
+    # The address mail is sent from. No default: it was upstream's own
+    # info@datadrivenconstruction.io, so an install that forgot SMTP_FROM sent
+    # as another company (AUD-060). The SMTP transport refuses to send without it.
+    smtp_from: str = ""
     smtp_tls: bool = True
     # Public URL used to build password-reset and notification links.
     # Falls back to the first CORS origin so dev installs work without

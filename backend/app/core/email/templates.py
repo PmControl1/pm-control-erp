@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 """Shared HTML email templates.
 
-Centralises the visual shell (logo, CSS, footer) and the per-event
+Centralises the visual shell (brand line, CSS, footer) and the per-event
 templates (task-assigned, invoice-approved, safety-alert, meeting,
 password-reset).  Each template returns ``(subject, html_body)`` so the
 caller can decide whether to wrap it in an ``EmailMessage`` and push it
@@ -16,10 +16,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-_LOGO_URL = "https://openconstructionerp.com/logo-128.png"
-
 #: The product name every outgoing email carries: the ``From:`` display name,
-#: the line beside the logo and the closing line of the footer. It is a brand,
+#: the line that opens every mail and the closing line of the footer. It is a brand,
 #: so it is never translated or shortened, in any language.
 BRAND_NAME = "PM Project Management"
 _APP_NAME = BRAND_NAME
@@ -48,8 +46,7 @@ def wrap(
 ) -> str:
     """Wrap *body* in the standard email shell (brand line, title, CTA, footer).
 
-    Every mail opens with the logo and the brand name beside it, in text so it
-    shows when a mail client blocks images, and closes with the brand name.
+    Every mail opens with the brand name, in text, and closes with it.
     ``footer`` is an extra line above that closing line, such as why the mail
     came; ``None`` or an empty string adds none. It is inserted as given, so
     escape it.
@@ -75,13 +72,14 @@ def wrap(
 
 
 def brand_header() -> str:
-    """The logo and the brand name that open every email, as an HTML fragment."""
-    return (
-        f"<p style='margin:0 0 12px;'>"
-        f'<img src="{_LOGO_URL}" alt="{_APP_NAME}" width="40" height="40" '
-        f'style="vertical-align:middle; margin-right:8px;"/>'
-        f"<strong style='vertical-align:middle; font-size:15px;'>{_APP_NAME}</strong></p>"
-    )
+    """The brand name that opens every email, as an HTML fragment.
+
+    Text only. The image was upstream's logo fetched from openconstructionerp.com,
+    so every opened mail showed another company's mark and told their server
+    who read it and when (AUD-060). A logo can come back as an attachment or
+    from this install's own address once there is a final PNG of it.
+    """
+    return f"<p style='margin:0 0 12px;'><strong style='font-size:15px;'>{_APP_NAME}</strong></p>"
 
 
 def _footer_block(footer: str | None) -> str:
