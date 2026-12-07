@@ -33,6 +33,7 @@ tell "this is not an ЕИК at all" from "this is an ЕИК with a typo in it".
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from app.core.party_identifiers import IdentifierCheck, register
 
@@ -101,6 +102,10 @@ def check_eik(value: str) -> IdentifierCheck:
             reason=REASON_SHAPE,
             message="An ЕИК has 9 digits, or 13 for a branch.",
         )
+    if number[:8] == "00000000":
+        # Its check digit is 0, so the all-zeros number passed (AUD-048);
+        # the register issues no such ЕИК.
+        return _result(number, valid=False, reason=REASON_SHAPE, message="An ЕИК is never all zeros.")
     if int(number[8]) != eik_check_digit(number[:8]):
         return _result(
             number,
@@ -125,11 +130,94 @@ def check_eik(value: str) -> IdentifierCheck:
     )
 
 
+_EGN_WEIGHTS = (2, 4, 8, 5, 10, 9, 7, 3, 6)
+_LNCH_WEIGHTS = (21, 19, 17, 13, 11, 9, 7, 3, 1)
+
+
+def egn_is_valid(number: str) -> bool:
+    """A 10-digit ЕГН: a real birth date and its modulo-11 check digit.
+
+    The month carries the century: 1-12 for 1900s, 21-32 for 1800s, 41-52
+    for 2000s.
+    """
+    if not re.fullmatch(r"\d{10}", number or ""):
+        return False
+    year, month, day = int(number[0:2]), int(number[2:4]), int(number[4:6])
+    if 41 <= month <= 52:
+        year, month = 2000 + year, month - 40
+    elif 21 <= month <= 32:
+        year, month = 1800 + year, month - 20
+    elif 1 <= month <= 12:
+        year += 1900
+    else:
+        return False
+    try:
+        date(year, month, day)
+    except ValueError:
+        return False
+    remainder = sum(w * int(d) for w, d in zip(_EGN_WEIGHTS, number[:9], strict=True)) % 11
+    return int(number[9]) == (0 if remainder == 10 else remainder)
+
+
+def lnch_is_valid(number: str) -> bool:
+    """A 10-digit ЛНЧ (a foreigner's personal number): its modulo-10 check digit."""
+    if not re.fullmatch(r"\d{10}", number or ""):
+        return False
+    return int(number[9]) == sum(w * int(d) for w, d in zip(_LNCH_WEIGHTS, number[:9], strict=True)) % 10
+
+
+def bulgarian_party_id_problem(value: str | None) -> str | None:
+    """What is wrong with a Bulgarian party identifier, or ``None`` if nothing is.
+
+    A Bulgarian firm is identified by its ЕИК (9 digits, 13 for a branch) and a
+    person by an ЕГН or ЛНЧ (10 digits); a ДДС number is ``BG`` and one of
+    those. Blank is not a problem: the field is optional. Used by the tax-id
+    check and the subcontractor, contact and legal-entity forms, which stored
+    any digits before (AUD-048).
+    """
+    number = normalise(value)
+    if not number:
+        return None
+    if len(number) == 10 and number.isdigit():
+        if egn_is_valid(number) or lnch_is_valid(number):
+            return None
+        return "A 10-digit Bulgarian number is an ЕГН or ЛНЧ, and this one fails its check digit."
+    check = check_eik(number)
+    if check.valid:
+        return None
+    if check.reason == REASON_SHAPE and len(number) not in (9, 13):
+        return "A Bulgarian identifier is an ЕИК (9 or 13 digits) or an ЕГН/ЛНЧ (10 digits), optionally after BG."
+    return check.details.get("message") or "The ЕИК fails its check digit; it is probably mistyped."
+
+
+def refuse_invalid_bulgarian_ids(country: str | None, **fields: str | None) -> None:
+    """Raise a 422 naming the field when a Bulgarian party's identifier fails its check.
+
+    Only for a party whose country is BG; other countries keep their own
+    (format) checks. Blank fields pass.
+    """
+    if (country or "").strip().upper() != "BG":
+        return
+    for field, value in fields.items():
+        problem = bulgarian_party_id_problem(value)
+        if problem is not None:
+            from fastapi import HTTPException, status
+
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"field": field, "message": problem},
+            )
+
+
 __all__ = [
     "REASON_CHECKSUM",
     "REASON_SHAPE",
     "branch_check_digit",
+    "bulgarian_party_id_problem",
     "check_eik",
+    "egn_is_valid",
     "eik_check_digit",
+    "lnch_is_valid",
     "normalise",
+    "refuse_invalid_bulgarian_ids",
 ]

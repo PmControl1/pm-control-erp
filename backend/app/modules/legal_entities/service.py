@@ -24,6 +24,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.party_identifiers.bg import refuse_invalid_bulgarian_ids
 from app.modules.legal_entities.models import Branch, LegalEntity
 from app.modules.legal_entities.repository import BranchRepository, LegalEntityRepository
 from app.modules.legal_entities.validators import Issue, errors, validate_branch, validate_entity
@@ -75,6 +76,9 @@ class LegalEntityService:
                 functional_currency=data["functional_currency"],
             )
         )
+        refuse_invalid_bulgarian_ids(
+            data["country_code"], registration_number=data.get("registration_number"), tax_id=data.get("tax_id")
+        )
         if await self.entities.get_by_code(data["code"]) is not None:
             raise _conflict(f"A legal entity with code {data['code']} already exists.")
         if data.get("is_default"):
@@ -102,6 +106,11 @@ class LegalEntityService:
             "functional_currency": data.get("functional_currency") or entity.functional_currency,
         }
         _raise_on_errors(validate_entity(**merged))
+        refuse_invalid_bulgarian_ids(
+            merged["country_code"],
+            registration_number=data.get("registration_number", entity.registration_number),
+            tax_id=data.get("tax_id", entity.tax_id),
+        )
         if merged["code"] != entity.code:
             clash = await self.entities.get_by_code(merged["code"])
             if clash is not None and clash.id != entity.id:

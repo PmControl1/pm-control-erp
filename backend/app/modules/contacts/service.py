@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.json_merge import merge_metadata
+from app.core.party_identifiers.bg import refuse_invalid_bulgarian_ids
 from app.modules.contacts.models import Contact
 from app.modules.contacts.repository import ContactRepository
 from app.modules.contacts.schemas import ContactCreate, ContactUpdate
@@ -114,6 +115,7 @@ class ContactService:
         """
         # Validate email format
         _validate_email_format(data.primary_email)
+        refuse_invalid_bulgarian_ids(data.country_code, vat_number=data.vat_number)
 
         # Check for duplicate email among active contacts
         normalised_email = data.primary_email.lower() if data.primary_email else None
@@ -292,6 +294,11 @@ class ContactService:
         contact = await self.get_contact(contact_id)
 
         fields = data.model_dump(exclude_unset=True)
+        if "vat_number" in fields or "country_code" in fields:
+            refuse_invalid_bulgarian_ids(
+                fields.get("country_code", contact.country_code),
+                vat_number=fields.get("vat_number", contact.vat_number),
+            )
         # Merge a partial metadata patch into the existing column instead of
         # replacing it wholesale, so a PATCH touching one key keeps the rest
         # (tags, internal notes, etc.).

@@ -96,20 +96,29 @@ _EU_CASES: tuple[TaxIdCase, ...] = (
         written=("BE 0123.456.749", "BE0123456749", "0123456749"),
         refused=("BE2123456749", "123456749"),
     ),
-    # BG: 9 digits for a legal entity, 10 for a sole trader.
+    # BG: an ЕИК (9 digits, 13 for a branch) or an ЕГН/ЛНЧ (10). BG also checks
+    # the check digit (AUD-048), so the samples are valid numbers; the
+    # checksum refusals are in test_bulgarian_identifiers_are_checked.py.
     TaxIdCase(
         country="BG",
         standard="EU VAT (BG)",
-        canonical="123456789",
-        written=("BG 123456789", "BG123456789", "123456789"),
+        canonical="123456786",
+        written=("BG 123456786", "BG123456786", "123456786"),
         refused=("BG12345678", "BG12345678901"),
     ),
     TaxIdCase(
         country="BG",
         standard="EU VAT (BG)",
-        canonical="1234567890",
-        written=("BG 1234567890", "1234567890"),
+        canonical="9901011230",
+        written=("BG 9901011230", "9901011230"),
         refused=("BG123456789012",),
+    ),
+    TaxIdCase(
+        country="BG",
+        standard="EU VAT (BG)",
+        canonical="1234567860016",
+        written=("BG 1234567860016", "1234567860016"),
+        refused=("12345678600161",),
     ),
     # CY: 8 digits plus one trailing letter.
     TaxIdCase(

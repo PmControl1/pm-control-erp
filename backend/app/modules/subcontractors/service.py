@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import event_bus, publish_after_commit
 from app.core.i18n import get_locale
+from app.core.party_identifiers.bg import refuse_invalid_bulgarian_ids
 from app.core.validation.engine import ValidationReport, validation_engine
 from app.core.validation.messages import translate
 from app.modules.subcontractors import finance_bridge
@@ -798,6 +799,8 @@ class SubcontractorService:
         # tax_id (see SubcontractorRepository.find_by_tax_id), it compares
         # active rows only, and two concurrent POSTs can both pass it.
         # Stub repositories in unit tests don't implement the method.
+        # A Bulgarian firm's number is checked, not only stored (AUD-048).
+        refuse_invalid_bulgarian_ids(data.country, tax_id=data.tax_id)
         find_by_tax_id = getattr(self.subs, "find_by_tax_id", None)
         if data.tax_id and find_by_tax_id is not None:
             existing = await find_by_tax_id(
@@ -871,6 +874,10 @@ class SubcontractorService:
         # The same identity check as on create, so a PATCH cannot re-type
         # another firm's number in a spelling the column does not hold yet.
         # The row being edited may of course keep or re-spell its own number.
+        if "tax_id" in fields or "country" in fields:
+            refuse_invalid_bulgarian_ids(
+                fields.get("country", current.country), tax_id=fields.get("tax_id", current.tax_id)
+            )
         find_by_tax_id = getattr(self.subs, "find_by_tax_id", None)
         if fields.get("tax_id") and find_by_tax_id is not None:
             country = fields.get("country", current.country)

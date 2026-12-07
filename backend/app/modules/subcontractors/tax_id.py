@@ -41,7 +41,9 @@ _TAX_ID_RULES: dict[str, tuple[str, re.Pattern[str]]] = {
     # EU VAT - country prefix is OPTIONAL on input; we normalise to bare body.
     "AT": ("EU VAT (AT)", re.compile(r"^U\d{8}$")),
     "BE": ("EU VAT (BE)", re.compile(r"^[01]\d{9}$")),
-    "BG": ("EU VAT (BG)", re.compile(r"^\d{9,10}$")),
+    # ЕИК (9, or 13 for a branch) or ЕГН/ЛНЧ (10); the ДДС number is BG + one
+    # of them. 9-10 only refused a branch ЕИК (AUD-048).
+    "BG": ("EU VAT (BG)", re.compile(r"^(?:\d{9}|\d{10}|\d{13})$")),
     "CY": ("EU VAT (CY)", re.compile(r"^\d{8}[A-Z]$")),
     "CZ": ("EU VAT (CZ)", re.compile(r"^\d{8,10}$")),
     "DE": ("EU VAT (DE)", re.compile(r"^\d{9}$")),
@@ -91,8 +93,16 @@ _TAX_ID_RULES: dict[str, tuple[str, re.Pattern[str]]] = {
 #: that matches the pattern and fails its check is refused with reason
 #: ``checksum_mismatch:<standard>``, so the form can tell "wrong shape" from
 #: "right shape, mistyped digit". Poland's NIP: see :mod:`app.core.pl_ids`.
+def _bg_identifier_is_valid(number: str) -> bool:
+    from app.core.party_identifiers.bg import bulgarian_party_id_problem
+
+    return bulgarian_party_id_problem(number) is None
+
+
 _TAX_ID_CHECKSUMS: dict[str, Callable[[str], bool]] = {
     "PL": nip_is_valid,
+    # Format-only before, so 203583792 and 000000000 passed (AUD-048).
+    "BG": _bg_identifier_is_valid,
 }
 
 #: Suffixes a register prints after the number to say the firm is in its VAT
