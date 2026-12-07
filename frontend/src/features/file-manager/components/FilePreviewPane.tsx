@@ -155,10 +155,21 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
   const [linkOpen, setLinkOpen] = useState(false);
   // #284 - the primary "Open" action for a PDF document opens a focused
   // inline reader overlay instead of routing to PDF Takeoff.
-  const [inlinePdfOpen, setInlinePdfOpen] = useState(false);
-  // #284 follow-up (ITEM 10) - the primary action for an image / video opens
-  // the MediaLightbox viewer/player overlay instead of routing to PDF Takeoff.
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  // ITEM 10 - the primary action for an image / video opens the MediaLightbox
+  // viewer/player overlay the same way.
+  // Each holds the id of the file it was opened for, not a bare flag. When the
+  // page cleared the preview first (Escape), the overlay unmounted before its
+  // own close ran, and a flag left set opened the next file clicked, a PNG or
+  // a spreadsheet, in the PDF reader (AUD-035).
+  const [inlinePdfFor, setInlinePdfFor] = useState<string | null>(null);
+  const [lightboxFor, setLightboxFor] = useState<string | null>(null);
+  // And both close when the pane moves to another file or to none, so
+  // coming back to the PDF does not reopen a reader nobody asked for.
+  const shownId = row?.id ?? null;
+  useEffect(() => {
+    setInlinePdfFor((openFor) => (openFor === shownId ? openFor : null));
+    setLightboxFor((openFor) => (openFor === shownId ? openFor : null));
+  }, [shownId]);
   // Canonical user id for the comment author-only delete affordance (#284
   // follow-up). Sourced from the JWT so no extra request is needed.
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -220,13 +231,13 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
     // #284 - an inline-preview target (PDF document) is not a route: open the
     // focused reader overlay on this screen instead of navigating away.
     if (target.inlinePreview) {
-      setInlinePdfOpen(true);
+      setInlinePdfFor(file.id);
       return;
     }
     // ITEM 10 - a media target (image / video) opens the MediaLightbox overlay
     // instead of routing to a module (it would otherwise fall to PDF Takeoff).
     if (target.mediaPreview) {
-      setLightboxOpen(true);
+      setLightboxFor(file.id);
       return;
     }
     // Clash Detection / CAD-BIM BI Explorer read the project from the
@@ -319,7 +330,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             // full-screen lightbox; falls back to the kind icon on a load error.
             <button
               type="button"
-              onClick={() => setLightboxOpen(true)}
+              onClick={() => setLightboxFor(row.id)}
               className="h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 rounded-lg"
               title={t('files.actions.view_file', { defaultValue: 'View' })}
             >
@@ -340,7 +351,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             // streams in the lightbox so the pane stays light.
             <button
               type="button"
-              onClick={() => setLightboxOpen(true)}
+              onClick={() => setLightboxFor(row.id)}
               className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-content-tertiary hover:text-oe-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 rounded-lg"
               title={t('files.module.play_video', { defaultValue: 'Play' })}
             >
@@ -732,17 +743,17 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
           action for a PDF document. PDF Takeoff remains a separate, explicit
           choice in the secondary module chips above. */}
       <InlinePdfPreviewModal
-        open={inlinePdfOpen}
+        open={inlinePdfFor === row.id}
         downloadUrl={row.download_url}
         title={row.name}
-        onClose={() => setInlinePdfOpen(false)}
+        onClose={() => setInlinePdfFor(null)}
       />
 
       {/* ITEM 10 - image viewer / video player, opened by the primary action
           (and the preview thumbnail) for an image or video document. Single
           file here, so prev/next is disabled. */}
       <MediaLightbox
-        open={lightboxOpen && isLightboxRow(row)}
+        open={lightboxFor === row.id && isLightboxRow(row)}
         items={[
           {
             id: row.id,
@@ -754,7 +765,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
           },
         ]}
         index={0}
-        onClose={() => setLightboxOpen(false)}
+        onClose={() => setLightboxFor(null)}
       />
     </aside>
   );
