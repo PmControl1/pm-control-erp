@@ -600,6 +600,9 @@ def _export_pdf(
             parent=base["Normal"],
             fontName=BOLD_FONT,
             fontSize=18,
+            # Normal's 12 pt leading under an 18 pt font printed a wrapped
+            # title over itself (AUD-046).
+            leading=23,
             textColor=colors.HexColor("#16213e"),
             spaceAfter=4 * mm,
         ),
@@ -616,6 +619,7 @@ def _export_pdf(
             parent=base["Normal"],
             fontName=BOLD_FONT,
             fontSize=13,
+            leading=17,
             textColor=colors.HexColor("#1d4ed8"),
             spaceBefore=6 * mm,
             spaceAfter=2 * mm,
