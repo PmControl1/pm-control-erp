@@ -88,6 +88,7 @@ _TAX_ID_RULES: dict[str, tuple[str, re.Pattern[str]]] = {
     "ZA": ("ZA VAT", re.compile(r"^\d{10}$")),
 }
 
+
 #: Check digits verified on top of the format, for the countries where the
 #: algorithm is known and a wrong digit is the common typing error. A number
 #: that matches the pattern and fails its check is refused with reason
