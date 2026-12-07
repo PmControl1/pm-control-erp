@@ -175,7 +175,8 @@ async def test_create_session_rejects_oversize_total() -> None:
             sha256=None,
             user_id="u",
         )
-    assert exc.value.status_code == 400
+    # 413 with the limit in MB, as a single-shot upload of the same file gets.
+    assert exc.value.status_code == 413
 
 
 # ── 1. re-uploading an existing chunk is a no-op ─────────────────────────────

@@ -24,6 +24,8 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.upload_names import display_filename
+from app.core.upload_streaming import UploadTooLarge, save_upload_capped, too_large
 from app.database import async_session_factory
 from app.modules.dwg_takeoff.extents import model_space_extents
 from app.modules.dwg_takeoff.models import (
@@ -621,6 +623,37 @@ def _dwg_existing_path(base_subdir: str, key: str) -> str | None:
     return None
 
 
+# Largest drawing the upload and revision paths accept: the same 500 MB as a
+# CAD file in takeoff and a document in the Documents hub. There was no cap.
+MAX_DRAWING_SIZE = 500 * 1024 * 1024
+
+
+def _incoming_path(final_path: str) -> str:
+    """Where an upload is written before it takes ``final_path``."""
+    return final_path + ".incoming"
+
+
+async def _save_drawing(file: UploadFile, dest: str) -> tuple[int, bytes]:
+    """Stream a drawing upload to ``dest``; 413 past ``MAX_DRAWING_SIZE``.
+
+    Returns ``(size_in_bytes, head)``; ``head`` feeds the magic-byte check.
+    """
+    from pathlib import Path
+
+    try:
+        return await save_upload_capped(file, Path(dest), max_bytes=MAX_DRAWING_SIZE)
+    except UploadTooLarge as exc:
+        raise too_large(MAX_DRAWING_SIZE, "Drawing") from exc
+
+
+def _discard(path: str) -> None:
+    """Remove ``path`` if it is still there."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
 def _get_upload_dir() -> str:
     """Get the upload directory for DWG files."""
     upload_dir = os.path.join(_dwg_data_base(), "dwg_uploads")
@@ -984,7 +1017,9 @@ class DwgTakeoffService:
 
         The file is saved to disk and processing is triggered in a background thread.
         """
-        filename = file.filename or "drawing.dxf"
+        # Without a folder path, and short enough for every name column the
+        # drawing reaches, the Documents hub's 255 among them (AUD-029).
+        filename = display_filename(file.filename or "drawing.dxf")
         ext = os.path.splitext(filename)[1].lower()
         if ext not in (".dwg", ".dxf"):
             raise HTTPException(
@@ -993,26 +1028,66 @@ class DwgTakeoffService:
             )
 
         file_format = ext.lstrip(".")
-        content = await file.read()
-        size_bytes = len(content)
+        upload_dir = _get_upload_dir()
+        file_id = str(uuid.uuid4())
+        file_path = os.path.join(upload_dir, f"{file_id}{ext}")
+        # The upload is written beside its final name as it arrives, so it is
+        # never held in memory, and refused past MAX_DRAWING_SIZE (AUD-031: it
+        # used to be read whole, at any size). Renamed into place once the
+        # drawing row exists; removed if anything below fails.
+        incoming = _incoming_path(file_path)
+        size_bytes, head = await _save_drawing(file, incoming)
+        try:
+            return await self._register_drawing(
+                project_id,
+                incoming,
+                head,
+                file_path=file_path,
+                size_bytes=size_bytes,
+                filename=filename,
+                file_format=file_format,
+                user_id=user_id,
+                name=name,
+                discipline=discipline,
+                sheet_number=sheet_number,
+            )
+        finally:
+            _discard(incoming)
 
+    async def _register_drawing(
+        self,
+        project_id: uuid.UUID,
+        incoming: str,
+        head: bytes,
+        *,
+        file_path: str,
+        size_bytes: int,
+        filename: str,
+        file_format: str,
+        user_id: str,
+        name: str | None,
+        discipline: str | None,
+        sheet_number: str | None,
+    ) -> DwgDrawing:
+        """Check the drawing waiting at ``incoming`` and record it.
+
+        The second half of :meth:`upload_drawing`, which removes ``incoming``
+        if this raises.
+        """
         # Magic-byte validation - reject renamed PDFs/ZIPs/images BEFORE
-        # writing them to disk or burning a DB row. The extension check
-        # above only confirms the user typed ``.dwg`` / ``.dxf``; this
-        # confirms the bytes match. Closes the class of "90+s DDC chew
-        # on garbage input" reports from the 2026-05-13 stability ticket
-        # for the DXF path too (the previous sniff fired only on DWG).
-        ok, reason = _validate_cad_magic_bytes(content, file_format)
+        # burning a DB row. The extension check above only confirms the user
+        # typed ``.dwg`` / ``.dxf``; this confirms the bytes match. Closes the
+        # class of "90+s DDC chew on garbage input" reports from the
+        # 2026-05-13 stability ticket for the DXF path too (the previous sniff
+        # fired only on DWG).
+        ok, reason = _validate_cad_magic_bytes(head, file_format)
         if not ok:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=reason,
             )
 
-        # Create drawing record FIRST (before writing file to disk)
-        upload_dir = _get_upload_dir()
-        file_id = str(uuid.uuid4())
-        file_path = os.path.join(upload_dir, f"{file_id}{ext}")
+        # Create drawing record FIRST (before the file takes its final name)
 
         drawing = DwgDrawing(
             project_id=project_id,
@@ -1030,10 +1105,9 @@ class DwgTakeoffService:
         drawing = await self.drawing_repo.create(drawing)
         drawing_id = drawing.id
 
-        # Save file to disk AFTER DB record exists; clean up on failure
+        # Move the file into place AFTER the DB record exists; clean up on failure
         try:
-            with open(file_path, "wb") as f:
-                f.write(content)
+            os.replace(incoming, file_path)
         except Exception:
             await self.drawing_repo.delete(drawing_id)
             raise
@@ -1070,8 +1144,11 @@ class DwgTakeoffService:
                     "source_id": str(drawing_id),
                 },
             )
-            self.session.add(xlink_doc)
-            await self.session.flush()
+            # A savepoint: a refused insert used to poison the transaction, so
+            # the drawing's own later updates failed and the upload answered
+            # 500 although the hub copy is only a convenience.
+            async with self.session.begin_nested():
+                self.session.add(xlink_doc)
             logger.info(
                 "Cross-linked DWG drawing %s → document %s",
                 drawing_id,
@@ -1137,7 +1214,9 @@ class DwgTakeoffService:
         # uploaded against (BUG-D-TKC-002d).
         project_id = drawing.project_id
 
-        filename = file.filename or "drawing.dxf"
+        # Without a folder path, and short enough for every name column the
+        # drawing reaches, the Documents hub's 255 among them (AUD-029).
+        filename = display_filename(file.filename or "drawing.dxf")
         ext = os.path.splitext(filename)[1].lower()
         if ext not in (".dwg", ".dxf"):
             raise HTTPException(
@@ -1146,26 +1225,27 @@ class DwgTakeoffService:
             )
 
         file_format = ext.lstrip(".")
-        content = await file.read()
-        size_bytes = len(content)
-
-        # Same magic-byte gate as the direct upload path - reject a renamed
-        # PDF/ZIP/image before it reaches disk or the DDC subprocess.
-        ok, reason = _validate_cad_magic_bytes(content, file_format)
-        if not ok:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=reason,
-            )
-
         # Write the revision to a NEW path so the previous version's blob is
         # left untouched. Any write failure leaves the existing row (and its
-        # current file) intact - we never delete the drawing here.
+        # current file) intact - we never delete the drawing here. Streamed
+        # and capped like a first upload (AUD-031).
         upload_dir = _get_upload_dir()
         file_id = str(uuid.uuid4())
         new_path = os.path.join(upload_dir, f"{file_id}{ext}")
-        with open(new_path, "wb") as f:
-            f.write(content)
+        incoming = _incoming_path(new_path)
+        size_bytes, head = await _save_drawing(file, incoming)
+        try:
+            # Same magic-byte gate as the direct upload path - reject a renamed
+            # PDF/ZIP/image before it reaches the DDC subprocess.
+            ok, reason = _validate_cad_magic_bytes(head, file_format)
+            if not ok:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=reason,
+                )
+            os.replace(incoming, new_path)
+        finally:
+            _discard(incoming)
 
         # Repoint the existing drawing row at the new revision. status resets
         # to "uploaded" so the viewer shows the in-flight state until the new

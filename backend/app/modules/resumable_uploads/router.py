@@ -124,6 +124,35 @@ async def _require_project_write(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
+async def _require_folder_read(
+    record: ResumableUploadSession,
+    user_id: str,
+    session,  # type: ignore[no-untyped-def]
+) -> None:
+    """404 unless the caller may read the folder the upload is going into.
+
+    A session carries the file's name and its progress. Project membership
+    alone used to be enough to read it, so a member kept out of a restricted
+    folder could still watch what was being uploaded there (AUD-030). This
+    applies the same folder grants the document list does.
+    """
+    from app.modules.documents.folder_permissions_service import (
+        folder_access_for,
+        kind_and_path_for_document,
+        require_read,
+    )
+
+    kind, path = kind_and_path_for_document(record.category)
+    role = await folder_access_for(
+        session,
+        project_id=record.project_id,
+        user_id=uuid.UUID(str(user_id)),
+        scope_kind=kind,
+        scope_path=path,
+    )
+    require_read(role)
+
+
 # ── Create session ───────────────────────────────────────────────────────────
 
 
@@ -171,11 +200,13 @@ async def get_session_status(
 ) -> SessionResponse:
     """Report session status and the chunk indices still missing.
 
-    The caller must have access to the session's project; a cross-tenant
-    or missing session is 404.
+    The caller must have access to the session's project and be able to
+    read the folder it uploads into; otherwise, or for a missing session,
+    the answer is 404.
     """
     record = await service.get_session(session_id)
     await verify_project_access(record.project_id, user_id, session)
+    await _require_folder_read(record, user_id, session)
     return _session_to_response(record, missing=service.missing(record))
 
 

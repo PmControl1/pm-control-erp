@@ -78,6 +78,7 @@ from app.core.i18n import get_locale
 from app.core.rate_limiter import upload_limiter
 from app.core.storage import resolve_data_dir as _resolve_data_dir
 from app.core.upload_guards import reject_if_xlsx_bomb
+from app.core.upload_names import display_filename
 from app.core.upload_streaming import StreamedUpload, stream_upload_to_temp
 from app.core.validation.messages import translate
 from app.dependencies import CurrentUserId, RequirePermission, RequireRole, SessionDep, accessible_project_ids
@@ -2431,6 +2432,10 @@ async def upload_cad_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No filename provided.",
         )
+    # Without a folder path and no longer than the 255 characters a model name
+    # may have. The name falls back to this file's stem, and a longer one
+    # failed validation as a server error (AUD-029).
+    filename = display_filename(filename)
 
     ext = pathlib.Path(filename).suffix.lower()
     # Geometry-only 3D mesh formats (OBJ/STL/glTF/GLB/DAE/FBX/PLY/3DS/…) are

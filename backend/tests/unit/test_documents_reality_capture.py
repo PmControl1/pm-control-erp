@@ -25,9 +25,11 @@ I/O are stubbed so the tests run on py3.11 in CI without PostgreSQL.
 from __future__ import annotations
 
 import io
+import tempfile
 import uuid
+from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import UploadFile
@@ -134,16 +136,12 @@ async def _run_upload(filename: str, content: bytes, category: str) -> Any:
     project_id = uuid.uuid4()
 
     with (
-        patch("app.modules.documents.service.UPLOAD_BASE") as mock_base,
+        # A real folder: the upload is moved into it. A stand-in path object
+        # left a file named after the mock in the working folder.
+        patch("app.modules.documents.service.UPLOAD_BASE", Path(tempfile.mkdtemp(prefix="oce-test-uploads-"))),
         patch("app.modules.documents.service.record_activity", new_callable=AsyncMock),
         patch("app.modules.documents.service._register_version_safely", new_callable=AsyncMock),
     ):
-        mock_path = MagicMock()
-        mock_path.__truediv__ = MagicMock(return_value=mock_path)
-        mock_path.mkdir = MagicMock()
-        mock_path.write_bytes = MagicMock()
-        mock_base.__truediv__ = MagicMock(return_value=mock_path)
-
         return await svc.upload_document(project_id, upload, category, "user-1")
 
 

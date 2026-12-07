@@ -115,11 +115,16 @@ def test_a_stale_documented_size_cap_goes_red(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_a_size_cap_promised_where_none_is_enforced_goes_red(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The AI photo endpoint's original defect: a 10 MB promise, no cap in code."""
-    _module, route = _find_route(PHOTO_ESTIMATE)
-    monkeypatch.setattr(route, "description", "Generate a BOQ estimate from a photo.\n\nMax size: 10 MB.")
+    """A size promise on an endpoint with no cap in code goes red.
 
-    _assert_red(PHOTO_ESTIMATE, mentioning="no size cap is enforced")
+    This was the AI photo endpoint's original defect (a 10 MB promise and no
+    cap). That endpoint now enforces one, so the control runs on the BIM CAD
+    upload, which still takes any size.
+    """
+    _module, route = _find_route(BIM_CAD_UPLOAD)
+    monkeypatch.setattr(route, "description", f"{route.description}\n\nMax size: 10 MB.")
+
+    _assert_red(BIM_CAD_UPLOAD, mentioning="no size cap is enforced")
 
 
 def test_an_extension_list_on_a_content_type_endpoint_goes_red(

@@ -45,11 +45,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from fastapi import UploadFile
+    from fastapi import HTTPException, UploadFile
 
 
 _CHUNK = 1 * 1024 * 1024  # 1 MiB
 _HEAD_BYTES = 64  # enough for every magic-byte check we run
+# The drawing sniffers look a little further in than the generic signature
+# table (a DXF header can open with a comment line), so a saved upload hands
+# back a longer head.
+_SAVE_HEAD_BYTES = 4096
 
 
 # ── Proportional subprocess timeout ─────────────────────────────────────────
@@ -96,6 +100,32 @@ def proportional_timeout(
     if max_sec is not None:
         scaled = min(scaled, max_sec)
     return float(scaled)
+
+
+class UploadTooLarge(ValueError):
+    """The upload passed its size cap before it finished arriving.
+
+    A ``ValueError`` so the callers that already catch that around
+    :func:`stream_upload_to_temp` keep working unchanged.
+    """
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__(f"Upload exceeds maximum size of {max_bytes:,} bytes")
+        self.max_bytes = max_bytes
+
+
+def too_large(max_bytes: int, what: str = "File") -> HTTPException:
+    """The 413 a handler answers when an upload passes ``max_bytes``.
+
+    Names the limit in whole megabytes, the unit the endpoint docstrings
+    publish, so the message and the documentation say the same number.
+    """
+    from fastapi import HTTPException, status
+
+    return HTTPException(
+        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+        detail=f"{what} too large (max {max_bytes // (1024 * 1024)} MB).",
+    )
 
 
 @dataclass(frozen=True)
@@ -149,9 +179,7 @@ async def stream_upload_to_temp(
                 out.write(chunk)
                 written += len(chunk)
                 if max_bytes is not None and written > max_bytes:
-                    raise ValueError(
-                        f"Upload exceeds maximum size of {max_bytes:,} bytes",
-                    )
+                    raise UploadTooLarge(max_bytes)
         yield StreamedUpload(
             path=tmp_path,
             size=written,
@@ -168,3 +196,61 @@ async def stream_upload_to_temp(
         except OSError:
             # Last-ditch: the temp dir cleaner will handle it eventually.
             pass
+
+
+async def read_upload_capped(file: UploadFile, *, max_bytes: int) -> bytes:
+    """Read an upload into memory, refusing it as soon as it passes ``max_bytes``.
+
+    For handlers that need the bytes in hand (an image for a vision call, a
+    sheet to parse). A bare ``await file.read()`` takes the whole body before
+    anything can look at its length, so an unbounded upload becomes an
+    unbounded allocation; this stops one chunk past the cap.
+
+    Raises:
+        UploadTooLarge: The body is longer than ``max_bytes``.
+    """
+    parts: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_CHUNK)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise UploadTooLarge(max_bytes)
+        parts.append(chunk)
+    return b"".join(parts)
+
+
+async def save_upload_capped(file: UploadFile, dest: Path, *, max_bytes: int) -> tuple[int, bytes]:
+    """Write an upload to ``dest`` a chunk at a time, refusing it past ``max_bytes``.
+
+    For handlers whose next step reads the file from disk anyway (a converter,
+    a drawing store), so the body never has to sit in memory at all. On a
+    refusal or any other failure ``dest`` is removed, leaving nothing behind.
+
+    Returns:
+        ``(size_in_bytes, head)``, where ``head`` is the first bytes of the
+        file for a magic-byte check.
+
+    Raises:
+        UploadTooLarge: The body is longer than ``max_bytes``.
+    """
+    head = bytearray()
+    written = 0
+    try:
+        with dest.open("wb") as out:
+            while True:
+                chunk = await file.read(_CHUNK)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > max_bytes:
+                    raise UploadTooLarge(max_bytes)
+                if len(head) < _SAVE_HEAD_BYTES:
+                    head.extend(chunk[: _SAVE_HEAD_BYTES - len(head)])
+                out.write(chunk)
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    return written, bytes(head)
