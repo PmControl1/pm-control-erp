@@ -161,9 +161,29 @@ fi
 # first registrant becomes administrator. Bootstrap privately via README first.
 if ! timeout 60 docker compose exec -T app python - <<'PYTHON'
 import asyncio
+import os
+import re
+import uuid
 from app.database import async_session_factory
 from app.modules.ai import workspace
 from app.modules.users.repository import UserRepository
+
+# The app skips an entry that is not a UUID rather than lose every owner over
+# it (AUD-107). A deploy is where a person is there to fix it, so it stops.
+def not_a_uuid(part):
+    try:
+        uuid.UUID(part)
+    except ValueError:
+        return True
+    return False
+
+parts = re.split(r"[\s,]+", os.environ.get("PLATFORM_OWNER_USER_IDS", "").strip())
+bad = [part for part in parts if part and not_a_uuid(part)]
+if bad:
+    raise SystemExit(
+        f"PMPM_PLATFORM_OWNER_USER_IDS has {len(bad)} entr{'y that is' if len(bad) == 1 else 'ies that are'} "
+        "not an account UUID. Correct it in .env, recreate the app, then retry."
+    )
 
 async def check():
     async with async_session_factory() as session:

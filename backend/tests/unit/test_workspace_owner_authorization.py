@@ -53,7 +53,10 @@ def private_row(monkeypatch):
     return row
 
 
-@pytest.mark.parametrize("raw", [None, "", " ", ", ,", "not-a-uuid", f"{OWNER_ID},invalid"])
+# A list that names no account at all. One that names an owner beside a
+# mistyped entry still grants that owner: see
+# test_a_stray_comma_does_not_lock_the_owner_out.py (AUD-107).
+@pytest.mark.parametrize("raw", [None, "", " ", ", ,", "not-a-uuid", "invalid, also-invalid"])
 async def test_missing_or_invalid_owner_configuration_denies_administrators(monkeypatch, raw):
     if raw is None:
         monkeypatch.delenv("PLATFORM_OWNER_USER_IDS")
@@ -118,7 +121,7 @@ async def test_owner_settings_include_configuration_and_hint_but_never_credentia
     assert private_row.api_key not in str(response)
 
 
-@pytest.mark.parametrize("owner_ids", [None, "", f"{OWNER_ID},invalid"])
+@pytest.mark.parametrize("owner_ids", [None, "", "invalid, ,"])
 async def test_ownerless_installation_keeps_shared_ai_usable_without_settings_access(
     private_row, monkeypatch, owner_ids
 ):

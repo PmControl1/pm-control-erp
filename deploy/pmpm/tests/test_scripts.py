@@ -353,19 +353,31 @@ class MaintenanceScripts(unittest.TestCase):
     def test_ownerless_or_malformed_configuration_never_exposes_public_proxy(self):
         env = self.root / '.env'
         configured = env.read_text()
-        for owner_ids in [
-            '22222222-2222-4222-8222-222222222222',
-            'not-a-uuid',
-            '11111111-1111-4111-8111-111111111111,not-a-uuid',
+        for owner_ids, reason in [
+            ('22222222-2222-4222-8222-222222222222', 'No configured active platform owner'),
+            ('not-a-uuid', 'not an account UUID'),
+            # AUD-107: the app honours the owner beside a typo now, so that it
+            # cannot lock itself out; a deploy still stops to have it fixed.
+            ('11111111-1111-4111-8111-111111111111,not-a-uuid', 'not an account UUID'),
         ]:
             with self.subTest(owner_ids=owner_ids):
+                self.log.unlink(missing_ok=True)
                 env.write_text(configured.replace(
                     '11111111-1111-4111-8111-111111111111', owner_ids,
                 ))
                 result = self.run_script('deploy.sh')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('No configured active platform owner', result.stderr)
+                self.assertIn(reason, result.stderr)
                 self.assertNotIn(['compose', 'up', '-d', 'caddy'], self.commands())
+
+    def test_a_trailing_comma_in_the_owner_ids_deploys(self):
+        # AUD-107: an empty entry is not an entry, so `<id>,` is one owner.
+        env = self.root / '.env'
+        env.write_text(env.read_text().replace(
+            '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111,'))
+        result = self.run_script('deploy.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(['compose', 'up', '-d', 'caddy'], self.commands())
 
     def test_owner_must_remain_an_active_administrator_before_public_deploy(self):
         for state in [
