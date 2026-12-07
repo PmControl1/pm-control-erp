@@ -26,7 +26,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { uuid } from '@/shared/lib/browser';
-import { extractErrorMessageFromBody } from '@/shared/lib/api';
+import { extractErrorMessageFromBody, getErrorMessage } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useUploadQueueStore } from '@/stores/useUploadQueueStore';
@@ -172,6 +172,19 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
       const documentsUrl = `/api/v1/documents/upload/?project_id=${projectId}&category=${cat}`;
       setUploading(true);
 
+      // What a refusal means, by status, in the reader's language.
+      const refusalLead = (status: number): string => {
+        if (status === 413) return t('files.upload_failed_too_large', { defaultValue: 'The file is too large for the server.' });
+        if (status === 429) {
+          return t('files.upload_failed_busy', { defaultValue: 'The server kept asking to wait. Try again in a minute.' });
+        }
+        if (status === 401 || status === 403 || status === 404) {
+          return t('files.upload_failed_access', { defaultValue: 'You cannot upload to this folder.' });
+        }
+        if (status >= 500) return t('files.upload_failed_server', { defaultValue: 'The server could not store the file.' });
+        return t('files.upload_failed_refused', { defaultValue: 'The server refused the file.' });
+      };
+
       // Count 3D mesh files in the batch so we can nudge the user toward the
       // BIM Hub 3D uploader (which actually views/measures them) after queuing.
       let meshCount = 0;
@@ -225,10 +238,15 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
               });
             }
           };
-          const markError = (detail: string) => {
+          /** Fail the task. With the server's answer in hand, a sentence in the
+           *  reader's language leads and the server's own reason, often in
+           *  English, follows: the queue used to show only the latter, cut to
+           *  one line (AUD-034). */
+          const markError = (detail: string, status?: number) => {
+            const lead = status === undefined ? '' : refusalLead(status);
             updateQueueTask(taskId, {
               status: 'error',
-              error: detail,
+              error: [lead, detail].filter(Boolean).join(' '),
               completedAt: Date.now(),
             });
           };
@@ -302,12 +320,13 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
             }
           };
 
+          /** The server's reason for refusing, or "" when it gave none. */
           const reasonFrom = async (res: Response): Promise<string> => {
             try {
               const body = await res.json();
-              return extractErrorMessageFromBody(body) ?? file.name;
+              return extractErrorMessageFromBody(body) ?? '';
             } catch {
-              return file.name;
+              return '';
             }
           };
 
@@ -327,14 +346,14 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
             }
             const reason = await reasonFrom(res);
             if (!(routedByName && refusedForWhatItIs(res.status))) {
-              markError(reason);
+              markError(reason, res.status);
               return;
             }
             // Nobody asked for a model or a drawing, so a refusal there must
             // not lose the file: keep it as a document, as before, and say why.
             const keptAsDocument = t('files.kept_as_document', {
               defaultValue: 'Kept as a document: {{reason}}',
-              reason,
+              reason: reason || refusalLead(res.status),
             });
             if (file.size >= RESUMABLE_THRESHOLD_BYTES) {
               await sendResumable(keptAsDocument);
@@ -342,9 +361,9 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
             }
             const asDocument = await sendOnce(documentsUrl);
             if (asDocument.ok) markDone(keptAsDocument);
-            else markError(await reasonFrom(asDocument));
+            else markError(await reasonFrom(asDocument), asDocument.status);
           } catch (err) {
-            markError(err instanceof Error ? err.message : 'Upload failed');
+            markError(getErrorMessage(err));
           }
         });
       }

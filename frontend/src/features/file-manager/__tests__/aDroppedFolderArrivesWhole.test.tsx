@@ -122,7 +122,10 @@ describe('the queue while a batch is going', () => {
 
     const [task] = useUploadQueueStore.getState().tasks;
     expect(task!.status).toBe('error');
-    expect(task!.error).toBe('Too many uploads. Please wait a moment and try again.');
+    // What it means in the reader's words, then the server's own reason.
+    expect(task!.error).toBe(
+      'The server kept asking to wait. Try again in a minute. Too many uploads. Please wait a moment and try again.',
+    );
     expect(server.handler).toHaveBeenCalledTimes(THROTTLE_RETRIES + 1);
   });
 });

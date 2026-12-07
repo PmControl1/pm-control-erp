@@ -133,6 +133,6 @@ describe('uploading into a chosen folder', () => {
     const [task] = await uploadAll([small('не е модел.ifc')], 'bim_model');
     expect(sentTo()).toEqual([BIM]);
     expect(task!.status).toBe('error');
-    expect(task!.error).toBe('Това не е IFC файл.');
+    expect(task!.error).toBe('The server refused the file. Това не е IFC файл.');
   });
 });

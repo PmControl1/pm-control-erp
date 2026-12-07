@@ -32,7 +32,10 @@ export function FloatingQueuePanel() {
 
   const activeTasks = tasks.filter((t) => t.status === 'processing' || t.status === 'queued');
   const completedTasks = tasks.filter((t) => t.status === 'completed');
-  // Error tasks available via: tasks.filter(t => t.status === 'error')
+  // Failures are counted: with none counted, a batch that failed whole was
+  // announced with a green "All tasks complete" (AUD-034).
+  const errorTasks = tasks.filter((t) => t.status === 'error');
+  const finishedCount = completedTasks.length + errorTasks.length;
 
   // Don't render if no tasks at all
   if (tasks.length === 0) return null;
@@ -50,6 +53,13 @@ export function FloatingQueuePanel() {
               <Loader2 size={14} className="text-oe-blue animate-spin" />
               <span className="text-xs font-medium text-content-primary">
                 {activeTasks.length} {t('queue.processing', { defaultValue: 'processing' })}
+              </span>
+            </>
+          ) : errorTasks.length > 0 ? (
+            <>
+              <XCircle size={14} className="text-semantic-error" />
+              <span className="text-xs font-medium text-content-primary">
+                {t('queue.failed_count', { defaultValue: '{{count}} failed', count: errorTasks.length })}
               </span>
             </>
           ) : (
@@ -73,17 +83,25 @@ export function FloatingQueuePanel() {
         <div className="flex items-center gap-2">
           {activeTasks.length > 0 ? (
             <Loader2 size={14} className="text-oe-blue animate-spin" />
+          ) : errorTasks.length > 0 ? (
+            <XCircle size={14} className="text-semantic-error" />
           ) : (
             <CheckCircle2 size={14} className="text-semantic-success" />
           )}
-          <span className="text-xs font-semibold text-content-primary">
+          <span className="text-xs font-semibold text-content-primary" data-testid="queue-title">
             {activeTasks.length > 0
               ? t('queue.title_active', { defaultValue: 'Processing ({{count}})', count: activeTasks.length })
-              : t('queue.title_done', { defaultValue: 'All tasks complete' })}
+              : errorTasks.length > 0
+                ? t('queue.title_failed', {
+                    defaultValue: '{{failed}} of {{total}} failed',
+                    failed: errorTasks.length,
+                    total: finishedCount,
+                  })
+                : t('queue.title_done', { defaultValue: 'All tasks complete' })}
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {completedTasks.length > 0 && activeTasks.length === 0 && (
+          {finishedCount > 0 && activeTasks.length === 0 && (
             <button
               onClick={clearCompleted}
               className="text-2xs text-oe-blue hover:underline mr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue rounded"
@@ -118,7 +136,15 @@ export function FloatingQueuePanel() {
 
             {/* Content */}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-content-primary truncate">{task.filename}</p>
+              <p className="text-xs font-medium text-content-primary truncate" title={task.filename}>
+                {task.filename}
+              </p>
+
+              {/* Queued: what it is waiting for ("Waiting to upload", or the
+                  server's "wait N s"), which had no branch and never showed. */}
+              {task.status === 'queued' && task.message && (
+                <p className="text-2xs text-content-tertiary mt-0.5">{task.message}</p>
+              )}
 
               {/* Processing: progress bar */}
               {task.status === 'processing' && (
@@ -159,8 +185,13 @@ export function FloatingQueuePanel() {
               )}
 
               {/* Error */}
+              {/* Error: in full. Cut to one line with no tooltip, a refusal
+                  could not be read past its first words. */}
               {task.status === 'error' && (
-                <p className="text-2xs text-semantic-error mt-0.5 truncate">
+                <p
+                  className="text-2xs text-semantic-error mt-0.5 break-words whitespace-pre-line"
+                  title={task.error || undefined}
+                >
                   {task.error || t('queue.failed', { defaultValue: 'Failed' })}
                 </p>
               )}
