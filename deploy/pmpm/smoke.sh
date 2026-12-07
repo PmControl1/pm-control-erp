@@ -115,8 +115,9 @@ worker, worker_headers = request("/sw.js", origin="http://caddy")
 assert "javascript" in worker_headers.get("Content-Type", ""), dict(worker_headers)
 assert b"oce-api" not in worker, "The built service worker still has a shared authenticated API cache"
 assert api("/api/demo/catalog") == [], "Demo projects are offered in production"
-# Compose's --wait only proves /api/health answered 200, which it also does
-# while reporting "degraded". deploy.sh requires "healthy"; so must the image.
+# Compose's --wait goes by the image's HEALTHCHECK, which since AUD-065 also
+# requires "healthy". Asserted here as well, on the payload itself, so a
+# healthcheck weakened again is caught by this test and not by a server.
 health = api("/api/health")
 assert health["status"] == "healthy" and health["database"] == "ok", health
 
