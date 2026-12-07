@@ -210,19 +210,42 @@ RUN npm config set fetch-retries 5 \
                   tail -n 60 /root/.npm/_logs/*-debug-0.log 2>/dev/null || true; \
                   exit 1; }; }; }
 COPY frontend/ .
-# The Vite/Rollup build genuinely exceeds Node's default ~4 GB heap and aborts
-# with exit 134 ("JavaScript heap out of memory"), so the ceiling is raised for
-# this one command rather than for the whole stage.
-# The ceiling that applies is the explicit --max-old-space-size=12288 in the
-# frontend/package.json build script, which beats NODE_OPTIONS; the value
-# here only mirrors it. The type check alone peaks at about 9.2 GB, so the
-# Docker host needs about 14 GB of memory to build this stage.
 # PM Project Management: build the bundle without the full TypeScript type check.
 # `npm run build` type-checks the whole project (and the e2e test projects) before
 # bundling, which is the slow, memory-hungry part; run `npm run typecheck` in
 # development instead.
+#
+# Memory (AUD-017). The bundle alone needs more than Node's default ~4 GB heap,
+# so the ceiling is raised for this one command. It used to be a fixed 12 GB:
+# on a Docker Desktop VM with less than that, V8 grew past the VM's memory
+# before collecting, the kernel killed the build, and Docker Desktop hung with
+# it. The ceiling is now sized from the memory the builder has (all of it but
+# 1.5 GB, which esbuild and the OS need, and at most 12 GB), so V8 collects
+# before the VM runs out, and a builder that is still too small stops with
+# Node's "JavaScript heap out of memory" instead. FRONTEND_BUILD_HEAP_MB sets
+# the ceiling by hand. The bundle was measured past 6 GB, so builders under
+# 8 GB are warned: give Docker more memory (Docker Desktop, Settings,
+# Resources), or pull the prebuilt image, ghcr.io/pmcontrol1/pm-control-erp,
+# instead of building it. The peak memory
+# ("Maximum resident set size") is printed after the build by busybox's time.
 ARG VITE_PMPM_INTERNAL_TEST=true
-RUN NODE_OPTIONS=--max-old-space-size=12288 node ./node_modules/vite/bin/vite.js build
+ARG FRONTEND_BUILD_HEAP_MB=0
+RUN set -eu; \
+    total_mb="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)"; \
+    heap_mb="$FRONTEND_BUILD_HEAP_MB"; \
+    if [ "$heap_mb" -le 0 ]; then \
+      heap_mb=$((total_mb - 1536)); \
+      [ "$heap_mb" -le 12288 ] || heap_mb=12288; \
+      [ "$heap_mb" -ge 2048 ] || heap_mb=2048; \
+    fi; \
+    echo "Frontend build: the builder has ${total_mb} MB; V8 heap ceiling ${heap_mb} MB."; \
+    if [ "$total_mb" -lt 8192 ]; then \
+      echo "WARNING: building the frontend needs more than 6 GB of memory; this builder has ${total_mb} MB." >&2; \
+      echo "WARNING: give Docker more memory, or pull ghcr.io/pmcontrol1/pm-control-erp instead." >&2; \
+    fi; \
+    measure=""; \
+    if /usr/bin/time -v true > /dev/null 2>&1; then measure="/usr/bin/time -v"; fi; \
+    $measure node --max-old-space-size="$heap_mb" ./node_modules/vite/bin/vite.js build
 
 # --- Stage: unified (all-in-one, port 8080) --------------------------------
 # Last on purpose. deploy/railway/railway.toml, deploy/render/render.yaml and

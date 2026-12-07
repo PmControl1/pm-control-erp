@@ -37,5 +37,17 @@ def test_a_role_without_the_read_permission_is_refused(path: str) -> None:
     assert "legal_entities.read" in response.json()["detail"]
 
 
-def test_a_viewer_still_lists_the_entities() -> None:
-    assert _client("viewer").get("/api/v1/legal-entities/entities/").status_code == 200
+def test_a_viewer_still_lists_the_entities(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The permission is what is under test, not the table: with the service
+    # stubbed the test no longer depends on another test having created the
+    # schema in the shared database first (it failed in a CI shard that ran it
+    # before any had).
+    from app.modules.legal_entities import router as router_module
+
+    async def no_entities(self, *, include_inactive: bool = False) -> list:  # noqa: ARG001
+        return []
+
+    monkeypatch.setattr(router_module.LegalEntityService, "list_entities", no_entities)
+    response = _client("viewer").get("/api/v1/legal-entities/entities/")
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "total": 0}

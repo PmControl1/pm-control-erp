@@ -329,14 +329,21 @@ async def refuse_if_restricted(
     if user_id is None or _is_system_admin(payload):
         return
     if owner_id is None:
-        owner_id = (await _owners_of(session, {project_id})).get(project_id)
+        # The repository the access gate has just used, so the row normally
+        # comes from the session's identity map rather than another query.
+        from app.modules.projects.repository import ProjectRepository
+
+        project = await ProjectRepository(session).get_by_id(project_id)
+        owner_id = getattr(project, "owner_id", None)
+    if owner_id is not None and str(owner_id) == str(user_id):
+        return
     hidden = await hidden_entity_ids(
         session,
         project_id=project_id,
         entity_type=entity_type,
         entity_ids=[str(entity_id)],
         user_id=user_id,
-        is_project_owner=owner_id is not None and str(owner_id) == str(user_id),
+        is_project_owner=False,  # the owner returned above
     )
     if hidden and not await _caller_is_admin(session, user_id, payload):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")

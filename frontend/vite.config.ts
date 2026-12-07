@@ -521,6 +521,12 @@ export default defineConfig({
       },
     },
     rollupOptions: {
+      // Rollup loads up to 1 000 modules at once by default, and each of the
+      // 45 locale catalogues is several MB of source in flight with its
+      // transform. Eight at a time keeps the image build inside a Docker
+      // Desktop VM (AUD-017); measured locally, the default died in the
+      // transform phase and this got through it.
+      maxParallelFileOps: 8,
       output: {
         manualChunks(id) {
           // i18n locales: each ``src/app/locales/<code>.ts`` is fetched

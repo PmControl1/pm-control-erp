@@ -31,3 +31,21 @@ provider "helm" {
     client_key             = local.kube_client_key
   }
 }
+
+# Sets each company's bucket policy on STACKIT Object Storage (S3 API) with the
+# platform's storage-admin key. Like the Kubernetes provider it is configured
+# from the platform module, so the platform is applied first.
+provider "aws" {
+  region     = "eu01"
+  access_key = module.platform.storage_admin_access_key
+  secret_key = module.platform.storage_admin_secret_key
+
+  endpoints {
+    s3 = "https://object.storage.eu01.onstackit.cloud"
+  }
+  s3_use_path_style           = true
+  skip_credentials_validation = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}

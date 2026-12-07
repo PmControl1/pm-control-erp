@@ -1,6 +1,7 @@
 mock_provider "stackit" {}
 mock_provider "kubernetes" {}
 mock_provider "random" {}
+mock_provider "aws" {}
 
 # Computed values the module reads back from the cloud.
 override_resource {
@@ -28,8 +29,10 @@ override_resource {
   target = stackit_objectstorage_credentials_group.this
   values = {
     credentials_group_id = "22222222-2222-2222-2222-222222222222"
+    urn                  = "urn:sgws:identity::12345678901234567890:group/credentials-group-acme"
   }
 }
+
 
 override_resource {
   target = stackit_objectstorage_credential.this
@@ -54,6 +57,7 @@ variables {
   image_tag              = "20.5.1"
   postgres_flavor_id     = "flavor-id-for-tests"
   postgres_allowed_cidrs = ["203.0.113.10/32"]
+  storage_admin_urn      = "urn:sgws:identity::12345678901234567890:group/storage-admin"
 }
 
 run "production_defaults" {
@@ -312,4 +316,46 @@ run "rejects_empty_database_acl" {
   }
 
   expect_failures = [var.postgres_allowed_cidrs]
+}
+
+# AUD-038: companies share one STACKIT project, where a credentials group
+# reaches every bucket unless a bucket policy stops it.
+run "bucket_refuses_every_other_company" {
+  command = apply
+
+  assert {
+    condition     = aws_s3_bucket_policy.isolation.bucket == "oce-acme-data"
+    error_message = "The policy must sit on the company's own bucket."
+  }
+
+  assert {
+    condition     = jsondecode(output.bucket_policy).Statement[0].Effect == "Deny" && contains(jsondecode(output.bucket_policy).Statement[0].Action, "s3:*")
+    error_message = "Everything must be denied to the groups the policy does not name."
+  }
+
+  assert {
+    condition = toset(jsondecode(output.bucket_policy).Statement[0].NotPrincipal.AWS) == toset([
+      "urn:sgws:identity::12345678901234567890:group/credentials-group-acme",
+      "urn:sgws:identity::12345678901234567890:group/storage-admin",
+    ])
+    error_message = "Only the company's own group and the storage-admin group may be let in."
+  }
+
+  assert {
+    condition = toset(jsondecode(output.bucket_policy).Statement[0].Resource) == toset([
+      "arn:aws:s3:::oce-acme-data",
+      "arn:aws:s3:::oce-acme-data/*",
+    ])
+    error_message = "The policy must cover the bucket and every object in it."
+  }
+}
+
+run "the_admin_group_must_be_a_group_urn" {
+  command = plan
+
+  variables {
+    storage_admin_urn = "storage-admin"
+  }
+
+  expect_failures = [var.storage_admin_urn]
 }

@@ -1,0 +1,57 @@
+# Terraform lane for the STACKIT deployment (deploy/terraform/stackit), ported
+# from upstream for AUD-013 and AUD-038. It needs no cloud credentials: the
+# providers are mocked in the tests and `validate` only reads schemas. Nothing
+# here applies anything.
+name: Terraform (STACKIT)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/terraform/stackit/**"
+      - ".github/workflows/terraform-stackit.yml"
+  pull_request:
+    paths:
+      - "deploy/terraform/stackit/**"
+      - ".github/workflows/terraform-stackit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-stackit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  terraform:
+    name: Terraform fmt, validate, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive -diff deploy/terraform/stackit
+
+      - name: Validate modules and example
+        run: |
+          set -eu
+          for dir in modules/platform modules/company examples/two-companies; do
+            echo "::group::validate $dir"
+            terraform -chdir="deploy/terraform/stackit/$dir" init -backend=false -input=false
+            terraform -chdir="deploy/terraform/stackit/$dir" validate
+            echo "::endgroup::"
+          done
+
+      - name: Test company module
+        run: terraform -chdir=deploy/terraform/stackit/modules/company test
+
+      - name: Test platform module
+        run: terraform -chdir=deploy/terraform/stackit/modules/platform test

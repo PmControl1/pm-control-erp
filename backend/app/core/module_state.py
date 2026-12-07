@@ -6,14 +6,18 @@ Stores state in a JSON file alongside the database.  Core modules cannot be disa
 
 File location resolution:
 1. Explicit ``data_dir`` argument
-2. Directory containing the SQLite database (from ``DATABASE_URL``)
-3. ``~/.openestimate/``
+2. The instance data directory, ``OE_DATA_DIR`` > ``DATA_DIR`` >
+   ``OE_CLI_DATA_DIR`` (the container sets ``OE_DATA_DIR=/data``)
+3. Directory containing the SQLite database (from ``DATABASE_URL``)
+4. ``~/.openestimate/``
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,14 +37,73 @@ class ModuleState:
     disabled_at: str | None = None
 
 
+# Instance state that used to land in the home-directory fallback. The image's
+# home is /app, inside the container, so every recreate (each upgrade) lost
+# module toggles, the applied partner pack and the workspace identity
+# (AUD-015). Copied once into the data directory when it has none yet.
+_INSTANCE_STATE_FILES = (
+    STATE_FILENAME,
+    "pack_state.json",
+    "partner_pack_state.json",
+    "workspace_id.json",
+)
+
+
+def instance_data_dir_override() -> Path | None:
+    """The data directory the operator named, if any.
+
+    ``OE_DATA_DIR`` > ``DATA_DIR`` > ``OE_CLI_DATA_DIR``, the same precedence
+    as ``app.core.storage.resolve_data_dir`` and the JWT secret store, so the
+    instance's state lives with its uploads and secret.
+    """
+    for name in ("OE_DATA_DIR", "DATA_DIR", "OE_CLI_DATA_DIR"):
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            return Path(value).expanduser()
+    return None
+
+
+def _home_state_dir() -> Path | None:
+    try:
+        return Path.home() / ".openestimate"
+    except RuntimeError:
+        return None
+
+
+def _adopt_legacy_state(target: Path) -> None:
+    """Copy state files left in the home-directory fallback into ``target``.
+
+    Only files ``target`` does not have yet, so a later write there is never
+    overwritten, and never moved, so a rollback to an older release still
+    finds them where it looks.
+    """
+    legacy = _home_state_dir()
+    if legacy is None:
+        return
+    try:
+        if legacy.resolve() == target.resolve() or not legacy.is_dir():
+            return
+        for name in _INSTANCE_STATE_FILES:
+            source, dest = legacy / name, target / name
+            if source.is_file() and not dest.exists():
+                target.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, dest)
+                logger.info("Adopted %s from %s into %s", name, legacy, target)
+    except OSError as exc:
+        logger.warning("Could not adopt instance state from %s: %s", legacy, exc)
+
+
 def _resolve_data_dir(data_dir: Path | None = None) -> Path:
     """Determine the directory where ``module_states.json`` should live."""
     if data_dir is not None:
         return data_dir
 
-    # Try to derive from DATABASE_URL (SQLite path)
-    import os
+    override = instance_data_dir_override()
+    if override is not None:
+        _adopt_legacy_state(override)
+        return override
 
+    # Try to derive from DATABASE_URL (SQLite path)
     db_url = os.environ.get("DATABASE_URL", "")
     if "sqlite" in db_url:
         # sqlite+aiosqlite:///./openestimate.db  or  sqlite+aiosqlite:////abs/path.db

@@ -76,7 +76,11 @@ fi
 # The DB and files must describe the same point in time. No app writers may
 # run between pg_dump and the end of the files snapshot. Keep this pilot
 # maintenance window at night; EXIT also restarts the app if a command fails.
-if docker compose ps --status running --services | grep -qx app; then
+# Read the list first: under pipefail, `docker compose ps | grep -q` fails
+# whenever grep exits on its match before docker has finished writing, and
+# the app then went unpaused for the snapshot.
+running="$(docker compose ps --status running --services)"
+if grep -qx app <<<"$running"; then
   resume_app=true
   echo "== Stopping the app for a consistent database/files snapshot"
   docker compose stop app

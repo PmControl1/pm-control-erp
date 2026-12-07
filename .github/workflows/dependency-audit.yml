@@ -1,0 +1,60 @@
+# Dependency audit (SCA), AUD-013. Fails on a dependency with a known
+# vulnerability:
+#   * frontend: any production dependency in package-lock.json with an
+#     advisory of high severity or worse (npm audit);
+#   * backend: anything the image installs (the server and semantic-clients
+#     extras, resolved from pyproject.toml) with a known advisory (pip-audit
+#     against the PyPI advisory database).
+# Runs on pull requests, on main, and weekly, because an advisory can be
+# published against a version that has not changed.
+#
+# GitHub's own dependency review needs the repository's dependency graph,
+# which is off here (its API answers 403), so this does the same job with the
+# package managers' audits. Turning on the dependency graph and Dependabot
+# alerts in the repository settings would add GitHub's view on top.
+name: Dependency audit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend dependencies (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Audit production dependencies
+        working-directory: frontend
+        run: npm audit --package-lock-only --omit=dev --audit-level=high
+
+  backend:
+    name: Backend dependencies (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the auditors
+        run: python -m pip install --quiet "pip-audit==2.10.1" "uv==0.13.13"
+      - name: Resolve what the image installs
+        run: >-
+          uv pip compile backend/pyproject.toml
+          --extra server --extra semantic-clients
+          --python-version 3.12 -q -o "$RUNNER_TEMP/image-requirements.txt"
+      - name: Audit it
+        run: pip-audit -r "$RUNNER_TEMP/image-requirements.txt" --no-deps --disable-pip --progress-spinner off

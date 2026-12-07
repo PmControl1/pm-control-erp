@@ -38,3 +38,20 @@ output "observability_instance_id" {
   description = "Observability instance ID, or null when disabled."
   value       = var.enable_observability ? stackit_observability_instance.this[0].instance_id : null
 }
+
+output "storage_admin_urn" {
+  description = "URN of the storage-admin credentials group; pass it to each company module."
+  value       = stackit_objectstorage_credentials_group.admin.urn
+}
+
+output "storage_admin_access_key" {
+  description = "Access key of the storage-admin group, for the AWS provider that sets the bucket policies."
+  value       = stackit_objectstorage_credential.admin.access_key
+  sensitive   = true
+}
+
+output "storage_admin_secret_key" {
+  description = "Secret key of the storage-admin group."
+  value       = stackit_objectstorage_credential.admin.secret_access_key
+  sensitive   = true
+}

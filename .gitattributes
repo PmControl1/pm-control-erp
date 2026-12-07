@@ -1,3 +1,31 @@
+# Line endings. Every text file is stored with LF and checked out with LF on
+# every platform, Windows included. Without this a Windows checkout with
+# core.autocrlf=true writes CRLF into shell scripts, entrypoint.sh, the .env
+# examples, Dockerfiles and the systemd units; bash then fails with
+# "set: pipefail\r: invalid option name" on the server or in a local image
+# build, and an scp'd deploy/pmpm folder does not run (AUD-016). The rules
+# below this block override it for the files that must not be converted.
+* text=auto eol=lf
+
+# Spelled out so they stay LF even if the rule above is ever loosened.
+*.sh text eol=lf
+*.bash text eol=lf
+entrypoint.sh text eol=lf
+Dockerfile* text eol=lf
+Caddyfile text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+.env.example text eol=lf
+*.env.example text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+
+# Windows' own script formats read best with CRLF there.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 # Binary formats git's NUL-byte heuristic can misread as text. A vector
 # PDF built from plain-text object streams has no NUL in its first block,
 # so without this rule diff/apply run CRLF normalisation over it and
@@ -15,6 +43,9 @@
 *.ttf binary
 *.otf binary
 *.zip binary
+*.gz binary
+*.webp binary
+*.xls binary
 
 # ABS rebar schedules (BVBS) terminate records with CRLF and checksum
 # every character, so a line-ending conversion would break the sample.

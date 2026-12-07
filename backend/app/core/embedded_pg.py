@@ -135,8 +135,15 @@ def is_requested() -> bool:
     ``openconstructionerp serve`` boots a real in-process PG16 (no Docker). The
     operator opts out in either of two ways, checked in order:
 
-    * an explicit ``DATABASE_URL`` in the environment - "use my own database",
-      so we never override it with an embedded cluster;
+    * an explicit ``DATABASE_URL`` (or ``DATABASE_SYNC_URL``) in the
+      environment - "use my own database", so we never override it with an
+      embedded cluster;
+    * the database given in parts, ``OE_DB_PASSWORD`` with the other
+      ``OE_DB_*`` variables, which ``Settings`` assembles into the URL. The
+      Compose files configure the app this way, so a ``docker compose exec app
+      python -m app.cli ...`` has the parts and no ``DATABASE_URL``: it used to
+      boot a second, empty cluster under ``/data/pgdata`` and fail on missing
+      tables (AUD-014);
     * ``OE_USE_EMBEDDED_PG`` set to a falsy value (``0``/``false``/``no``/``off``)
       - explicit opt-out (typically paired with an external PG set via
       ``DATABASE_URL``, which is also covered by the rule above).
@@ -149,7 +156,10 @@ def is_requested() -> bool:
     explicit = os.environ.get("OE_USE_EMBEDDED_PG", "").strip().lower()
     if explicit in _TRUTHY:
         return True
-    if os.environ.get("DATABASE_URL", "").strip():
+    if os.environ.get("DATABASE_URL", "").strip() or os.environ.get("DATABASE_SYNC_URL", "").strip():
+        return False
+    # The same test Settings._compose_db_url_from_parts uses to build the URL.
+    if os.environ.get("OE_DB_PASSWORD", ""):
         return False
     if explicit in _FALSY:
         return False

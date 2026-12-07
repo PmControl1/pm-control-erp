@@ -53,4 +53,6 @@ module "company" {
 
   registration_mode    = each.value.registration_mode
   enable_model_serving = each.value.enable_model_serving
+
+  storage_admin_urn = module.platform.storage_admin_urn
 }

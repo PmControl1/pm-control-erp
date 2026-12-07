@@ -38,6 +38,7 @@ estimate / advisor surface:
 
 from __future__ import annotations
 
+import io
 import uuid
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
@@ -442,11 +443,16 @@ async def test_photo_estimate_rejects_html_masquerading_as_png(
     html_bytes = b"<html><body><script>alert(1)</script></body></html>"
 
     class _FakeUpload:
+        """Reads like UploadFile: in chunks, then b"" at the end."""
+
         filename = "evil.png"
         content_type = "image/png"
 
-        async def read(self) -> bytes:
-            return html_bytes
+        def __init__(self) -> None:
+            self._body = io.BytesIO(html_bytes)
+
+        async def read(self, size: int = -1) -> bytes:
+            return self._body.read(size)
 
     with patch("app.modules.ai.router.call_ai", new_callable=AsyncMock) as mocked:
         with pytest.raises(HTTPException) as exc_info:
@@ -486,7 +492,7 @@ async def test_photo_estimate_rejects_empty_body(
         filename = "blank.png"
         content_type = "image/png"
 
-        async def read(self) -> bytes:
+        async def read(self, size: int = -1) -> bytes:
             return b""
 
     with pytest.raises(HTTPException) as exc_info:

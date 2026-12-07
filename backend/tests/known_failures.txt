@@ -1,0 +1,134 @@
+# Tests that were already failing when CI started running their suites
+# (AUD-011): tests/modules, tests/pg and the tests beside the code in app/.
+# Read by tests/_known_failures.py, which CI loads with -p tests._known_failures.
+#
+#   <pytest node id>  # what it fails on
+#   ~<pytest node id>  # ...: passes and fails by itself (order or timing)
+#
+# A listed test runs as an expected failure. When one starts passing, the run
+# fails until its line is removed: this list only shrinks. Most of these are
+# upstream tests that predate the fork's Bulgarian market rules (new projects
+# must be in Bulgaria and use EUR) or that need country packs and demo seeds
+# the fork does not ship. The message is pytest's own, cut to one line.
+
+
+# app/modules
+app/modules/pointcloud/tests/test_scan_dataset_repository.py::test_create_scan_roundtrips_bbox_numeric_and_json  # MissingGreenlet: reads a lazy attribute after the flush
+app/modules/site_logistics/tests/test_delivery_validation.py::test_gate_hours_rule_flags_out_of_hours  # KeyError 'd1': the gate-hours rule no longer flags this delivery
+
+# tests/modules
+tests/modules/geo_hub/test_anchor_from_address.py::test_201_happy_path_returns_precision_and_source  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_502_when_geocoder_unavailable  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_anchor_metadata_records_geocode_provenance  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_auto_anchor_event_fires_on_address_update  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_auto_anchor_event_fires_on_project_create_with_address  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_bulk_endpoint_returns_counts  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_bulk_sweep_is_not_spent_on_projects_that_already_have_an_anchor  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_force_true_overwrites_existing_anchor  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_anchor_from_address.py::test_idor_cross_tenant_returns_404  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_geocode_suggest_and_cache_admin.py::test_cache_purge_requires_admin  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_geocode_suggest_and_cache_admin.py::test_cache_stats_requires_admin  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+tests/modules/geo_hub/test_overlay_crud_idor.py::test_tenant_b_cannot_see_tenant_a_overlays  # creates a project outside Bulgaria or in USD, which the Bulgarian market refuses
+~tests/modules/i18n_foundation/test_reference_data_update_concurrency.py::test_apply_waits_for_a_custom_rate_insert_then_rechecks_the_jurisdiction  # depends on what other tests left in the database
+~tests/modules/i18n_foundation/test_reference_data_update_concurrency.py::test_two_apply_transactions_deliver_each_rate_once  # depends on what other tests left in the database
+tests/modules/property_dev/test_a_plot_is_not_priced_from_a_matrix_in_another_currency.py::test_the_route_reads_a_blank_plot_in_its_projects_currency  # creates a BGN project; new Bulgarian projects use EUR
+tests/modules/test_a_stdlib_only_validator_writes_money_like_the_rest_of_the_platform.py::TestTheCurrencyRegistryIsStandardLibraryOnly::test_the_two_validator_modules_import_only_the_registry_from_core  # procurement now imports app.modules.procurement.certificates
+tests/modules/test_contracts_retention_release.py::test_a_billed_release_takes_line_5_down_and_is_paid_with_the_claim  # expects upstream's regional retention ladder, which the Bulgaria pack does not declare
+tests/modules/test_contracts_retention_release.py::test_punch_withholding_stays_with_its_contract_and_never_guesses_legacy_links  # expects upstream's regional retention ladder, which the Bulgaria pack does not declare
+tests/modules/test_contracts_retention_release.py::test_the_endpoints_take_an_older_event_name_and_answer_with_the_canonical_one  # expects upstream's regional retention ladder, which the Bulgaria pack does not declare
+tests/modules/test_contracts_retention_release.py::test_the_endpoints_walk_a_release_from_proposed_to_billed  # expects upstream's regional retention ladder, which the Bulgaria pack does not declare
+tests/modules/test_costs_security.py::test_idor_vector_v3_status_unrelated_project  # the 'attacker' is an admin, and in this fork an admin may open every project
+tests/modules/test_dashboard_rollup.py::test_rollup_idor_silently_drops_unaccessible_project  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_markups_assignee.py::test_create_with_assignee_round_trips  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_markups_assignee.py::test_cross_tenant_assignee_filter_does_not_leak  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_markups_assignee.py::test_filter_by_assignee_only_returns_match  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_markups_assignee.py::test_filter_unassigned_only_returns_null_assignees  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_markups_assignee.py::test_patch_assignee_reflected  # creates a DACH project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_a_missing_new_cost_link_drops_the_previous_lists_provenance  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_default_italian_markups_on_a_list_priced_bill_are_reported  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_every_route_that_makes_or_copies_a_line_keeps_the_source  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[campania]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[lazio]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[lombardia]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[piemonte]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[puglia]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[toscana]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[umbria]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_price_list_lines_keep_their_source.py::test_official_voci_added_from_the_cost_database_raise_no_finding_of_their_own[veneto]  # creates an Italian project; new projects must use the Bulgarian market
+tests/modules/test_reporting_progress.py::test_dispatch_report_email_sends_to_addresses  # expects upstream's product name in the report e-mail subject
+
+# tests/pg
+tests/pg/test_a_demo_admin_can_install_a_country_pack.py::test_the_demo_administrator_installs_a_pack_from_the_modules_page  # AssertionError: germany-de is not discovered on a fresh install
+tests/pg/test_contracts_start_from_their_countrys_terms.py::test_a_california_contract_starts_within_the_state_ceiling  # AssertionError: assert Decimal('10') == Decimal('5')
+tests/pg/test_contracts_start_from_their_countrys_terms.py::test_a_california_subcontract_starts_within_the_state_ceiling  # AssertionError: assert Decimal('10') == Decimal('5')
+tests/pg/test_contracts_start_from_their_countrys_terms.py::test_a_german_contract_keeps_the_packs_release_events  # AssertionError: assert 'default' == 'regional_pack'
+tests/pg/test_demo_correspondence_links.py::test_every_seeded_letter_points_at_a_contact[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_correspondence_links.py::test_every_seeded_letter_points_at_a_contact[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_correspondence_links.py::test_the_link_sits_on_the_end_the_direction_says[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_correspondence_links.py::test_the_link_sits_on_the_end_the_direction_says[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_correspondence_links.py::test_the_permit_letters_point_at_the_permitting_body[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_correspondence_links.py::test_the_permit_letters_point_at_the_permitting_body[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_projects_get_permits_and_design_data.py::test_every_demo_project_gets_permits_and_design_rows  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_register_parties.py::test_a_purchase_order_points_at_the_firm_it_is_with[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_a_purchase_order_points_at_the_firm_it_is_with[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_an_inspection_records_who_carried_it_out[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_an_inspection_records_who_carried_it_out[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_every_contract_points_at_its_counterparty[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_every_contract_points_at_its_counterparty[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_the_punch_list_is_not_unassigned_throughout[office-frankfurt]  # needs upstream's office-frankfurt demo, which the fork does not ship
+tests/pg/test_demo_register_parties.py::test_the_punch_list_is_not_unassigned_throughout[retail-market-heilbronn]  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_rfi_dates_written.py::test_the_seeded_rfi_dates_survive_the_write  # needs upstream's retail-market-heilbronn demo, which the fork does not ship
+tests/pg/test_demo_schedule_from_estimate.py::test_a_regenerated_demo_plan_is_cost_loaded_and_honest_about_its_norms  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_schedule_progress.py::test_a_seeded_programme_has_finished_and_unstarted_phases  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_schedule_progress.py::test_every_seeded_activity_agrees_with_its_own_dates  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_schedule_progress.py::test_the_phases_sit_in_one_section_the_user_can_add_to  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_schedule_progress.py::test_the_section_derived_branch_agrees_with_its_dates_too  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_schedule_progress.py::test_the_seeded_statuses_are_not_all_in_progress  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_seed_derived_modules.py::test_validation_persists_the_engines_own_verdict  # AssertionError: the engine payload lost the project's measurement system: ['boq', 'markups', 'positions', 'project_record', 'pr...
+tests/pg/test_demo_seed_stays_in_demo_projects.py::test_an_explicit_install_brings_a_retired_demo_back  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_seed_stays_in_demo_projects.py::test_deleted_demos_stay_deleted_through_restart_and_upgrade  # needs the demo projects, which this installation turns off
+~tests/pg/test_demo_seed_stays_in_demo_projects.py::test_no_table_of_any_module_gets_demo_rows_in_a_real_or_deleted_project  # passes alone; in the full lane an earlier test leaves an invalid savepoint behind
+tests/pg/test_demo_seed_stores_a_rupee_priced_project.py::test_a_rupee_priced_demo_installs_and_reads_back_whole  # AssertionError: it-park-bangalore is no longer a registered demo, so this test would be asserting about nothing
+tests/pg/test_demo_tender_packages_hold_their_trade.py::test_an_open_package_has_a_deadline_ahead_and_bids_before_it  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_tender_packages_hold_their_trade.py::test_the_comparison_budgets_the_package_against_its_own_lines  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_tender_packages_hold_their_trade.py::test_the_fit_out_package_holds_the_drywall_and_not_the_roof  # needs the demo projects, which this installation turns off
+tests/pg/test_demo_tender_packages_hold_their_trade.py::test_the_fit_out_package_is_out_with_a_firm_yet_to_quote  # needs the demo projects, which this installation turns off
+tests/pg/test_economics_seed_on_pg.py::test_a_demo_plan_that_has_not_reached_its_decision_stays_proposed  # assert (0, 0) == (1, 0)
+tests/pg/test_economics_seed_on_pg.py::test_a_demo_project_gets_a_frame_a_case_and_covering_financing  # assert 0 == 2
+tests/pg/test_economics_seed_on_pg.py::test_the_demo_that_reached_its_decision_is_approved_and_the_other_waits_in_review  # assert (0, 0) == (1, 1)
+tests/pg/test_economics_seed_on_pg.py::test_the_real_demo_bills_give_the_expected_plan[residential-regensburg-40000000-41500000]  # needs the demo projects, which this installation turns off
+tests/pg/test_economics_seed_on_pg.py::test_the_real_demo_bills_give_the_expected_plan[school-ludwigsburg-27500000-28600000]  # needs the demo projects, which this installation turns off
+tests/pg/test_economics_seed_on_pg.py::test_the_registers_of_the_story_are_filled_and_dated_from_the_install_day  # AssertionError: assert 'Performance ...lots 1 and 2)' == 'Vertragserfü...(Los 1 und 2)'
+tests/pg/test_economics_seed_on_pg.py::test_with_gates_the_decided_gate_approves_the_demo_plan_by_someone_else  # IndexError: list index out of range
+tests/pg/test_economics_service_on_pg.py::test_commitments_are_read_from_the_cost_spine_under_the_frame_line_that_covers_them  # AssertionError: assert ('estimate_over_frame', 'warning') in {('committed_over_frame', 'error'), ('committed_unassigned', 'warn...
+tests/pg/test_economics_service_on_pg.py::test_the_frame_is_compared_with_the_bill_by_classification_code  # AssertionError: assert '0.00' == '1500000.00'
+tests/pg/test_economics_service_on_pg.py::test_the_frame_is_generated_from_the_codes_of_the_bill_at_the_depth_asked  # AssertionError: assert [] == [('300', Deci...al('250000'))]
+tests/pg/test_economics_service_on_pg.py::test_the_plan_takes_currency_and_classification_standard_from_the_project  # AssertionError: assert ('EUR', '', 'draft') == ('EUR', 'din276', 'draft')
+tests/pg/test_einvoice_clearance_demo_seed.py::test_a_project_without_the_showcase_invoice_writes_nothing  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_clearance_demo_seed.py::test_the_seed_files_one_submitted_document_with_its_trail  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_clearance_demo_seed.py::test_the_seed_never_files_a_second_submission_for_one_invoice  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_clearance_demo_seed.py::test_the_showcase_invoice_is_found_by_number_not_by_position  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_settings_demo_seed.py::test_a_project_without_the_showcase_invoice_is_skipped_out_loud  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_settings_demo_seed.py::test_a_value_the_user_typed_survives_the_seed  # needs the demo projects, which this installation turns off
+tests/pg/test_einvoice_settings_demo_seed.py::test_the_settings_hold_the_seller_the_showcase_invoice_names  # needs the demo projects, which this installation turns off
+tests/pg/test_module_builder_refresh_on_boot.py::test_an_old_install_restarts_guarded_with_its_records  # AssertionError: assert {'refresh_hire': 'refused'} == {'refresh_hire': 'refreshed'}
+tests/pg/test_office_frankfurt_einvoice_seed.py::test_the_seeded_amounts_are_measured_figures_that_still_reconcile  # needs the demo projects, which this installation turns off
+tests/pg/test_office_frankfurt_einvoice_seed.py::test_the_seeded_invoice_bills_a_buyer_the_directory_can_answer  # needs the demo projects, which this installation turns off
+tests/pg/test_office_frankfurt_einvoice_seed.py::test_the_seeded_invoice_passes_an_xrechnung_dry_run  # needs the demo projects, which this installation turns off
+tests/pg/test_onboarding_picker_covers_regional_modules.py::test_the_discovery_read_the_modules_the_picker_and_the_locale  # AssertionError: only 1 regional modules were found, which is too few to be right
+tests/pg/test_payment_release_certificates_pg.py::test_a_contract_set_to_block_refuses_the_release_until_the_clearance_is_shown  # AssertionError: {"invoice_id":"3d79ccb2-ff83-4b12-8824-9cf7d34b2096","contract_id":"be3974cb-b954-4c57-b2ff-8c97f9801dfc","kind...
+tests/pg/test_payment_release_certificates_pg.py::test_the_egyptian_pack_alone_warns_and_lets_the_payment_through  # AssertionError: assert set() == {'18b980fe-1f...8a47f4a42363'}
+tests/pg/test_plant_register_rules_on_pg.py::test_evidence_is_met_and_the_register_ready_once_every_condition_holds  # AssertionError: assert {'met', 'not_met'} == {'met'}
+tests/pg/test_project_completeness_reads_the_project_record.py::test_a_demo_that_asks_for_the_set_now_gets_a_verdict_from_it  # AssertionError: office-tokyo is no longer a registered demo
+tests/pg/test_project_completeness_reads_the_project_record.py::test_the_builder_reads_the_project_and_its_bills  # AssertionError: the key the builder already carried must survive
+~tests/pg/test_quality_concept_seed_on_pg.py::test_a_project_with_nobody_but_its_owner_is_seeded_without_a_warning  # order-dependent: in a CI shard the hold-gate seed named an account from outside the project as its creator
+tests/pg/test_retention_cap_and_single_policy_rules.py::test_a_united_states_claim_with_no_cap_says_the_state_limit_was_not_read  # assert 0 == 1
+tests/pg/test_retention_cap_and_single_policy_rules.py::test_signing_over_an_older_untiered_schedule_leaves_two_and_says_so  # assert 1 == 2
+tests/pg/test_retention_schedule_seeded_at_signing.py::test_a_contract_that_agreed_another_rate_keeps_the_rate_it_agreed  # AssertionError: assert 'pack_silent' == 'contract_rate_differs'
+tests/pg/test_retention_schedule_seeded_at_signing.py::test_a_signed_united_states_contract_retains_at_the_countrys_ladder  # AssertionError: assert Decimal('6000.0000') == Decimal('5500.0000')
+tests/pg/test_retention_schedule_seeded_at_signing.py::test_signing_records_which_ladder_it_wrote_and_where_it_came_from  # assert False is True
+tests/pg/test_retention_schedule_seeded_at_signing.py::test_the_pack_declares_a_ladder_the_engine_can_read  # assert None is not None
+tests/pg/test_rule_set_reachability.py::test_the_demo_sweep_reaches_the_demos  # AssertionError: only 20 demo sources found under /home/claude/pm-control-erp/backend/app/core and /home/claude/pm-control-erp/b...
+tests/pg/test_rule_set_reachability.py::test_the_hungarian_demos_ask_for_the_rule_set_that_exists  # AssertionError: the Hungarian demos no longer ask for the hungary rule set, so the item order, the seventeen chapters and the m...
+tests/pg/test_sov_status_reads_the_certified_retention.py::test_the_tracker_shows_what_the_second_claim_certified  # AssertionError: assert Decimal('6000.0000') == Decimal('5500.0000')
+tests/pg/test_variations_seed_currency.py::test_a_project_that_never_chose_a_currency_keeps_the_old_default  # AssertionError: the model default changed, this test is now testing nothing

@@ -32,6 +32,31 @@ pytestmark = pytest.mark.asyncio
 GATEWAY = "http://10.20.0.5:4000/v1"
 
 
+@pytest.fixture
+async def owner_id(pg_session, monkeypatch) -> str:
+    """The installation owner: only they may store AI keys (AUD-043).
+
+    An active admin whose account ID is in PLATFORM_OWNER_USER_IDS, as
+    ``workspace.is_owner_user`` requires. The address is synthetic.
+    """
+    from app.modules.users.models import User
+
+    uid = uuid.uuid4()
+    pg_session.add(
+        User(
+            id=uid,
+            email=f"owner-{uid.hex[:8]}@example.test",
+            hashed_password="!",
+            full_name="Installation owner",
+            role="admin",
+            is_active=True,
+        )
+    )
+    await pg_session.flush()
+    monkeypatch.setenv("PLATFORM_OWNER_USER_IDS", str(uid))
+    return str(uid)
+
+
 async def _raw_meta(session, user_id: str) -> dict:
     session.expire_all()
     row = (await session.execute(select(AISettings.metadata_).where(AISettings.user_id == uuid.UUID(user_id)))).one()
@@ -43,8 +68,8 @@ async def _row(session, user_id: str) -> AISettings:
     return (await session.execute(select(AISettings).where(AISettings.user_id == uuid.UUID(user_id)))).scalar_one()
 
 
-async def test_the_key_is_encrypted_at_rest_and_round_trips(pg_session):
-    user_id = str(uuid.uuid4())
+async def test_the_key_is_encrypted_at_rest_and_round_trips(pg_session, owner_id):
+    user_id = owner_id
     service = AIService(pg_session)
     response = await service.update_ai_settings(
         user_id, AISettingsUpdate(preferred_model="vllm", vllm_base_url=GATEWAY, vllm_api_key="sk-gateway-1")
@@ -62,8 +87,8 @@ async def test_the_key_is_encrypted_at_rest_and_round_trips(pg_session):
     assert ai_client.resolve_provider_and_key(row) == ("vllm", "sk-gateway-1")
 
 
-async def test_a_second_save_replaces_the_key_and_keeps_the_rest(pg_session):
-    user_id = str(uuid.uuid4())
+async def test_a_second_save_replaces_the_key_and_keeps_the_rest(pg_session, owner_id):
+    user_id = owner_id
     service = AIService(pg_session)
     await service.update_ai_settings(
         user_id,
@@ -85,8 +110,8 @@ async def test_a_second_save_replaces_the_key_and_keeps_the_rest(pg_session):
     assert meta["model_overrides"] == {"vllm": "qwen2.5-coder"}
 
 
-async def test_an_empty_key_clears_it(pg_session):
-    user_id = str(uuid.uuid4())
+async def test_an_empty_key_clears_it(pg_session, owner_id):
+    user_id = owner_id
     service = AIService(pg_session)
     await service.update_ai_settings(
         user_id, AISettingsUpdate(preferred_model="vllm", vllm_base_url=GATEWAY, vllm_api_key="sk-gateway")
@@ -101,8 +126,8 @@ async def test_an_empty_key_clears_it(pg_session):
     assert ai_client.resolve_provider_and_key(row) == ("vllm", "")
 
 
-async def test_tool_mode_and_timeouts_are_stored_and_reported(pg_session):
-    user_id = str(uuid.uuid4())
+async def test_tool_mode_and_timeouts_are_stored_and_reported(pg_session, owner_id):
+    user_id = owner_id
     service = AIService(pg_session)
     await service.update_ai_settings(
         user_id,
@@ -131,10 +156,10 @@ async def test_tool_mode_and_timeouts_are_stored_and_reported(pg_session):
     assert ai_client.effective_ai_timeout() == 900.0
 
 
-async def test_the_connection_test_sees_the_stored_key(pg_session, monkeypatch):
+async def test_the_connection_test_sees_the_stored_key(pg_session, monkeypatch, owner_id):
     from app.modules.ai import router as ai_router
 
-    user_id = str(uuid.uuid4())
+    user_id = owner_id
     service = AIService(pg_session)
     await service.update_ai_settings(
         user_id, AISettingsUpdate(preferred_model="vllm", vllm_base_url=GATEWAY, vllm_api_key="sk-gateway")

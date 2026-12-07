@@ -34,6 +34,7 @@ from __future__ import annotations
 import importlib
 import logging
 import os
+import shutil
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ ENV_VAR = "OE_RUNTIME_MODULES_DIR"
 # Where installed modules live when nothing overrides it. Same instance home as
 # the rest of the platform's writable state (uploads, vectors, CWICR indexes).
 DEFAULT_SUBPATH = (".openestimator", "modules")
+# Where they live inside an instance data directory, when one is named.
+DATA_DIR_SUBPATH = "modules"
 
 
 def default_runtime_modules_dir() -> Path:
@@ -57,15 +60,45 @@ def default_runtime_modules_dir() -> Path:
 def runtime_modules_dir() -> Path:
     """Resolve where installed modules live.
 
-    Order: the ``OE_RUNTIME_MODULES_DIR`` environment variable, then the
-    instance home. The path is returned whether or not it exists - creating it
-    is :func:`attach_runtime_root`'s job, so that a read-only caller asking
-    where modules go does not have the side effect of making the directory.
+    Order: the ``OE_RUNTIME_MODULES_DIR`` environment variable, then
+    ``modules/`` in the instance data directory (``OE_DATA_DIR`` >
+    ``DATA_DIR`` > ``OE_CLI_DATA_DIR``), then the instance home. The image's
+    home is inside the container, so without the data directory a module built
+    in the Module Builder was gone after the next upgrade (AUD-015). The path is
+    returned whether or not it exists - creating it is
+    :func:`attach_runtime_root`'s job, so that a read-only caller asking where
+    modules go does not have the side effect of making the directory.
     """
     override = (os.environ.get(ENV_VAR) or "").strip()
     if override:
         return Path(override).expanduser()
+    from app.core.module_state import instance_data_dir_override
+
+    data_dir = instance_data_dir_override()
+    if data_dir is not None:
+        return data_dir / DATA_DIR_SUBPATH
     return default_runtime_modules_dir()
+
+
+def adopt_legacy_runtime_modules(target: Path) -> None:
+    """Copy modules installed under the home-directory default into ``target``.
+
+    Once, when ``target`` does not exist yet, so modules installed before the
+    data directory was honoured carry over. The originals stay where they are.
+    """
+    try:
+        legacy = default_runtime_modules_dir()
+    except RuntimeError:
+        return
+    try:
+        if target.exists() or not legacy.is_dir() or legacy.resolve() == target.resolve():
+            return
+        if not any(legacy.iterdir()):
+            return
+        shutil.copytree(legacy, target)
+        logger.info("Adopted installed modules from %s into %s", legacy, target)
+    except OSError as exc:
+        logger.warning("Could not adopt installed modules from %s: %s", legacy, exc)
 
 
 def _package_path() -> list[str]:
@@ -125,6 +158,8 @@ def attach_runtime_root(directory: Path | None = None, *, create: bool = True) -
     Calling this more than once is safe and does nothing the second time.
     """
     target = (directory or runtime_modules_dir()).expanduser()
+    if directory is None:
+        adopt_legacy_runtime_modules(target)
 
     if not target.exists():
         if not create:

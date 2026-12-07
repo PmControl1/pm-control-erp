@@ -9,7 +9,16 @@
 #   ./restore.sh [ID]             replace the live database and files with the
 #                                 snapshot (asks you to type the domain first)
 #
-# ID defaults to the newest snapshot.
+# ID defaults to the newest snapshot. The snapshot is unpacked under
+# RESTORE_TMPDIR (default /var/tmp); --test unpacks only the database.
+#
+# A live restore can be undone until it has proven itself (AUD-019): every
+# image it needs is pulled before anything changes, the live database is
+# renamed aside rather than dropped, the files are swapped inside their volume
+# with the old ones kept beside them, and the app has to report healthy on the
+# restored data. If any step fails, the old database and files are put back
+# and the app is started on them again. Only after a healthy start are the
+# old copies removed.
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
@@ -28,7 +37,10 @@ set -a; . ./.env; set +a
 
 RESTIC_IMAGE="restic/restic:0.18.0"
 PG_IMAGE="postgres:16-alpine"
+# Pinned: a floating tag can change under a restore that is half done.
+HELPER_IMAGE="alpine:3.22"
 FILES_VOLUME="pmpm_app_data"
+LIVE_DB="openestimate"
 
 mode="live"
 case "${1:-}" in
@@ -47,30 +59,104 @@ restic() {
     ${RESTORE_TARGET:+-v "$RESTORE_TARGET":/restore} \
     "$RESTIC_IMAGE" "$@"
 }
+helper() {
+  docker run --rm "$@"
+}
 
 if [ "$mode" = "list" ]; then
   restic snapshots --host pmpm
   exit 0
 fi
 
-RESTORE_TARGET="$(mktemp -d /var/tmp/pmpm-restore.XXXXXX)"
+# Every image the run needs, before anything changes: a registry outage or a
+# rate limit then stops the restore while the live platform is untouched.
+for image in "$RESTIC_IMAGE" "$PG_IMAGE" "$HELPER_IMAGE"; do
+  docker pull -q "$image" > /dev/null || { echo "Could not pull $image; nothing was changed." >&2; exit 1; }
+done
+
+tmp_root="${RESTORE_TMPDIR:-/var/tmp}"
+if [ "$mode" = live ]; then
+  # A full restore unpacks every file of the snapshot here first.
+  need="$(restic stats "$snapshot" --host pmpm --mode restore-size --json 2> /dev/null \
+    | sed -n 's/.*"total_size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+  free="$(df -Pk "$tmp_root" | awk 'NR == 2 { print $4 * 1024 }')"
+  if [ -n "$need" ] && [ -n "$free" ] && [ "$free" -lt "$((need + need / 10))" ]; then
+    echo "The snapshot needs $((need / 1048576)) MiB under $tmp_root and only $((free / 1048576)) MiB are free." >&2
+    echo "Free some space or set RESTORE_TMPDIR to a disk with room; nothing was changed." >&2
+    exit 1
+  fi
+fi
+
+RESTORE_TARGET="$(mktemp -d "$tmp_root/pmpm-restore.XXXXXX")"
 export RESTORE_TARGET
 test_container="pmpm-restore-test-$$"
+live_changes=false
+db_moved=false
+files_moved=false
+old_db="${LIVE_DB}_before_restore_$(date -u +%Y%m%d%H%M%S)"
+
+live_sql() {
+  docker compose exec -T postgres psql -U oe -d postgres -v ON_ERROR_STOP=1 -At -c "$1"
+}
+
+# Put the live database and files back as they were before this restore.
+undo() {
+  echo "== The restore failed; putting the data from before it back" >&2
+  docker compose stop app > /dev/null 2>&1 || true
+  if [ "$db_moved" = true ]; then
+    live_sql "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$LIVE_DB' and pid <> pg_backend_pid()" > /dev/null 2>&1 || true
+    docker compose exec -T postgres dropdb -U oe --if-exists --force "$LIVE_DB" || true
+    live_sql "alter database \"$old_db\" rename to \"$LIVE_DB\"" || echo "Could not rename $old_db back to $LIVE_DB; it is still there." >&2
+  fi
+  if [ "$files_moved" = true ]; then
+    helper -v "$FILES_VOLUME":/data "$HELPER_IMAGE" sh -c '
+      cd /data && [ -d .restore-old ] || exit 0
+      find . -mindepth 1 -maxdepth 1 ! -name .restore-old -exec rm -rf {} +
+      find .restore-old -mindepth 1 -maxdepth 1 -exec mv {} . \;
+      rmdir .restore-old' || echo "Could not put the old files back; they are in .restore-old in the $FILES_VOLUME volume." >&2
+  fi
+  docker compose start app || true
+  echo "The platform is back on its data from before the restore." >&2
+}
+
 cleanup() {
+  status=$?
+  trap - EXIT
+  if [ "$status" -ne 0 ] && [ "$live_changes" = true ]; then
+    undo
+  fi
   docker rm -fv "$test_container" > /dev/null 2>&1 || true
   # The restored files belong to the container's root; remove them the same way.
-  docker run --rm -v "$RESTORE_TARGET":/r alpine:3 sh -c 'find /r -mindepth 1 -delete' > /dev/null 2>&1 || true
+  helper -v "$RESTORE_TARGET":/r "$HELPER_IMAGE" sh -c 'find /r -mindepth 1 -delete' > /dev/null 2>&1 || true
   rmdir "$RESTORE_TARGET" 2> /dev/null || true
+  exit "$status"
 }
 trap cleanup EXIT
 
 echo "== Fetching snapshot '$snapshot'"
-restic restore "$snapshot" --host pmpm --target /restore
+if [ "$mode" = test ]; then
+  # The test proves the database restores; it has no use for the files.
+  restic restore "$snapshot" --host pmpm --target /restore --include /backup/database
+else
+  restic restore "$snapshot" --host pmpm --target /restore
+fi
+# The dump comes back in a 0700 directory owned by the container's root, which
+# an operator running this without root could not read. Hand the database part
+# to the caller; the files keep the owners they were backed up with.
+helper -v "$RESTORE_TARGET":/r "$HELPER_IMAGE" chown -R "$(id -u):$(id -g)" /r/backup/database
 dump="$RESTORE_TARGET/backup/database/openestimate.dump"
 files="$RESTORE_TARGET/backup/files"
 [ -s "$dump" ] || { echo "The snapshot has no database dump." >&2; exit 1; }
-[ -d "$files" ] || { echo "The snapshot has no files directory." >&2; exit 1; }
-echo "Database dump: $(du -h "$dump" | cut -f1). Files: $(du -sh "$files" | cut -f1), $(find "$files" -type f | wc -l) files."
+if [ "$mode" = test ]; then
+  file_count="$(restic ls "$snapshot" --host pmpm --json /backup/files | grep -c '"type":"file"' || true)"
+  echo "Database dump: $(du -h "$dump" | cut -f1). Files in the snapshot: $file_count."
+else
+  # Counted inside a container: the restored tree keeps root's modes.
+  read -r files_kb file_count < <(helper -v "$files":/f:ro "$HELPER_IMAGE" \
+    sh -c 'test -d /f || exit 3; echo "$(du -sk /f | cut -f1) $(find /f -type f | wc -l)"') \
+    || { echo "The snapshot has no files directory." >&2; exit 1; }
+  echo "Database dump: $(du -h "$dump" | cut -f1). Files: $((files_kb / 1024)) MiB, $file_count files."
+fi
 
 counts_sql="select 'users', count(*) from oe_users_user union all select 'projects', count(*) from oe_projects_project order by 1"
 
@@ -98,11 +184,20 @@ if [ "$mode" = "test" ]; then
   docker exec "$test_container" psql -h 127.0.0.1 -U oe -d openestimate -At -F ': ' -c "$counts_sql"
   echo "Live platform now:"
   docker compose exec -T postgres psql -U oe -d openestimate -At -F ': ' -c "$counts_sql" || true
-  echo "Live files: $(docker run --rm -v "$FILES_VOLUME":/d:ro alpine:3 sh -c 'find /d -type f | wc -l') files."
+  echo "Live files: $(helper -v "$FILES_VOLUME":/d:ro "$HELPER_IMAGE" sh -c 'find /d -type f | wc -l') files."
   echo ""
   echo "RESTORE TEST PASSED: snapshot '$snapshot' restores cleanly. Counts can be a little"
   echo "below the live ones by whatever was added since the backup ran."
   exit 0
+fi
+
+# The old files stay in the volume until the restored ones have proven
+# themselves, so the volume has to hold both for a while.
+volume_free_kb="$(helper -v "$FILES_VOLUME":/data "$HELPER_IMAGE" sh -c "df -Pk /data | awk 'NR == 2 { print \$4 }'" || true)"
+if [ -n "$volume_free_kb" ] && [ "$volume_free_kb" -lt "$((files_kb + files_kb / 10))" ]; then
+  echo "The files volume has $((volume_free_kb / 1024)) MiB free and the restored files need $((files_kb / 1024)) MiB beside the current ones." >&2
+  echo "Nothing was changed." >&2
+  exit 1
 fi
 
 echo ""
@@ -111,19 +206,57 @@ echo "Anything entered since that backup is lost."
 read -r -p "Type the domain (${PMPM_DOMAIN}) to go ahead: " answer
 [ "$answer" = "$PMPM_DOMAIN" ] || { echo "Cancelled."; exit 1; }
 
+live_changes=true
 echo "== Stopping the app"
 docker compose stop app
 
-echo "== Replacing the database"
-docker compose exec -T postgres dropdb -U oe --if-exists --force openestimate
-docker compose exec -T postgres createdb -U oe openestimate
-docker compose exec -T postgres pg_restore -U oe -d openestimate --no-owner --exit-on-error < "$dump"
+echo "== Replacing the database (the current one is kept as $old_db until the restore is proven)"
+if [ -n "$(live_sql "select 1 from pg_database where datname = '$LIVE_DB'")" ]; then
+  live_sql "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$LIVE_DB' and pid <> pg_backend_pid()" > /dev/null
+  db_moved=true
+  live_sql "alter database \"$LIVE_DB\" rename to \"$old_db\""
+fi
+docker compose exec -T postgres createdb -U oe "$LIVE_DB"
+docker compose exec -T postgres pg_restore -U oe -d "$LIVE_DB" --no-owner --exit-on-error < "$dump"
 
-echo "== Replacing the files"
-docker run --rm -v "$FILES_VOLUME":/data -v "$files":/src:ro alpine:3 \
-  sh -c 'find /data -mindepth 1 -delete && cp -a /src/. /data/'
+echo "== Replacing the files (the current ones are kept beside them until the restore is proven)"
+files_moved=true
+helper -v "$FILES_VOLUME":/data -v "$files":/src:ro "$HELPER_IMAGE" sh -c '
+  set -e
+  cd /data
+  rm -rf .restore-new .restore-old
+  mkdir .restore-new .restore-old
+  cp -a /src/. .restore-new/
+  find . -mindepth 1 -maxdepth 1 ! -name .restore-new ! -name .restore-old -exec mv {} .restore-old/ \;
+  find .restore-new -mindepth 1 -maxdepth 1 -exec mv {} . \;
+  rmdir .restore-new'
 
-echo "== Starting the app"
+echo "== Starting the app on the restored data"
 docker compose start app
-docker compose exec -T postgres psql -U oe -d openestimate -At -F ': ' -c "$counts_sql"
-echo "Restored snapshot '$snapshot'."
+health=""
+healthy=false
+for _ in $(seq 1 60); do
+  health="$(timeout 20 docker compose exec -T app \
+    curl -fsS --connect-timeout 5 --max-time 10 http://localhost:8080/api/health 2> /dev/null || true)"
+  if grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"' <<<"$health"; then
+    healthy=true
+    break
+  fi
+  sleep 5
+done
+if [ "$healthy" != true ]; then
+  echo "The app did not report healthy on the restored data: $(head -c 600 <<<"${health:-<no answer>}")" >&2
+  docker compose logs --tail 60 app >&2 || true
+  exit 1
+fi
+
+# Proven: from here on the old copies are no longer needed.
+live_changes=false
+if [ "$db_moved" = true ]; then
+  docker compose exec -T postgres dropdb -U oe --if-exists "$old_db" \
+    || echo "Could not drop $old_db; drop it by hand once you are satisfied." >&2
+fi
+helper -v "$FILES_VOLUME":/data "$HELPER_IMAGE" rm -rf /data/.restore-old \
+  || echo "Could not remove .restore-old from the $FILES_VOLUME volume; remove it by hand." >&2
+docker compose exec -T postgres psql -U oe -d "$LIVE_DB" -At -F ': ' -c "$counts_sql"
+echo "Restored snapshot '$snapshot'; the app reports healthy."

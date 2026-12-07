@@ -71,3 +71,8 @@ output "jwt_secret" {
   value       = random_password.jwt.result
   sensitive   = true
 }
+
+output "bucket_policy" {
+  description = "The policy on the company's bucket: every credentials group except the company's own and the storage-admin group is denied."
+  value       = local.bucket_policy
+}

@@ -233,19 +233,17 @@ async def test_a_failed_cross_link_still_returns_the_model(
     assert orphans == 0
 
 
-async def test_an_overlong_filename_reaches_the_same_failure_with_nothing_injected(
+async def test_an_overlong_filename_is_clipped_and_still_cross_linked(
     session: AsyncSession,
 ) -> None:
-    """The same failure, arrived at by an ordinary upload instead of a patch.
+    """An overlong filename no longer fails the cross-link at all.
 
-    Every test above injects the cross-link failure. This one does not need to.
-    ``Document.name`` is ``String(255)`` and takes the uploaded filename
-    verbatim, while the model row takes the ``name`` parameter, so a file with a
-    long enough name is a request PostgreSQL refuses on the cross-link and on
-    nothing else. It matters because an injected failure only says what would
-    happen if an insert ever failed. This says one can, from the outside, today,
-    with no privileges and no unusual state - which is what makes the SAVEPOINT
-    load-bearing rather than defensive.
+    ``Document.name`` is ``String(255)``. Before AUD-029 the upload stored the
+    raw filename there, so a long one was refused by PostgreSQL on the
+    cross-link and on nothing else, and only the SAVEPOINT kept the model. The
+    upload now clips the name it shows to 255 characters (extension kept), so
+    the hub gets its row too. The tests above still prove the SAVEPOINT by
+    injecting the failure.
     """
     filename = f"{'s' * 300}.ifc"
     assert len(filename) > 255, "the filename has to overflow Document.name or this proves nothing"
@@ -257,9 +255,10 @@ async def test_an_overlong_filename_reaches_the_same_failure_with_nothing_inject
     assert model is not None, "an overlong filename took the whole upload down with the cross-link"
     assert model.name == "Long file name"
 
-    # Rolled back to the savepoint, so the hub holds nothing for it either.
-    orphans = await session.scalar(select(func.count()).select_from(_documents_for(result["model_id"]).subquery()))
-    assert orphans == 0
+    rows = (await session.execute(_documents_for(result["model_id"]))).scalars().all()
+    assert len(rows) == 1, "the cross-link should land now that the name fits"
+    assert len(rows[0].name) <= 255
+    assert rows[0].name.endswith(".ifc")
 
 
 async def test_a_failed_cross_link_says_which_model_it_lost(
