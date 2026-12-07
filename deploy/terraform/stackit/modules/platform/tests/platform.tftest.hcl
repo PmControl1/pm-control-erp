@@ -97,3 +97,12 @@ run "rejects_empty_node_pools" {
 
   expect_failures = [var.node_pools]
 }
+
+run "a_storage_admin_group_applies_the_bucket_policies" {
+  command = plan
+
+  assert {
+    condition     = stackit_objectstorage_credentials_group.admin.name == "oce-storage-admin"
+    error_message = "The platform must create the storage-admin credentials group the company bucket policies let in."
+  }
+}

@@ -288,6 +288,16 @@ variable "model_serving_base_url" {
   default     = "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
 }
 
+variable "storage_admin_urn" {
+  description = "URN of the platform's storage-admin credentials group (module.platform.storage_admin_urn). It applies the bucket policy and is the one group besides the company's own that the policy lets in."
+  type        = string
+
+  validation {
+    condition     = can(regex("^urn:sgws:identity::[^:]+:group/.+$", var.storage_admin_urn))
+    error_message = "storage_admin_urn must be a credentials-group URN (urn:sgws:identity::<account>:group/<id>)."
+  }
+}
+
 variable "object_storage_endpoint" {
   description = "S3 endpoint of STACKIT Object Storage."
   type        = string

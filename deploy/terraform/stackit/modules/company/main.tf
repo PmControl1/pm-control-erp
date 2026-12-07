@@ -2,7 +2,8 @@
 #
 # Creates, per company:
 #   - 1x PostgreSQL Flex instance with its own user and database
-#   - 1x Object Storage bucket with its own credentials group and credential
+#   - 1x Object Storage bucket with its own credentials group and credential,
+#     and a bucket policy that refuses every other credentials group
 #   - 1x Kubernetes namespace (quota, limits, NetworkPolicy) running the app
 #     as a single replica with a persistent /data volume
 #   - Ingress with a Let's Encrypt certificate and an optional DNS A record
@@ -171,6 +172,38 @@ resource "stackit_objectstorage_credentials_group" "this" {
 resource "stackit_objectstorage_credential" "this" {
   project_id           = var.project_id
   credentials_group_id = stackit_objectstorage_credentials_group.this.credentials_group_id
+}
+
+# In STACKIT a credentials group can reach every bucket in its project unless a
+# bucket policy says otherwise, and all companies share one project. Without
+# this, any company's S3 key read and wrote every other company's files
+# (AUD-038). The policy denies everything to every group except this
+# company's own and the platform's storage-admin group, which applies the
+# policies and so must never be locked out of one.
+locals {
+  bucket_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "only-${local.namespace}"
+      Effect = "Deny"
+      NotPrincipal = {
+        AWS = [
+          stackit_objectstorage_credentials_group.this.urn,
+          var.storage_admin_urn,
+        ]
+      }
+      Action = ["s3:*"]
+      Resource = [
+        "arn:aws:s3:::${stackit_objectstorage_bucket.this.name}",
+        "arn:aws:s3:::${stackit_objectstorage_bucket.this.name}/*",
+      ]
+    }]
+  })
+}
+
+resource "aws_s3_bucket_policy" "isolation" {
+  bucket = stackit_objectstorage_bucket.this.name
+  policy = local.bucket_policy
 }
 
 # ── AI Model Serving (prepared) ─────────────────────────────────────────────

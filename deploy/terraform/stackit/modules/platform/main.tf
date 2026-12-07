@@ -154,3 +154,17 @@ data "kubernetes_service" "ingress" {
 
   depends_on = [helm_release.ingress_nginx]
 }
+
+# ── Object storage administration ───────────────────────────────────────────
+
+# Applies each company's bucket policy (modules/company, AUD-038). A group of
+# its own so no company key has to, and the policies always let it back in.
+resource "stackit_objectstorage_credentials_group" "admin" {
+  project_id = var.project_id
+  name       = "${var.cluster_name}-storage-admin"
+}
+
+resource "stackit_objectstorage_credential" "admin" {
+  project_id           = var.project_id
+  credentials_group_id = stackit_objectstorage_credentials_group.admin.credentials_group_id
+}

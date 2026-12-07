@@ -18,7 +18,7 @@ deploy/terraform/stackit/
 | Resource | Purpose |
 |---|---|
 | PostgreSQL Flex instance, user, database | The company's own database server. Only the cluster's egress addresses may connect (ACL). Daily backups, 32 to 90 days retention |
-| Object Storage bucket, credentials group, credential | Own bucket and keys for BIM/CAD files and documents |
+| Object Storage bucket, credentials group, credential, bucket policy | Own bucket and keys for BIM/CAD files and documents. The bucket policy denies every other credentials group, because in STACKIT a group otherwise reaches every bucket in the project |
 | Kubernetes namespace `oce-<slug>` | Isolation boundary, labelled with company and mode |
 | ResourceQuota and LimitRange | A company cannot starve its neighbours |
 | NetworkPolicy | Ingress only from the ingress controller; egress only to DNS and the public internet, never to other namespaces or the node network |
@@ -113,6 +113,12 @@ Raise `minimum`/`maximum` in `node_pools` as companies are added. Choose the Pos
 
 - **Isolation per company:** own namespace with NetworkPolicy, own PostgreSQL instance (separate
   server, not just a separate schema), own bucket, own credentials, own JWT secret.
+- **Buckets:** all companies share one STACKIT project, and a STACKIT credentials group can read
+  and write every bucket in its project unless a bucket policy stops it. Each company's bucket
+  therefore carries a policy that denies `s3:*` to every group except the company's own and the
+  platform's storage-admin group (`<cluster_name>-storage-admin`), which applies the policies
+  through the AWS provider against the STACKIT S3 endpoint. Keep the storage-admin key out of the
+  cluster: only Terraform uses it. A policy set by hand in the portal is replaced on the next apply.
 - The database accepts connections only from the cluster's egress addresses, and the application connects with TLS enabled.
 - Secrets live in Kubernetes Secrets (base64, not encrypted by Kubernetes itself) and in the
   Terraform state. Encrypt the state at rest, restrict who can read it and the cluster.
