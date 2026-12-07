@@ -88,8 +88,12 @@ class FileVersionService:
         payload: FileVersionCreate,
         *,
         uploaded_by_id: uuid.UUID | None,
+        storage_path: str | None = None,
     ) -> FileVersion:
         """Insert a new version row + supersede the prior current row.
+
+        ``storage_path`` is where this version's bytes are; upload paths pass
+        it, the public register endpoint never does (it is not in the schema).
 
         Behaviour:
             1. Find the existing ``is_current`` row in the chain (if any).
@@ -145,6 +149,7 @@ class FileVersionService:
             uploaded_at=now,
             file_size=payload.file_size,
             checksum=payload.checksum,
+            storage_path=storage_path,
         )
         # Both writes in one SAVEPOINT. ``repo.add`` flushes, and a failed
         # flush does not just fail this call: it leaves the session unusable
@@ -212,11 +217,19 @@ class FileVersionService:
         *,
         actor_id: uuid.UUID | None,
     ) -> FileVersion:
-        """Promote ``version_id`` back to current; demote the prior current."""
+        """Promote ``version_id`` back to current; demote the prior current.
+
+        For a document the file itself comes back too: ``Document.file_path``
+        is pointed at the version's own bytes. A version whose bytes were never
+        recorded is refused (409) instead of being marked current while the
+        download keeps serving another version (AUD-027).
+        """
         target = await self.get(version_id)
         if target.is_current:
             # Already the current row - nothing to do, just echo back.
             return target
+        if target.file_kind == "document":
+            await self._point_document_at(target)
 
         now = datetime.now(UTC)
         # Lock the current row (FOR UPDATE) so two concurrent restores on
@@ -255,3 +268,38 @@ class FileVersionService:
         # before the row leaves the service.
         await self.session.refresh(target)
         return target
+
+    async def _point_document_at(self, version: FileVersion) -> None:
+        """Make the document serve ``version``'s bytes, or refuse the restore."""
+        from pathlib import Path
+
+        from app.core.file_signature import SIGNATURE_BYTES_REQUIRED, detect, mime_for_signature
+        from app.core.storage import is_within_safe_root
+        from app.modules.documents.models import Document
+        from app.modules.documents.service import UPLOAD_BASE
+
+        kept = version.storage_path
+        resolved = Path(kept).resolve() if kept else None
+        if (
+            resolved is None
+            or not is_within_safe_root(resolved, extra_roots=[Path(UPLOAD_BASE).resolve()])
+            or not resolved.is_file()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Version {version.version_number} can't be restored: its file was not kept. "
+                    "Upload it again as a new revision instead."
+                ),
+            )
+        try:
+            document = await self.session.get(Document, uuid.UUID(version.file_id))
+        except ValueError:
+            document = None
+        if document is None or document.project_id != version.project_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        with resolved.open("rb") as fh:
+            head = fh.read(SIGNATURE_BYTES_REQUIRED)
+        document.file_path = str(resolved)
+        document.file_size = resolved.stat().st_size
+        document.mime_type = mime_for_signature(detect(head))

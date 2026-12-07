@@ -124,6 +124,7 @@ async def _register_version_safely(
     file_id: str,
     file_size: int,
     uploaded_by: str | None,
+    storage_path: str | None = None,
 ) -> None:
     """Best-effort register-new-version call.
 
@@ -162,7 +163,7 @@ async def _register_version_safely(
         # rest of the upload path, so a failure here is the one with the most
         # left to damage.
         async with session.begin_nested():
-            await svc.register_new_version(payload, uploaded_by_id=uploaded_by_uuid)
+            await svc.register_new_version(payload, uploaded_by_id=uploaded_by_uuid, storage_path=storage_path)
     except Exception:
         logger.warning(
             "Failed to register FileVersion chain row for kind=%s file_id=%s",
@@ -937,6 +938,7 @@ class DocumentService:
             file_id=str(document.id),
             file_size=len(content),
             uploaded_by=user_id,
+            storage_path=document.file_path,
         )
 
         return document
@@ -1063,7 +1065,7 @@ class DocumentService:
                 file_size=len(content),
                 notes=notes,
             )
-            await svc.register_new_version(payload, uploaded_by_id=uploader_uuid)
+            await svc.register_new_version(payload, uploaded_by_id=uploader_uuid, storage_path=str(file_path))
         except Exception:
             logger.warning(
                 "Failed to register FileVersion chain row for revision (doc=%s)",
@@ -3040,6 +3042,7 @@ class SheetService:
             file_id=str(document.id),
             file_size=len(content),
             uploaded_by=user_id,
+            storage_path=getattr(document, "file_path", None),
         )
         for sheet in sheets:
             await _register_version_safely(
