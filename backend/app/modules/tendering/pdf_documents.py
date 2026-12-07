@@ -567,8 +567,9 @@ def generate_rejection_letter_pdf(
 
 # ── Award record (Vergabevermerk) ────────────────────────────────────────────
 # The filed document itself. Labels are English like every other PDF this
-# module produces; "Vergabevermerk" appears as the document's own name, which is
-# what an authority files it under.
+# module produces, and so is its name: the header and the PDF title used the
+# German "Vergabevermerk", which read as a German document on a Bulgarian or
+# English procedure (AUD-047).
 
 _RECORD_SECTION_TITLES: dict[str, str] = {
     "subject": "1. Subject of the procurement",
@@ -672,12 +673,12 @@ def generate_award_record_pdf(*, record: dict[str, Any], package_ref: str) -> by
     styles = _build_styles()
     package_name = str(record.get("package_name") or "")
     letterhead = _letterhead()
-    doc = _document(buffer, f"Vergabevermerk - {package_name}", letterhead_on_first_page=letterhead is not None)
+    doc = _document(buffer, f"Award record - {package_name}", letterhead_on_first_page=letterhead is not None)
 
     flow: list[Any] = []
     if letterhead is not None:
         flow.append(letterhead)
-    flow.extend(_header_block(styles, "VERGABEVERMERK", package_ref, letterhead=letterhead))
+    flow.extend(_header_block(styles, "AWARD RECORD", package_ref, letterhead=letterhead))
     flow.append(Paragraph("Award record of the procurement procedure", styles["doc_title"]))
 
     gaps = [g for g in (record.get("gaps") or []) if isinstance(g, dict)]
