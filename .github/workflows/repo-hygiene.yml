@@ -528,12 +528,13 @@ jobs:
       # than red, and silence from a lane we read as authoritative is
       # indistinguishable from consent.
       #
-      # Below the backend install deliberately, and it has to be. It parses YAML
-      # with PyYAML, which is a base dependency of the backend and is therefore
-      # already present once the install above has run. The guards near the top
-      # of this job are stdlib only on purpose, so this one cannot sit among
-      # them, and installing a parser inside a guard step would put an unpinned
-      # dependency resolve on the gate path for no gain.
+      # It parses YAML with PyYAML. Upstream had the whole backend installed by
+      # this point; this port does not, so the parser is installed here, pinned,
+      # in a step of its own rather than inside the guard.
+      - name: Install PyYAML for the config syntax check
+        if: ${{ !cancelled() }}
+        run: python -m pip install --quiet "PyYAML==6.0.3"
+
       - name: Check every tracked YAML and JSON file parses
         if: ${{ !cancelled() }}
         run: python scripts/check_config_file_syntax.py
