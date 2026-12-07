@@ -179,4 +179,16 @@ describe('MethodologiesPage', () => {
     // Editable methodologies offer an Edit action.
     expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument();
   });
+
+  it('names the built-in methodology a project runs on when nothing is installed (AUD-024)', async () => {
+    // A Bulgarian project is created with the pack's "bulgaria" methodology
+    // active, without an installed copy; the page said it used International.
+    (methodologyApi.getActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+      project_id: 'proj-1',
+      methodology_slug: 'germany',
+    });
+    renderPage();
+    expect(await screen.findByText(/uses the built-in Germany methodology/)).toBeInTheDocument();
+    expect(screen.queryByText(/uses the neutral International method/)).not.toBeInTheDocument();
+  });
 });
