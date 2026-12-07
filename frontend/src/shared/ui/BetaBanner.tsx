@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +19,10 @@ export function BetaBanner({
   moduleKey,
   title,
   description,
-  feedbackUrl = TEST_BUILD ? undefined : 'https://github.com/datadrivenconstruction/OpenConstructionERP/issues/new',
+  // Upstream's tracker: no link in this distribution (AUD-056).
+  feedbackUrl = TEST_BUILD || !UPSTREAM_PROMPTS_ENABLED
+    ? undefined
+    : 'https://github.com/datadrivenconstruction/OpenConstructionERP/issues/new',
   className = '',
 }: BetaBannerProps) {
   const { t } = useTranslation();

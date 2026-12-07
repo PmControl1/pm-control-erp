@@ -19,7 +19,7 @@
 //   7 Review         inspect candidates per group, adjust, confirm
 //   8 Apply & done   dry-run BOQ rollup → write → summary
 
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1242,8 +1242,9 @@ export function MatchWizardFlow() {
           top-level feature and still has rough edges (catalogue install
           retries, occasional stale-cache shape mismatches, ranker
           tuning). The banner sets the right expectation and gives a
-          1-click path to file an issue against the public repo. */}
-      {!TEST_BUILD && (
+          1-click path to file an issue against the public repo. The repo
+          is upstream's, so it is off in this distribution (AUD-056). */}
+      {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && (
         <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-amber-200/60 bg-gradient-to-r from-amber-50/80 via-white to-white px-3 py-2 shadow-sm dark:border-amber-800/40 dark:from-amber-950/20 dark:via-surface-primary dark:to-surface-primary">
           <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-300/60 bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:border-amber-700/40 dark:bg-amber-900/40 dark:text-amber-100">
             <Sparkles className="h-2.5 w-2.5" />

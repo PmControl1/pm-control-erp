@@ -81,6 +81,9 @@ describe('RecoveryCard - 401 (signed out)', () => {
 describe('RecoveryCard - 403 (no access)', () => {
   it('renders the upstream "Request access" mailto CTA in release mode', () => {
     vi.spyOn(brand, 'TEST_BUILD', 'get').mockReturnValue(false);
+    // Upstream's own release, with its prompts on; this distribution ships
+    // them off (UPSTREAM_PROMPTS_ENABLED, AUD-056).
+    vi.spyOn(brand, 'UPSTREAM_PROMPTS_ENABLED', 'get').mockReturnValue(true);
     renderCard({ error: { status: 403 } });
     expect(screen.getByText(/don’t have access here/i)).toBeInTheDocument();
     const mailto = screen.getByRole('link', { name: /Request access/i });

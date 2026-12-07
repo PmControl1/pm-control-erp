@@ -201,6 +201,9 @@ it('shows a preview tester who to ask without linking to the upstream installer'
 describe('a failed install says what failed and why', () => {
   it('a 403 before the first frame explains the account may not install packs in release mode', async () => {
     vi.spyOn(brand, 'TEST_BUILD', 'get').mockReturnValue(false);
+    // Upstream's own release, with its prompts on; this distribution ships
+    // them off (UPSTREAM_PROMPTS_ENABLED, AUD-056).
+    vi.spyOn(brand, 'UPSTREAM_PROMPTS_ENABLED', 'get').mockReturnValue(true);
     // The production report: a read-only account on the public demo.
     serverState.demoMode = true;
     streamMock.fullInstallPackStream.mockRejectedValue(
@@ -569,6 +572,9 @@ describe('the country cost bases are offered before install', () => {
 describe('who may install', () => {
   it('a viewer sees why and cannot start the install in release mode', () => {
     vi.spyOn(brand, 'TEST_BUILD', 'get').mockReturnValue(false);
+    // Upstream's own release, with its prompts on; this distribution ships
+    // them off (UPSTREAM_PROMPTS_ENABLED, AUD-056).
+    vi.spyOn(brand, 'UPSTREAM_PROMPTS_ENABLED', 'get').mockReturnValue(true);
     serverState.demoMode = true;
     authState.userRole = 'viewer';
     renderDialog();

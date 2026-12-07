@@ -21,7 +21,7 @@ import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, LogIn, Lock, RefreshCw } from 'lucide-react';
-import { BRAND_SUPPORT_EMAIL, TEST_BUILD } from '@/shared/brand';
+import { BRAND_SUPPORT_EMAIL, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { EmptyState } from './EmptyState';
 import { Button } from './Button';
 import { getErrorMessage } from '@/shared/lib/api';
@@ -72,7 +72,8 @@ export function RecoveryCard({ error, onRetry, redirectTo }: RecoveryCardProps) 
   }
 
   if (status === 403) {
-    const contact = TEST_BUILD ? BRAND_SUPPORT_EMAIL : 'info@datadrivenconstruction.io';
+    // This distribution's own support address, not upstream's (AUD-056).
+    const contact = TEST_BUILD || !UPSTREAM_PROMPTS_ENABLED ? BRAND_SUPPORT_EMAIL : 'info@datadrivenconstruction.io';
     return (
       <EmptyState
         icon={<Lock size={28} strokeWidth={1.5} />}

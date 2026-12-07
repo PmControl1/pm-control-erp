@@ -20,7 +20,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Gauge, X, Download, ExternalLink, UploadCloud } from 'lucide-react';
-import { TEST_BUILD } from '@/shared/brand';
+import { BRAND_SOURCE_URL, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { apiGet } from '@/shared/lib/api';
 
 const SESSION_KEY = 'oe_demo_modal_dismissed';
@@ -85,7 +85,8 @@ export function DemoBanner() {
             </span>
           </span>
         )}
-        {!TEST_BUILD && (
+        {/* Upstream's package and downloads (AUD-056). */}
+        {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && (
           <>
             <code className="px-1.5 py-0.5 rounded bg-amber-900/15 text-amber-950 font-mono text-[11px] dark:bg-amber-100/10 dark:text-amber-100">
               pip install openconstructionerp
@@ -219,24 +220,27 @@ export function DemoBanner() {
                 </li>
               </ul>
 
-              <div className="mt-4 rounded-lg bg-surface-secondary border border-border-light p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-content-quaternary mb-1.5">
-                  {t('demo_banner.modal_install_box_label')}
+              {/* Upstream's package name (AUD-056). */}
+              {UPSTREAM_PROMPTS_ENABLED && (
+                <div className="mt-4 rounded-lg bg-surface-secondary border border-border-light p-3">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-content-quaternary mb-1.5">
+                    {t('demo_banner.modal_install_box_label')}
+                  </div>
+                  <code className="block font-mono text-[12px] text-content-primary leading-relaxed">
+                    pip install openconstructionerp
+                    <br />
+                    openestimate init-db
+                    <br />
+                    openestimate serve
+                  </code>
                 </div>
-                <code className="block font-mono text-[12px] text-content-primary leading-relaxed">
-                  pip install openconstructionerp
-                  <br />
-                  openestimate init-db
-                  <br />
-                  openestimate serve
-                </code>
-              </div>
+              )}
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border-light">
               <a
-                href="https://github.com/datadrivenconstruction/OpenConstructionERP"
+                href={BRAND_SOURCE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-content-secondary hover:text-content-primary border border-border-light rounded-lg hover:bg-surface-secondary transition-colors"

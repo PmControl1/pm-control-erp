@@ -29,7 +29,7 @@
  * all a viewer account saw after a 403.
  */
 
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -241,7 +241,8 @@ function usePublicDemo(): boolean {
 export function PackOwnCopyHint({ askAdmin = true }: { askAdmin?: boolean }) {
   const { t } = useTranslation();
   const publicDemo = usePublicDemo();
-  if (TEST_BUILD || !publicDemo) {
+  // The own-copy download is upstream's (AUD-056): off in this distribution.
+  if (TEST_BUILD || !publicDemo || !UPSTREAM_PROMPTS_ENABLED) {
     return askAdmin ? (
       <span className="mt-1 block" data-testid="pack-ask-admin">
         {t('modules.pp_ask_admin_hint', {

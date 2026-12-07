@@ -24,7 +24,7 @@
  * never shows controls that would post nowhere.
  */
 
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -439,8 +439,9 @@ export function SettingsTeamPanel() {
             </div>
           </dl>
 
-          {/* Commercial upgrade path - honest, no in-app payment flow */}
-          {!TEST_BUILD && <div className="mt-4 rounded-lg border border-oe-blue/20 bg-oe-blue/[0.04] px-4 py-3.5">
+          {/* Commercial upgrade path - honest, no in-app payment flow. It is
+              upstream's licence offer, so it is off in this distribution (AUD-056). */}
+          {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && <div className="mt-4 rounded-lg border border-oe-blue/20 bg-oe-blue/[0.04] px-4 py-3.5">
             <div className="flex items-start gap-3">
               <Lock size={16} className="mt-0.5 shrink-0 text-oe-blue" />
               <div className="min-w-0 flex-1">

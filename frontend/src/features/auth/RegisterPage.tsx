@@ -12,7 +12,7 @@ import { Button, Input, LogoWithText, CountryFlag } from '@/shared/ui';
 import { MARKET_UI_LANGUAGES as SUPPORTED_LANGUAGES, getLanguageByCode } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { readRememberChoice, useAuthStore } from '@/stores/useAuthStore';
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { AuthBackground } from './AuthBackground';
 import { meetsPasswordPolicy } from './passwordPolicy';
 
@@ -480,7 +480,8 @@ export function RegisterPage() {
           </div>
 
           {/* Mobile footer */}
-          {!TEST_BUILD && <div className="lg:hidden mt-3 text-center text-2xs text-content-quaternary">
+          {/* Upstream's site and repository: off in this distribution (AUD-056). */}
+          {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && <div className="lg:hidden mt-3 text-center text-2xs text-content-quaternary">
             <div className="flex items-center justify-center gap-3">
               <a href="https://OpenConstructionERP.com" target="_blank" rel="noopener noreferrer" className="hover:text-content-secondary transition-colors">OpenConstructionERP.com</a>
               <span>·</span>

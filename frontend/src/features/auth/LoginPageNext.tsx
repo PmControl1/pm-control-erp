@@ -37,7 +37,7 @@ import { loginFailureKindFromResponse } from './loginError';
 import { AuthBackground } from './AuthBackground';
 import { MARKET_UI_LANGUAGES as SUPPORTED_LANGUAGES } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
-import { BRAND_NAME, TEST_BUILD } from '@/shared/brand';
+import { BRAND_NAME, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 
 interface ModuleTile {
   icon: LucideIcon;
@@ -580,7 +580,13 @@ export function LoginPageNext() {
               Artem Boiko
             </a>{' '}
             · PM Project Management
-            · <a href="mailto:info@datadrivenconstruction.io" className="hover:text-content-secondary transition-colors">info@datadrivenconstruction.io</a>
+            {/* Upstream's mailbox: off in this distribution (AUD-056). */}
+            {UPSTREAM_PROMPTS_ENABLED && (
+              <>
+                {' '}
+                · <a href="mailto:info@datadrivenconstruction.io" className="hover:text-content-secondary transition-colors">info@datadrivenconstruction.io</a>
+              </>
+            )}
           </div>}
         </div>
 

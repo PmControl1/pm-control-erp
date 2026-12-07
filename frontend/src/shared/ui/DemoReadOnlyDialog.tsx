@@ -21,11 +21,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Download, Info } from 'lucide-react';
 import clsx from 'clsx';
 
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useFocusTrap } from '@/shared/hooks/useFocusTrap';
 import { useDemoReadOnlyStore } from '@/stores/useDemoReadOnlyStore';
 
 /** Where the real builds live. Already the download link used elsewhere in the app. */
+// Upstream's download page: the install prompts below are off in this
+// distribution (UPSTREAM_PROMPTS_ENABLED, AUD-056).
 const DOWNLOAD_URL = 'https://openconstructionerp.com/download';
 
 /**
@@ -152,7 +154,7 @@ export function DemoReadOnlyDialog() {
             })}
           </p>
 
-          {!TEST_BUILD && (
+          {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && (
             <>
               <p className="mt-3 text-sm text-content-secondary leading-relaxed">
                 {t('demo_read_only.runs_on_your_machine', {
@@ -191,7 +193,7 @@ export function DemoReadOnlyDialog() {
           >
             {t('demo_read_only.keep_looking', { defaultValue: 'Keep looking around' })}
           </button>
-          {!TEST_BUILD && (
+          {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && (
             <a
               href={DOWNLOAD_URL}
               target="_blank"

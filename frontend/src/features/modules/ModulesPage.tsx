@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { TEST_BUILD } from '@/shared/brand';
+import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1212,8 +1212,10 @@ function DataPackagesTab() {
         </>
       )}
 
-      {/* Community / Build Your Own */}
-      {!TEST_BUILD && <div className="mt-12">
+      {/* Community / Build Your Own. Every way it offers goes to upstream's
+          mailbox, tracker or chat, so the card is off in this distribution
+          with them; hidden one by one, it was a heading over nothing (AUD-056). */}
+      {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && <div className="mt-12">
         <Card>
           <div className="relative overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-purple-500/[0.05] via-indigo-500/[0.03] to-blue-500/[0.05]" />

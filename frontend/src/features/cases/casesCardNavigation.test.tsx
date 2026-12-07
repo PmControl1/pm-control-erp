@@ -184,6 +184,9 @@ afterEach(() => vi.restoreAllMocks());
 describe("featured article in release mode", () => {
   beforeEach(() => {
     vi.spyOn(brand, "TEST_BUILD", "get").mockReturnValue(false);
+    // Upstream's own release, with its prompts on; this distribution ships
+    // them off (UPSTREAM_PROMPTS_ENABLED, AUD-056).
+    vi.spyOn(brand, "UPSTREAM_PROMPTS_ENABLED", "get").mockReturnValue(true);
   });
   it("opens the Cases page, linking out to the article in a new tab", () => {
     render(

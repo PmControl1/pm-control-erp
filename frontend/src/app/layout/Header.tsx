@@ -33,7 +33,7 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useI18nReady } from '@/shared/lib/useI18nReady';
 import { isTauri, openAppInBrowser, openLink } from '@/shared/lib/desktop';
 import { SupportUsButton } from './SupportUsButton';
-import { BRAND_NAME, BRAND_SUPPORT_EMAIL, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
+import { BRAND_NAME, BRAND_SOURCE_URL, BRAND_SUPPORT_EMAIL, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { SubscribeButton } from './SubscribeButton';
 import { ProjectJourneyButton } from './ProjectJourney';
 import { PresenceAvatarStack } from '@/features/global_presence';
@@ -572,7 +572,8 @@ export function Header({ title, onMenuClick }: HeaderProps) {
             right cluster ran off screen. */}
         <div className="hidden 2xl:block"><ModuleBuilderButton /></div>
         <div className="hidden 2xl:block"><SupportUsButton /></div>
-        {!TEST_BUILD && <div className="hidden 2xl:block"><SubscribeButton /></div>}
+        {/* Upstream's newsletter (AUD-056). */}
+        {!TEST_BUILD && UPSTREAM_PROMPTS_ENABLED && <div className="hidden 2xl:block"><SubscribeButton /></div>}
         <BugReportMenu />
         <HelpMenu />
 
@@ -1123,23 +1124,25 @@ function HelpMenu() {
 
           {!TEST_BUILD && (
             <>
-              {/* External resources. Documentation points at the official docs
-                  site so users land on the maintained guides, not the raw repo. */}
+              {/* External resources. Upstream's documentation site is off in this
+                  distribution (AUD-056); the repository is this distribution's own. */}
+              {UPSTREAM_PROMPTS_ENABLED && (
+                <a
+                  role="menuitem"
+                  href="https://openconstructionerp.com/docs"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+                >
+                  <BookOpen size={14} className="text-content-tertiary shrink-0" />
+                  <span className="flex-1">{t('nav.docs', { defaultValue: 'Documentation' })}</span>
+                  <ExternalLink size={11} className="text-content-quaternary shrink-0" />
+                </a>
+              )}
               <a
                 role="menuitem"
-                href="https://openconstructionerp.com/docs"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpen(false)}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
-              >
-                <BookOpen size={14} className="text-content-tertiary shrink-0" />
-                <span className="flex-1">{t('nav.docs', { defaultValue: 'Documentation' })}</span>
-                <ExternalLink size={11} className="text-content-quaternary shrink-0" />
-              </a>
-              <a
-                role="menuitem"
-                href="https://github.com/datadrivenconstruction/OpenConstructionERP"
+                href={BRAND_SOURCE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
