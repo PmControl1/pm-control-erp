@@ -144,6 +144,7 @@ import { ClaimPeriod } from './ClaimPeriod';
 import { fmtList, fmtPercent } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { decimalOrZero, moneyOrZero } from '@/shared/lib/parseDecimal';
 
 // English fallbacks for the computed `contracts.type_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -1656,8 +1657,8 @@ function SoVLineRow({
       if (draft.code !== was.code) payload.code = draft.code;
       if (draft.description !== was.description) payload.description = draft.description;
       if (draft.unit !== was.unit) payload.unit = draft.unit;
-      if (draft.quantity !== was.quantity) payload.quantity = parseFloat(draft.quantity) || 0;
-      if (draft.unit_rate !== was.unit_rate) payload.unit_rate = parseFloat(draft.unit_rate) || 0;
+      if (draft.quantity !== was.quantity) payload.quantity = decimalOrZero(draft.quantity);
+      if (draft.unit_rate !== was.unit_rate) payload.unit_rate = moneyOrZero(draft.unit_rate);
       return updateContractLine(line.id, payload);
     },
     onSuccess: () => {
@@ -1687,7 +1688,7 @@ function SoVLineRow({
   if (editing) {
     // The total is the two numbers multiplied, so it follows what is typed
     // rather than showing the stored figure the edit is replacing.
-    const total = (parseFloat(draft.quantity) || 0) * (parseFloat(draft.unit_rate) || 0);
+    const total = decimalOrZero(draft.quantity) * moneyOrZero(draft.unit_rate);
     return (
       <tr className="border-t border-border-light" data-testid={`sov-row-${line.id}`}>
         <td className="py-1 pr-1">
@@ -1867,8 +1868,8 @@ export function ContractDetailDrawer({
       createContractLine(contractId, {
         contract_id: contractId,
         description: newLine.description,
-        quantity: parseFloat(newLine.quantity) || 0,
-        unit_rate: parseFloat(newLine.unit_rate) || 0,
+        quantity: decimalOrZero(newLine.quantity),
+        unit_rate: moneyOrZero(newLine.unit_rate),
         unit: newLine.unit,
       }),
     onSuccess: () => {

@@ -107,6 +107,7 @@ import { DEFAULT_FINANCE_TAB, isFinanceTab, type FinanceTab } from './financeTab
 import { UnlinkedTwinBanner } from '@/features/subcontractors/UnlinkedTwinBanner';
 import { fmtList, fmtPercent, fmtFixed, fmtNumberForInput } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { moneyOrZero, stripCurrencySigns, toDecimalPayloadString } from '@/shared/lib/parseDecimal';
 
 // English fallbacks for the computed `finance.payment_status_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -1239,13 +1240,13 @@ function BudgetsTab({ projectId }: { projectId: string }) {
     setBudgetErrors({});
   };
 
-  const canSubmitBudget = budgetForm.category.trim().length > 0 && budgetForm.original_budget.trim().length > 0 && parseFloat(budgetForm.original_budget) > 0;
+  const canSubmitBudget = budgetForm.category.trim().length > 0 && budgetForm.original_budget.trim().length > 0 && moneyOrZero(budgetForm.original_budget) > 0;
 
   const validateBudget = (): boolean => {
     const e: Record<string, string> = {};
     if (!budgetForm.category.trim()) e.category = t('validation.required', { defaultValue: 'This field is required' });
     if (!budgetForm.original_budget.trim()) e.original_budget = t('validation.required', { defaultValue: 'This field is required' });
-    else if (parseFloat(budgetForm.original_budget) <= 0) e.original_budget = t('validation.positive_number', { defaultValue: 'Must be a positive number' });
+    else if (moneyOrZero(budgetForm.original_budget) <= 0) e.original_budget = t('validation.positive_number', { defaultValue: 'Must be a positive number' });
     setBudgetErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -1381,7 +1382,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
         id: editing.id,
         wbs_id: budgetForm.wbs_code || null,
         category: budgetForm.category,
-        original_budget: budgetForm.original_budget,
+        original_budget: toDecimalPayloadString(stripCurrencySigns(budgetForm.original_budget)),
         notes: budgetForm.notes || null,
         existingMetadata:
           editing.metadata && typeof editing.metadata === 'object'
@@ -1392,7 +1393,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
       createBudgetMut.mutate({
         wbs_id: budgetForm.wbs_code || null,
         category: budgetForm.category,
-        original_budget: budgetForm.original_budget,
+        original_budget: toDecimalPayloadString(stripCurrencySigns(budgetForm.original_budget)),
         notes: budgetForm.notes || null,
       });
     }

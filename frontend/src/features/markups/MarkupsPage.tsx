@@ -88,6 +88,7 @@ import { ApprovalInstanceCard } from '@/features/approval-routes';
 import { createPunchItem, type CreatePunchPayload, type PunchPriority } from '@/features/punchlist/api';
 import { getIntlLocale } from '@/shared/lib/formatters';
 import { IssueHubLink } from '@/features/issues/IssueHubLink';
+import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
@@ -414,8 +415,8 @@ function AddMarkupModal({
       ...(text.trim() && { text: text.trim() }),
       ...(assigneeId && { assignee_id: assigneeId }),
       ...(MEASUREMENT_TYPES.includes(selectedType) &&
-        measurementValue && {
-          measurement_value: parseFloat(measurementValue),
+        parseDecimalInput(measurementValue) !== null && {
+          measurement_value: parseDecimalInput(measurementValue) as number,
           measurement_unit: measurementUnit,
         }),
       // Priority / due date ride in metadata (no dedicated column). Only
