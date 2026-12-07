@@ -4,13 +4,14 @@ import type { ReactNode } from 'react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { NoAccessState } from './NoAccessState';
 
-const ROLE_RANK: Record<string, number> = { viewer: 0, editor: 1, manager: 2, admin: 3 };
+const ROLE_RANK = { viewer: 0, editor: 1, manager: 2, admin: 3 } as const;
 
 export type GatedRole = 'manager' | 'admin';
 
 /** Whether `role` is at least `minRole` in the viewer < editor < manager < admin order. */
 export function roleAtLeast(role: string | null | undefined, minRole: GatedRole): boolean {
-  return (ROLE_RANK[role ?? ''] ?? -1) >= ROLE_RANK[minRole];
+  const rank = (ROLE_RANK as Record<string, number | undefined>)[role ?? ''] ?? -1;
+  return rank >= ROLE_RANK[minRole];
 }
 
 /**
