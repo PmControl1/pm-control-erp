@@ -530,3 +530,8 @@ email-delivery-failures*.jsonl
 
 # Locale bootstrap batches, see scripts/i18n_new_locale.py
 .i18n-work/
+
+# Written on the server by deploy/pmpm/deploy.sh: the image the app ran on
+# before the last deploy, for a manual rollback.
+.deploy-previous-image
+.maintenance.lock
