@@ -289,9 +289,22 @@ def parse_money(value: str | int | float | Decimal) -> str:
     Returns:
         A normalised decimal string suitable for storing in a money field.
 
+    A string a person wrote, such as ``"1 234,56"``, ``"1.234,56"`` or
+    ``"48,60 лв."``, is read by :func:`read_written_amount`; one that is not
+    exactly one amount (``"5000-6000"``, ``"approx. 5000"``) is refused rather
+    than guessed (AUD-053). A plain decimal string is read as it always was.
+
     Raises:
         ValueError: If the value cannot be parsed as a decimal number.
     """
+    if isinstance(value, str):
+        try:
+            return _normalise(str(Decimal(value.strip())))
+        except (InvalidOperation, ValueError):
+            written = read_written_amount(value)
+            if written.status == "read" and written.amount is not None:
+                return _normalise(str(written.amount))
+            raise ValueError(f"Cannot parse {value!r} as a monetary value") from None
     try:
         if isinstance(value, float):
             # Convert via string first to preserve the user-visible digits,
@@ -320,11 +333,14 @@ def format_money(
     Args:
         amount: Decimal string amount (e.g. ``"1234.56"``).
         currency_code: ISO 4217 currency code.
-        locale: Display locale hint (``"en"`` or ``"de"``).
+        locale: Display locale, a language (``"bg"``) or a tag (``"bg-BG"``).
+            German, Austrian and similar group with dots; Bulgarian, French,
+            Russian and the rest of the comma-decimal world group with a
+            no-break space. Anything else is English style.
 
     Returns:
-        A human-readable string such as ``"€ 1,234.56"`` (en) or
-        ``"1.234,56 €"`` (de).
+        A human-readable string such as ``"€ 1,234.56"`` (en),
+        ``"1.234,56 €"`` (de) or ``"1 234,56 €"`` (bg, with no-break spaces).
     """
     d = Decimal(amount)
     code = (currency_code or "").strip().upper()
@@ -335,12 +351,25 @@ def format_money(
     # Quantise to the expected number of decimal places.
     quantised = d.quantize(money_quantum(code), rounding=ROUND_HALF_UP)
 
-    if locale == "de":
+    language = (locale or "en").replace("_", "-").split("-", 1)[0].lower()
+    if language in _DOT_GROUP_LANGUAGES:
         formatted = _format_de(quantised, decimals)
         return f"{formatted} {symbol}"
+    if language in _SPACE_GROUP_LANGUAGES:
+        # Only ``"de"`` used to branch, so Bulgarian money read "€ 1,234.56".
+        formatted = _format_en(quantised, decimals).replace(",", "\u00a0").replace(".", ",")
+        return f"{formatted}\u00a0{symbol}"
 
     formatted = _format_en(quantised, decimals)
     return f"{symbol} {formatted}"
+
+
+#: Languages that group thousands with a dot and mark decimals with a comma.
+_DOT_GROUP_LANGUAGES = frozenset({"de", "nl", "it", "es", "pt", "id", "tr", "da", "el", "hr", "sl", "sr", "ro"})
+#: Languages that group thousands with a (no-break) space and mark decimals with a comma.
+_SPACE_GROUP_LANGUAGES = frozenset(
+    {"bg", "fr", "ru", "uk", "pl", "cs", "sk", "fi", "sv", "nb", "no", "hu", "lt", "lv", "et"}
+)
 
 
 def _format_en(d: Decimal, decimals: int) -> str:
@@ -374,6 +403,10 @@ def _format_de(d: Decimal, decimals: int) -> str:
 #: they are stripped without deciding the currency. Longest first, so ``R$``
 #: is not read as ``$``.
 _WRITTEN_SYMBOLS: tuple[tuple[str, str | None], ...] = (
+    # Bulgarian lev, still on contracts and invoices from before the euro
+    # (1 Jan 2026); read as BGN so nothing mistakes it for euro (AUD-053).
+    ("лв.", "BGN"),
+    ("лв", "BGN"),
     ("R$", "BRL"),
     ("€", "EUR"),
     ("£", "GBP"),

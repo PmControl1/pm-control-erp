@@ -200,6 +200,10 @@ export function MethodologiesPage() {
   });
 
   const activeSlug = activeQ.data?.methodology_slug ?? 'international';
+  const activeTemplateName =
+    activeSlug !== 'international'
+      ? (templatesQ.data ?? []).find((tpl) => tpl.slug === activeSlug)?.name ?? null
+      : null;
 
   // The project's editable clones (scope === 'project'). Built-ins / pack
   // templates (project_id === null) are read-only platform data.
@@ -357,10 +361,22 @@ export function MethodologiesPage() {
               title={t('methodology.installed.empty', {
                 defaultValue: 'No methodology installed yet',
               })}
-              description={t('methodology.installed.empty_desc', {
-                defaultValue:
-                  'This project uses the neutral International method by default. Install one below to customise the markup cascade, dimensions and funding sources.',
-              })}
+              description={
+                // The project's active methodology may be a built-in template
+                // (a Bulgarian project gets "bulgaria" from its pack) without
+                // an installed copy; saying "International" then was false
+                // (AUD-024).
+                activeTemplateName
+                  ? t('methodology.installed.empty_desc_builtin', {
+                      name: activeTemplateName,
+                      defaultValue:
+                        'This project uses the built-in {{name}} methodology. Install it below to make an editable copy of its markup cascade, dimensions and funding sources.',
+                    })
+                  : t('methodology.installed.empty_desc', {
+                      defaultValue:
+                        'This project uses the neutral International method by default. Install one below to customise the markup cascade, dimensions and funding sources.',
+                    })
+              }
             />
           </Card>
         ) : (

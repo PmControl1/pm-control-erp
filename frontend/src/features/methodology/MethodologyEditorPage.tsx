@@ -297,17 +297,10 @@ export function MethodologyEditorPage() {
     );
   }
 
-  if (methodologyQ.isLoading || !draft) {
-    return (
-      <div className="space-y-5 animate-fade-in">
-        <Skeleton height={20} width={200} />
-        <Skeleton height={40} className="w-full" />
-        <Skeleton height={300} className="w-full" />
-      </div>
-    );
-  }
-
-  if (methodologyQ.isError || !methodology) {
+  // A failed fetch never fills the draft, so the failure has to be checked
+  // before the "no draft yet" skeleton, or a 404 shows a skeleton forever
+  // (AUD-023).
+  if (methodologyQ.isError || (!methodologyQ.isLoading && !methodology)) {
     return (
       <div className="space-y-5 animate-fade-in">
         <ErrorState
@@ -320,6 +313,16 @@ export function MethodologyEditorPage() {
         <Button variant="ghost" size="sm" icon={<ArrowLeft size={14} />} onClick={() => navigate('/methodologies')}>
           {t('methodology.editor.back', { defaultValue: 'Back to methodologies' })}
         </Button>
+      </div>
+    );
+  }
+
+  if (methodologyQ.isLoading || !draft || !methodology) {
+    return (
+      <div className="space-y-5 animate-fade-in">
+        <Skeleton height={20} width={200} />
+        <Skeleton height={40} className="w-full" />
+        <Skeleton height={300} className="w-full" />
       </div>
     );
   }

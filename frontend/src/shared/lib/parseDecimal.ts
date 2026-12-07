@@ -158,6 +158,20 @@ export function parseMoneyInput(raw: string): number | null {
 }
 
 /**
+ * A typed quantity as a number, `0` when it isn't one. For the totals a form
+ * shows while it is being filled in, where `parseFloat` read `48,60` as 48
+ * (AUD-054).
+ */
+export function decimalOrZero(raw: string | null | undefined): number {
+  return parseDecimalInput(raw ?? '') ?? 0;
+}
+
+/** {@link decimalOrZero} for a money field: currency signs are ignored. */
+export function moneyOrZero(raw: string | null | undefined): number {
+  return parseMoneyInput(raw ?? '') ?? 0;
+}
+
+/**
  * Normalise a typed decimal for a JSON field the API parses as a `Decimal`.
  *
  * Money crosses the wire as a STRING (`DecimalMoney` on the backend) so that

@@ -22889,6 +22889,7 @@ const resource = {
     "methodology.installed.editable": "Editable",
     "methodology.installed.empty": "No methodology installed yet",
     "methodology.installed.empty_desc": "This project uses the neutral International method by default. Install one below to customise the markup cascade, dimensions and funding sources.",
+    "methodology.installed.empty_desc_builtin": "This project uses the built-in {{name}} methodology. Install it below to make an editable copy of its markup cascade, dimensions and funding sources.",
     "methodology.installed.error": "Could not load this project’s methodologies.",
     "methodology.installed.readonly": "Read-only",
     "methodology.installed.title": "Installed in this project",

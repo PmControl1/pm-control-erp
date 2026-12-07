@@ -54,6 +54,7 @@ import { copyToClipboard } from '@/shared/lib/browser';
 import { currencyFractionDigits } from '@/shared/lib/money';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { importToastTone } from '@/shared/lib/importToastTone';
+import { decimalOrZero, moneyOrZero } from '@/shared/lib/parseDecimal';
 
 // English fallbacks for the computed `catalog.assembly_cat_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -1060,7 +1061,7 @@ function BuildAssemblyModal({
 
   const handleQuantityChange = useCallback((idx: number, value: string) => {
     setEntries((prev) =>
-      prev.map((e, i) => (i === idx ? { ...e, quantity: Math.max(0, parseFloat(value) || 0) } : e)),
+      prev.map((e, i) => (i === idx ? { ...e, quantity: Math.max(0, decimalOrZero(value)) } : e)),
     );
   }, []);
 
@@ -2684,9 +2685,9 @@ function CreateResourceModal({
         resource_type: form.resource_type,
         category: form.category.trim() || 'Custom',
         unit: form.unit,
-        base_price: parseFloat(form.base_price) || 0,
-        min_price: parseFloat(form.base_price) || 0,
-        max_price: parseFloat(form.base_price) || 0,
+        base_price: moneyOrZero(form.base_price),
+        min_price: moneyOrZero(form.base_price),
+        max_price: moneyOrZero(form.base_price),
         // Fall back to the preferred currency if a custom code was left blank.
         currency: form.currency.trim() || preferredCurrency,
         usage_count: 0,

@@ -24,18 +24,24 @@ caller, and afterwards no way to name who never got their mail.
 from __future__ import annotations
 
 import logging
+import re
 
 from .base import BackendName, DeliveryResult, EmailBackend, EmailMessage
+from .html_text import html_to_text as _html_to_text
 
 logger = logging.getLogger(__name__)
+
+_HREF_RE = re.compile(r"""href=["']([^"']+)["']""")
+_TEXT_LIMIT = 2000
 
 
 class ConsoleEmailBackend(EmailBackend):
     """Log messages to the application logger at INFO level.
 
-    Body is truncated to 500 characters in the log line so a multi-KB HTML
-    email does not dominate the log file - the full body is still emitted
-    at DEBUG if you need it for template debugging.
+    The log line carries the plain-text version, capped so a long mail does
+    not dominate the log, and every link in full so a reset or invitation
+    link can be followed from the log. When delivery was expected, only the
+    envelope is logged. The full HTML is still emitted at DEBUG.
     """
 
     name: BackendName = "console"
@@ -51,15 +57,31 @@ class ConsoleEmailBackend(EmailBackend):
         self._delivery_expected = delivery_expected
 
     async def send(self, message: EmailMessage) -> DeliveryResult:
-        preview = message.html_body[:500]
-        logger.info(
-            "[email:console] to=%s subject=%r tags=%s preview=%s%s",
-            message.to,
-            message.subject,
-            message.tags or "-",
-            preview,
-            "…" if len(message.html_body) > 500 else "",
-        )
+        if self._delivery_expected:
+            # Mail was meant to leave this server. Its body can hold a reset or
+            # invitation token, and the log is not where that belongs on a real
+            # deployment, so only the envelope is written.
+            logger.info(
+                "[email:console] to=%s subject=%r tags=%s (body not logged: delivery was expected)",
+                message.to,
+                message.subject,
+                message.tags or "-",
+            )
+        else:
+            # A log-only transport on purpose (development, a demo): the log is
+            # the inbox. The first 500 characters of HTML cut the reset link off
+            # before its token (AUD-041), so the text version goes out, with
+            # every link whole.
+            text = _html_to_text(message.html_body)
+            links = list(dict.fromkeys(_HREF_RE.findall(message.html_body)))
+            logger.info(
+                "[email:console] to=%s subject=%r tags=%s\n%s%s",
+                message.to,
+                message.subject,
+                message.tags or "-",
+                text[:_TEXT_LIMIT] + ("…" if len(text) > _TEXT_LIMIT else ""),
+                "".join(f"\nlink: {link}" for link in links),
+            )
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug("[email:console] full body for %s:\n%s", message.to, message.html_body)
         if self._delivery_expected:

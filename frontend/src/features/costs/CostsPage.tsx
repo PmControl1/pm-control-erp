@@ -69,6 +69,7 @@ import { compareNames } from '@/shared/lib/collator';
 import { SemanticSearchOffHint, useSemanticSearchOff } from '@/features/settings/SemanticSearchOffHint';
 import { ModuleProcessesNotice } from '@/features/processes';
 import { SEMANTIC_PROCESS_IDS } from '@/features/processes/api';
+import { moneyOrZero } from '@/shared/lib/parseDecimal';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -2801,7 +2802,7 @@ function CreateCostItemModal({
         code,
         description: form.description.trim(),
         unit: form.unit,
-        rate: parseFloat(form.rate) || 0,
+        rate: moneyOrZero(form.rate),
         // Empty currency + a chosen catalog = the item inherits the catalog
         // currency server-side (CostItemCreate.catalog_id contract).
         currency: form.currency,
@@ -3066,7 +3067,7 @@ function EditCostItemModal({
         code: form.code.trim() || item.code,
         description: form.description.trim(),
         unit: form.unit,
-        rate: parseFloat(form.rate) || 0,
+        rate: moneyOrZero(form.rate),
         currency: form.currency,
         classification: nextClassification,
         // Mass pricing: send the basis (empty clears it) + mass per unit.

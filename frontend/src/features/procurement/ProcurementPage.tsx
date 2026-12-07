@@ -74,6 +74,7 @@ import { ConfirmReceiptDialog, type ConfirmableReceipt } from './ConfirmReceiptD
 import { fmtFixed } from '@/shared/lib/formatters';
 import { orderSource, rfqDeepLink } from '@/shared/lib/awardChainLinks';
 import { RelatedRecordLink } from '@/shared/ui/RelatedRecordLink';
+import { decimalOrZero, moneyOrZero } from '@/shared/lib/parseDecimal';
 
 // English fallbacks for the computed `procurement.gr_status_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -871,8 +872,8 @@ function PurchaseOrdersTab({
       const items: POLineItemForm[] = prev.items.map((li, i) => (i === idx ? { ...li, [field]: value } : li));
       const updated = items[idx];
       if (updated && (field === 'quantity' || field === 'unit_rate')) {
-        const qty = parseFloat(updated.quantity || '0');
-        const rate = parseFloat(updated.unit_rate || '0');
+        const qty = decimalOrZero(updated.quantity);
+        const rate = moneyOrZero(updated.unit_rate);
         updated.amount = (qty * rate).toFixed(2);
       }
       return { ...prev, items };
@@ -901,7 +902,7 @@ function PurchaseOrdersTab({
   };
 
   // Computed totals
-  const poSubtotal = poForm.items.reduce((s, li) => s + parseFloat(li.amount || '0'), 0);
+  const poSubtotal = poForm.items.reduce((s, li) => s + moneyOrZero(li.amount), 0);
   // A rate the server applies the same way: subtotal x rate, half-up to the
   // cent. The server re-derives it, so this is a preview of its answer.
   const poRateText = poTaxRateInput.trim().replace(',', '.');
@@ -910,7 +911,7 @@ function PurchaseOrdersTab({
   const poRateApplies = poRate !== null && !poRateInvalid;
   const poTax = poRate !== null && poRateApplies
     ? Math.round(poSubtotal * poRate + Number.EPSILON * 100) / 100
-    : parseFloat(poTaxInput || '0');
+    : moneyOrZero(poTaxInput);
   const poTotal = poSubtotal + poTax;
   // What to show as the amount prefix in the modal - the chosen currency,
   // else the resolved project currency, else a neutral label (never EUR).

@@ -155,6 +155,12 @@ def diagnose_email_config(settings: Settings) -> str | None:
             f"SMTP_PASSWORD, not SMTP_PASS. See {EMAIL_SETUP_DOC}."
         )
 
+    if backend == "smtp" and not settings.smtp_from.strip():
+        return (
+            "EMAIL_BACKEND=smtp but SMTP_FROM is empty, so no mail is sent: there is no address to "
+            f"send it from. Set SMTP_FROM to your firm's sending address. See {EMAIL_SETUP_DOC}."
+        )
+
     return None
 
 

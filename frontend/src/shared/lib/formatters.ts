@@ -223,18 +223,21 @@ export function fmtCurrency(value: number | string | null | undefined, currency?
     // No currency known — render the number with locale grouping but
     // without a currency symbol. Prevents the EUR-on-USD-project bug.
     return new Intl.NumberFormat(getNumberLocale(), {
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(safe);
   }
+  // The currency's own minor units (2 for EUR, 0 for JPY), never forced to
+  // whole units: 0 digits printed 48.60 EUR as "49 €" in every cost table
+  // that uses this (AUD-052). Big round figures for tiles go through
+  // fmtCompact instead.
   try {
     return new Intl.NumberFormat(getNumberLocale(), {
       style: 'currency',
       currency: trimmed,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
     }).format(safe);
   } catch {
-    return `${safe.toFixed(0)} ${trimmed}`;
+    return `${safe.toFixed(2)} ${trimmed}`;
   }
 }
 

@@ -29,7 +29,9 @@ from app.core.email.smtp import SmtpEmailBackend
 
 
 def _settings(**overrides) -> Settings:
-    base = {"_env_file": None}
+    # A sender is part of a coherent SMTP setup: SMTP_FROM has no default any
+    # more (AUD-060), and its absence is diagnosed on its own below.
+    base = {"_env_file": None, "smtp_from": "noreply@example.invalid"}
     base.update(overrides)
     return Settings(**base)  # type: ignore[arg-type]
 
@@ -179,3 +181,11 @@ class TestPort465FailsFastInsteadOfStalling:
         assert result.ok is False
         assert "465" in result.reason
         assert "587" in result.reason
+
+
+def test_an_smtp_setup_without_a_sender_says_so() -> None:
+    """SMTP_FROM used to default to upstream's own address (AUD-060)."""
+    problem = diagnose_email_config(
+        _settings(email_backend="smtp", smtp_host="mail.example.invalid", smtp_port=587, smtp_tls=True, smtp_from="")
+    )
+    assert problem is not None and "SMTP_FROM" in problem
