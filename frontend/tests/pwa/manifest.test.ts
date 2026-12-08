@@ -39,10 +39,13 @@ function manifestJson(): Record<string, unknown> {
 }
 
 describe('PWA manifest', () => {
+  // This fork's own name. The suite expected the upstream OpenConstructionERP
+  // / OCERP pair for as long as nothing ran it (AUD-061); the image job now
+  // runs it on the build inside the image.
   it('has the required identity fields', () => {
     const manifest = manifestJson();
-    expect(manifest.name).toBe('OpenConstructionERP');
-    expect(manifest.short_name).toBe('OCERP');
+    expect(manifest.name).toBe('PM Project Management');
+    expect(manifest.short_name).toBe('PM Project Management');
     expect(typeof manifest.description).toBe('string');
   });
 
@@ -84,11 +87,11 @@ describe('PWA manifest', () => {
 // from vite.config.ts, which the build-output half above would report as a
 // missing file rather than as a removed plugin.
 describe('PWA plugin configuration', () => {
-  it('vite.config.ts still wires VitePWA with the OCERP manifest', () => {
+  it('vite.config.ts still wires VitePWA with the PM Project Management manifest', () => {
     const config = readFileSync(resolve(__dirname, '..', '..', 'vite.config.ts'), 'utf-8');
     expect(config).toContain('VitePWA');
-    expect(config).toContain("'OpenConstructionERP'");
-    expect(config).toContain("'OCERP'");
+    expect(config).toContain("name: 'PM Project Management'");
+    expect(config).toContain("short_name: 'PM Project Management'");
     expect(config).toContain("'#0284c7'");
   });
 });

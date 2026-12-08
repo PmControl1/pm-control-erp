@@ -14,12 +14,16 @@
 # healthy either, the proxy stays stopped and ./restore.sh brings back the
 # backup taken just before.
 set -euo pipefail
-cd "$(dirname "$0")"
+# The absolute path of this script, so the lock below can run it again
+# after the cd: `bash deploy/pmpm/deploy.sh` from elsewhere used to re-run
+# a relative path that no longer existed and exit 127 (AUD-068).
+script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+cd "$(dirname "$script")"
 umask 077
 # A deploy calls backup.sh while holding this same lock. Inherit that ownership
 # rather than opening a second lock and deadlocking. Manual/timer runs serialize.
 if [ "${PMPM_MAINTENANCE_LOCKED:-}" != "$PWD" ]; then
-  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$0" "$@" && exit 0
+  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$script" "$@" && exit 0
   status=$?
   [ "$status" -ne 75 ] || echo "Another backup, restore or deployment is running." >&2
   exit "$status"
@@ -157,9 +161,29 @@ fi
 # first registrant becomes administrator. Bootstrap privately via README first.
 if ! timeout 60 docker compose exec -T app python - <<'PYTHON'
 import asyncio
+import os
+import re
+import uuid
 from app.database import async_session_factory
 from app.modules.ai import workspace
 from app.modules.users.repository import UserRepository
+
+# The app skips an entry that is not a UUID rather than lose every owner over
+# it (AUD-107). A deploy is where a person is there to fix it, so it stops.
+def not_a_uuid(part):
+    try:
+        uuid.UUID(part)
+    except ValueError:
+        return True
+    return False
+
+parts = re.split(r"[\s,]+", os.environ.get("PLATFORM_OWNER_USER_IDS", "").strip())
+bad = [part for part in parts if part and not_a_uuid(part)]
+if bad:
+    raise SystemExit(
+        f"PMPM_PLATFORM_OWNER_USER_IDS has {len(bad)} entr{'y that is' if len(bad) == 1 else 'ies that are'} "
+        "not an account UUID. Correct it in .env, recreate the app, then retry."
+    )
 
 async def check():
     async with async_session_factory() as session:

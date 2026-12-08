@@ -1,12 +1,20 @@
 """Exercise maintenance failure paths without Docker or any live data."""
-import fcntl
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+
+# The scripts run under bash with flock, so these tests need a POSIX host.
+# On Windows the module still has to import, so the other deployment tests
+# beside it run there; the class below then skips (AUD-121).
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 DOCKER = r'''#!/usr/bin/env python3
@@ -15,6 +23,10 @@ args = sys.argv[1:]
 HEALTHY = '{"status":"healthy","database":"ok"}'
 with open(os.environ['MOCK_DOCKER_LOG'], 'a') as out:
     out.write(json.dumps(args) + '\n')
+# `docker run -i` keeps stdin attached and reads it, as the real client does,
+# so a script that does this before a prompt loses the piped answer.
+if args[:1] == ['run'] and '-i' in args:
+    sys.stdin.read()
 state = pathlib.Path(os.environ['MOCK_DOCKER_LOG']).with_suffix('.rolled-back')
 if args[:2] == ['compose', 'ps'] and '-q' in args:
     if os.environ.get('MOCK_APP_RUNNING', '1') == '1': print('app-container')
@@ -122,6 +134,10 @@ HEALTHY = '{"status":"healthy","database":"ok"}'
 DEGRADED = '{"status":"degraded","database":"error"}'
 
 
+POSIX_TOOLS = fcntl is not None and shutil.which('bash') and shutil.which('flock')
+
+
+@unittest.skipUnless(POSIX_TOOLS, 'needs bash, flock and fcntl (a Linux or macOS host)')
 class MaintenanceScripts(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -337,19 +353,31 @@ class MaintenanceScripts(unittest.TestCase):
     def test_ownerless_or_malformed_configuration_never_exposes_public_proxy(self):
         env = self.root / '.env'
         configured = env.read_text()
-        for owner_ids in [
-            '22222222-2222-4222-8222-222222222222',
-            'not-a-uuid',
-            '11111111-1111-4111-8111-111111111111,not-a-uuid',
+        for owner_ids, reason in [
+            ('22222222-2222-4222-8222-222222222222', 'No configured active platform owner'),
+            ('not-a-uuid', 'not an account UUID'),
+            # AUD-107: the app honours the owner beside a typo now, so that it
+            # cannot lock itself out; a deploy still stops to have it fixed.
+            ('11111111-1111-4111-8111-111111111111,not-a-uuid', 'not an account UUID'),
         ]:
             with self.subTest(owner_ids=owner_ids):
+                self.log.unlink(missing_ok=True)
                 env.write_text(configured.replace(
                     '11111111-1111-4111-8111-111111111111', owner_ids,
                 ))
                 result = self.run_script('deploy.sh')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('No configured active platform owner', result.stderr)
+                self.assertIn(reason, result.stderr)
                 self.assertNotIn(['compose', 'up', '-d', 'caddy'], self.commands())
+
+    def test_a_trailing_comma_in_the_owner_ids_deploys(self):
+        # AUD-107: an empty entry is not an entry, so `<id>,` is one owner.
+        env = self.root / '.env'
+        env.write_text(env.read_text().replace(
+            '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111,'))
+        result = self.run_script('deploy.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(['compose', 'up', '-d', 'caddy'], self.commands())
 
     def test_owner_must_remain_an_active_administrator_before_public_deploy(self):
         for state in [
@@ -486,6 +514,68 @@ class MaintenanceScripts(unittest.TestCase):
         self.assertTrue(probes)
         for probe in probes:
             self.assertIn('--max-time', probe)
+
+    # AUD-068: run from another directory by a relative path, the scripts cd
+    # to their own folder and then re-ran that relative path under the lock,
+    # which no longer named anything: bash exited 127 before doing any work.
+    def test_a_script_run_by_a_relative_path_from_elsewhere_runs(self):
+        relative = f'{self.root.name}/backup.sh'
+        result = subprocess.run(['bash', relative], cwd=self.root.parent, env=self.env,
+                                input='', text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(['compose', 'stop', 'app'], self.commands())
+
+    # AUD-067: restic ran with `docker run -i`, which attaches stdin and reads
+    # it, so the domain piped in for the confirmation was gone by the prompt.
+    def test_a_confirmation_piped_into_a_live_restore_reaches_its_prompt(self):
+        result = self.run_script('restore.sh', input='erp.example.test\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Cancelled', result.stdout)
+        restic_runs = [c for c in self.commands() if c[:1] == ['run'] and 'restic/restic:0.18.0' in c]
+        self.assertTrue(restic_runs)
+        for command in restic_runs:
+            self.assertNotIn('-i', command[:command.index('restic/restic:0.18.0')])
+
+    # AUD-069: the files volume and the snapshot host were spelled pmpm_* and
+    # pmpm, so a second instance on the server backed up and restored the
+    # first one's data. They follow the Compose project name now.
+    def test_a_second_instance_backs_up_its_own_volume_and_snapshots(self):
+        env = self.root / '.env'
+        env.write_text(env.read_text() + 'COMPOSE_PROJECT_NAME=pmpmstaging\n')
+        result = self.run_script('backup.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        backup = self.commands()[self.index(['restic/restic:0.18.0', 'backup'])]
+        self.assertIn('pmpmstaging_app_data:/backup/files:ro', backup)
+        self.assertIn('pmpmstaging_restic_cache:/root/.cache/restic', backup)
+        self.assertEqual(backup[backup.index('--host') + 1], 'pmpmstaging')
+        flat = [part for command in self.commands() for part in command]
+        self.assertFalse([p for p in flat if p.startswith('pmpm_')], 'the first instance\'s volumes were touched')
+
+    def test_the_default_instance_keeps_its_volume_and_snapshot_names(self):
+        result = self.run_script('backup.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        backup = self.commands()[self.index(['restic/restic:0.18.0', 'backup'])]
+        self.assertIn('pmpm_app_data:/backup/files:ro', backup)
+        self.assertEqual(backup[backup.index('--host') + 1], 'pmpm')
+
+    def test_an_unusable_project_name_is_refused_before_any_docker_call(self):
+        env = self.root / '.env'
+        env.write_text(env.read_text() + "COMPOSE_PROJECT_NAME='Bad Name'\n")
+        result = self.run_script('backup.sh')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('COMPOSE_PROJECT_NAME', result.stderr)
+        self.assertEqual(self.commands(), [])
+
+
+class TheseTestsImportOnWindows(unittest.TestCase):
+    """AUD-121: ``import fcntl`` at the top made the whole module an import
+    error on Windows, so not even the tests that need no POSIX tools ran."""
+
+    def test_the_module_imports_without_fcntl(self):
+        code = ('import sys; sys.modules["fcntl"] = None; '
+                f'sys.path.insert(0, {str(Path(__file__).parent)!r}); import test_scripts')
+        result = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == '__main__':

@@ -125,6 +125,10 @@ def backend_spec() -> pathspec.PathSpec:
         # Archives.
         "release.tar.gz",
         "qa_install.zip",
+        # The backend suite and its synthetic credentials (AUD-070): the
+        # server runs none of it, and it shipped in every image.
+        "backend/tests/unit/test_demo_credentials.py",
+        "backend/tests/conftest.py",
     ],
 )
 def test_root_context_excludes_dangerous_paths(root_spec: pathspec.PathSpec, path: str) -> None:

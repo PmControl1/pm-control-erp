@@ -8,13 +8,29 @@
 # to this file (copy .env.example). README.md is the step-by-step runbook.
 #
 # The project name pins the volume names (pmpm_pg_data, pmpm_app_data) that
-# backup.sh and restore.sh read, whatever folder this file is copied to.
+# backup.sh and restore.sh read, whatever folder this file is copied to. A
+# second instance on the same server sets COMPOSE_PROJECT_NAME in its own .env
+# (pmpmstaging, say): Compose and both scripts then use its volumes instead.
 name: pmpm
+
+# Every container's log is capped (AUD-070). Docker's default json-file driver
+# keeps everything, and a busy app fills the server's disk in time; this keeps
+# five files of 20 MB per container, which `docker compose logs` still reads.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
 
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
+    # Docker gives a container 64 MB of /dev/shm. PostgreSQL's parallel
+    # queries allocate their shared memory there and fail with "could not
+    # resize shared memory segment" past it (AUD-070).
+    shm_size: 256mb
     environment:
       POSTGRES_USER: oe
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -35,6 +51,7 @@ services:
   app:
     image: ${PMPM_IMAGE:-ghcr.io/pmcontrol1/pm-control-erp}:${PMPM_IMAGE_TAG:-main}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,8 +66,11 @@ services:
       APP_DEBUG: "false"
       SERVE_FRONTEND: "true"
       OE_DATA_DIR: /data
-      ALLOWED_ORIGINS: https://${PMPM_DOMAIN:?Set PMPM_DOMAIN in .env}
-      FRONTEND_URL: https://${PMPM_DOMAIN:?Set PMPM_DOMAIN in .env}
+      # The site's own address unless .env names others (AUD-066): a second
+      # name for the same site, or the address a staging copy answers on.
+      # PMPM_ALLOWED_ORIGINS is a comma-separated list of origins.
+      ALLOWED_ORIGINS: ${PMPM_ALLOWED_ORIGINS:-https://${PMPM_DOMAIN:?Set PMPM_DOMAIN in .env}}
+      FRONTEND_URL: ${PMPM_FRONTEND_URL:-https://${PMPM_DOMAIN:?Set PMPM_DOMAIN in .env}}
       # Caddy is the only public ingress; app has no published host port.
       # Preserve HTTPS/client information from its forwarded headers.
       FORWARDED_ALLOW_IPS: "*"
@@ -87,8 +107,13 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logging
+    # Not before the app reports healthy (AUD-066). Started at the same time,
+    # Caddy answered the first visitors with 502s while the app was still
+    # migrating, and kept the site open over an app whose health check fails.
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"
