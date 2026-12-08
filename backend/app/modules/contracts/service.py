@@ -7632,6 +7632,67 @@ class ContractsService:
             raise hakedis_document.not_available()
         return claim, contract
 
+    async def build_act19(self, claim_id: uuid.UUID) -> Any:
+        """The Bulgarian protocol for the works of one progress claim (акт обр. 19).
+
+        Quantities and values per contract line for the period and since the
+        start, the totals and the VAT at the project's rate (its own, else its
+        country's). See :mod:`app.modules.contracts.act19`.
+
+        Raises:
+            HTTPException: 404 when the claim does not exist.
+        """
+        from app.modules.contracts.act19 import build_act19  # noqa: PLC0415
+        from app.modules.projects.repository import ProjectRepository  # noqa: PLC0415
+
+        claim = await self.claim_repo.get_by_id(claim_id)
+        if claim is None:
+            raise HTTPException(
+                status_code=404,
+                detail=translate("errors.claim_not_found", locale=get_locale()),
+            )
+        contract = await self.get_contract(claim.contract_id)
+        project = await ProjectRepository(self.session).get_by_id(contract.project_id)
+        on_date = claim.application_date or claim.period_to or claim.claim_date
+        vat_rate: Decimal | None = None
+        try:
+            from app.modules.finance.service import FinanceService  # noqa: PLC0415
+
+            vat_rate = await FinanceService(self.session)._project_vat_default(contract.project_id, on_date)
+        except ImportError:
+            vat_rate = None
+        # This installation's company, from the e-invoice seller settings. Read,
+        # never created: a GET must not write the settings row.
+        own_company = ""
+        try:
+            from app.modules.finance.einvoice_settings_models import (  # noqa: PLC0415
+                DEFAULT_SCOPE,
+                EInvoiceSettings,
+            )
+
+            seller = (
+                await self.session.execute(sa_select(EInvoiceSettings).where(EInvoiceSettings.scope == DEFAULT_SCOPE))
+            ).scalar_one_or_none()
+            own_company = str(getattr(seller, "seller_name", "") or "")
+        except ImportError:
+            own_company = ""
+        return build_act19(
+            claim=claim,
+            contract=contract,
+            project=project,
+            contract_lines=await self.line_repo.list_for_contract(contract.id),
+            claim_lines=await self.claim_line_repo.list_for_claim(claim_id),
+            prior_qty_by_line=await self.claim_line_repo.prior_period_qty_by_line(
+                contract.id, before_claim_id=claim.id
+            ),
+            prior_value_by_line=await self.claim_line_repo.prior_period_value_by_line(
+                contract.id, before_claim_id=claim.id
+            ),
+            parties=await self.party_repo.list_for_contract(contract.id),
+            vat_rate=vat_rate,
+            own_company=own_company,
+        )
+
     async def build_hakedis(self, claim_id: uuid.UUID, *, language: str = "tr") -> hakedis_document.HakedisDocument:
         """The payment certificate of one progress claim.
 

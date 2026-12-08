@@ -2017,5 +2017,14 @@
     ],
     "key_count_at_seed": 3,
     "note": "Reviewed: analytics.perf.median, analytics.perf.stat.median and analytics.hist.cost_median read 'Median' because the statistical term is spelled Median in Danish, German, Norwegian, Swedish, Indonesian and Filipino; the non-member locales carry their own word (ru Медиана, fr Médiane, nl Mediaan)."
+  },
+  {
+    "locale_set": [
+      "es",
+      "es-CL",
+      "es-CO"
+    ],
+    "key_count_at_seed": 3,
+    "note": "common.zoom_in, common.zoom_out and sustainability.col_gwp_total are still English in three Spanish locales. They were already; the set reached three keys when Bulgarian translated 'GWP Total' (AUD-110). This distribution offers only bg and en (MARKET_UI_LANGUAGE_CODES), so the Spanish strings are left for whoever ships Spanish."
   }
 ]

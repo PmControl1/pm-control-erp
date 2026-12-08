@@ -201,6 +201,21 @@ class InferenceDeclaration:
         return missing
 
 
+def public_author(author: str) -> str:
+    """The author a module is shown with in the app and the modules API.
+
+    Built-in manifests name upstream's team, and keep it so upstream merges stay
+    clean. To the people using this product those modules are part of it, so
+    they are shown under its name (docs/legal/TRADEMARK.md s. 4); upstream is
+    credited on the About page. Every other author is shown as written.
+    """
+    if author.strip().startswith(("OpenConstructionERP", "OCERP")):
+        from app.config import get_settings  # noqa: PLC0415
+
+        return get_settings().app_name
+    return author
+
+
 @dataclass
 class ModuleManifest:
     """Metadata for a module. Defined in each module's manifest.py."""
@@ -653,7 +668,7 @@ class ModuleLoader:
                     "display_name": manifest.display_name,
                     "display_name_i18n": manifest.display_name_i18n,
                     "description": manifest.description,
-                    "author": manifest.author,
+                    "author": public_author(manifest.author),
                     "category": manifest.category,
                     "depends": manifest.depends,
                     "optional_depends": manifest.optional_depends,
@@ -874,7 +889,7 @@ class ModuleLoader:
             "display_name": manifest.display_name,
             "display_name_i18n": manifest.display_name_i18n,
             "description": manifest.description,
-            "author": manifest.author,
+            "author": public_author(manifest.author),
             "category": manifest.category,
             "depends": manifest.depends,
             "optional_depends": manifest.optional_depends,

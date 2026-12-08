@@ -23,6 +23,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/app/i18n', () => ({
   MARKET_UI_LANGUAGES: [{ code: 'en', name: 'English', flag: 'gb', country: 'gb' }],
+  getLanguageByCode: () => ({ code: 'en', name: 'English', flag: 'gb', country: 'gb' }),
 }));
 vi.mock('@/features/auth/AuthBackground', () => ({ AuthBackground: () => null }));
 // A release build: the internal-test flag off, upstream prompts as shipped.
@@ -33,6 +34,7 @@ vi.mock('@/shared/brand', async (importOriginal) => ({
 
 import { BRAND_SOURCE_URL, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ThirdPartyLicenses } from '@/features/about/ThirdPartyLicenses';
 
 /** Upstream's promotional destinations: none may be offered in this build. */
@@ -104,5 +106,15 @@ describe('a release sign-in page', () => {
     expect(promos).toEqual([]);
     // The two-card grid the GitHub and Telegram cards sat in.
     expect(container.querySelector('.grid.grid-cols-2.gap-3.animate-stagger-in')).toBeNull();
+  });
+});
+
+describe('a release sign-up page', () => {
+  it('links the licence to this fork\'s source and offers no upstream site (AUD-130)', () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 200 }))));
+    const { container } = render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    const hrefs = Array.from(container.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') ?? '');
+    expect(hrefs.filter((href) => PROMOTIONAL.test(href))).toEqual([]);
+    expect(hrefs).toContain('/api/source');
   });
 });

@@ -670,6 +670,26 @@ class FolderPermissionCreate(BaseModel):
         pattern=r"^(viewer|editor|owner)$",
     )
 
+    @model_validator(mode="after")
+    def _a_scope_that_is_enforced(self) -> FolderPermissionCreate:
+        """Refuse a grant nothing would enforce (AUD-085).
+
+        Folder access is enforced for documents only, per category folder or
+        for all of them. A grant on any other kind (photos, sheets, BIM
+        models...) or on a folder that does not exist was stored, answered
+        201 and listed in the access dialog while changing nothing: an owner
+        who "restricted" the photos had restricted nothing.
+        """
+        from app.modules.documents.folder_permissions_models import FOLDER_SCOPED_CATEGORIES
+
+        if self.scope_kind != "document":
+            raise ValueError("Access can be managed for documents only")
+        if self.scope_path == "":
+            self.scope_path = None
+        if self.scope_path is not None and self.scope_path not in FOLDER_SCOPED_CATEGORIES:
+            raise ValueError("No such document folder: " + ", ".join(sorted(FOLDER_SCOPED_CATEGORIES)))
+        return self
+
 
 class FolderPermissionResponse(BaseModel):
     """Single grant row returned by the management endpoints."""

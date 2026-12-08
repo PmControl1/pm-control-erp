@@ -1539,6 +1539,32 @@ export async function downloadAiaApplicationPdf(
   triggerDownload(blob, `AIA_G702_${applicationNumber || claimId}.pdf`);
 }
 
+/**
+ * Download the Bulgarian protocol for the claim's works (акт обр. 19) as PDF.
+ *
+ * The form is printed in Bulgarian whatever the interface language, because
+ * it is signed and filed in Bulgaria.
+ */
+export async function downloadAct19Pdf(claimId: string, claimNumber?: string): Promise<void> {
+  const token = getAuthToken();
+  const res = await fetch(
+    `/api/v1/contracts/progress-claims/${encodeURIComponent(claimId)}/act19/pdf`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.detail) message = String(body.detail);
+    } catch {
+      // Non-JSON error body: keep the status-code message.
+    }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  triggerDownload(blob, `Akt19_${claimNumber || claimId}.pdf`);
+}
+
 /* ── Contract analytics (detail-view panels) ──────────────────────────── */
 //
 // Four read-only analytics endpoints that hang off a single contract. All are

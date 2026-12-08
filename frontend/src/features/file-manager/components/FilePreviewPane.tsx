@@ -8,6 +8,7 @@ import { Download, Mail, FolderOpen, Copy, X, FileText, Image as ImageIcon, Layo
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
@@ -100,6 +101,9 @@ function decodeUserIdFromToken(token: string | null): string | null {
 
 export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess }: FilePreviewPaneProps) {
   const { t } = useTranslation();
+  // A viewer sees the status and the name; changing either needs
+  // documents.update, which the PATCH checks (AUD-088).
+  const canUpdateDocuments = useHasPermission('documents.update');
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
   const ctxProjectId = useProjectContextStore((s) => s.activeProjectId);
@@ -312,7 +316,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
           fileKind={row.kind}
           fileId={row.id}
           onRename={
-            row.kind === 'document'
+            row.kind === 'document' && canUpdateDocuments
               ? (nextFilename) =>
                   renameMut.mutateAsync({ documentId: row.id, name: nextFilename })
               : undefined
@@ -489,6 +493,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               <CdeStatusControl
                 projectId={row.project_id}
                 documentId={row.id}
+                readOnly={!canUpdateDocuments}
                 current={
                   typeof row.extra?.cde_state === 'string'
                     ? (row.extra.cde_state as string)
@@ -1115,10 +1120,13 @@ function CdeStatusControl({
   projectId,
   documentId,
   current,
+  readOnly = false,
 }: {
   projectId: string;
   documentId: string;
   current: string | null;
+  /** Show the status without the menu: the caller may not change it (AUD-088). */
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
@@ -1184,6 +1192,21 @@ function CdeStatusControl({
       },
     );
   };
+
+  if (readOnly) {
+    return activeCfg ? (
+      <span
+        className={clsx(
+          'inline-flex items-center rounded px-1 py-px text-[9px] font-medium uppercase tracking-wider',
+          activeCfg.cls,
+        )}
+      >
+        {activeCfg.label}
+      </span>
+    ) : (
+      <span className="text-[10px] text-content-tertiary">—</span>
+    );
+  }
 
   return (
     <div ref={ref} className="relative">

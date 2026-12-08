@@ -67,9 +67,11 @@ def test_csp_header_present_and_has_key_directives(client: TestClient) -> None:
     # must allow those schemes (otherwise it falls back to default-src 'self').
     assert "frame-src 'self' blob: data:" in csp
 
-    # Confirm we still allow the analytics hosts the SPA uses.
-    # If anyone tightens CSP they should update this test too.
-    assert "https://www.googletagmanager.com" in csp
+    # No analytics host (AUD-119): nothing in this build loads Google Tag
+    # Manager or Google Analytics, and allowing them only gave an injected
+    # script somewhere to load code from and send data to.
+    for host in ("googletagmanager.com", "google-analytics.com", "analytics.google.com"):
+        assert host not in csp, host
 
     # The app serves its own typefaces from /assets/vendor/fonts/, so no font
     # host belongs in this policy at all. These used to sit on style-src,

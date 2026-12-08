@@ -11,28 +11,30 @@
  * the text instead of stretching across the whole page, and the space that
  * used to sit empty on the right carries a sticky "On this page" table of
  * contents. Below xl the TOC drops away and the guide reads as a single column.
+ *
+ * Bulgarian readers get moduleDeveloperGuide.bg.md. Its headings carry the
+ * English anchors as ``{#anchor}``, so the table of contents and deep links
+ * such as #partner-packs work in both languages; its code is the English
+ * guide's, byte for byte.
  */
 
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { ArrowLeft } from 'lucide-react';
 import { Breadcrumb, Card, Markdown } from '@/shared/ui';
+import { headingAnchor } from '@/shared/ui/Markdown';
 import { PageHeader } from '@/shared/ui/PageHeader';
-import guideMarkdown from './moduleDeveloperGuide.md?raw';
+import guideMarkdownEn from './moduleDeveloperGuide.md?raw';
+import guideMarkdownBg from './moduleDeveloperGuide.bg.md?raw';
 
-/**
- * Slug for a heading anchor. This MUST stay identical to the slugify() the
- * shared <Markdown> renderer uses for its heading ids, otherwise the table of
- * contents would link to anchors that do not exist.
- */
-function slugify(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/`/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
+/** The guide in the reader's language, English where there is no translation. */
+const GUIDES: Record<string, string> = { bg: guideMarkdownBg };
+
+export function guideFor(language: string | undefined): string {
+  const base = (language ?? 'en').toLowerCase().split('-')[0] ?? 'en';
+  return GUIDES[base] ?? guideMarkdownEn;
 }
 
 interface GuideSection {
@@ -41,23 +43,28 @@ interface GuideSection {
 }
 
 /**
- * The top-level (##) sections of the guide, parsed once from the Markdown
- * source so the on-this-page rail never drifts out of sync with the content.
+ * The top-level (##) sections of a guide, parsed from its Markdown source so
+ * the on-this-page rail never drifts out of sync with the content. Ids come
+ * from the same headingAnchor() the renderer uses, so every link resolves.
  * Sub-steps (### ...) are left out on purpose to keep the rail scannable.
  */
-const GUIDE_SECTIONS: GuideSection[] = guideMarkdown
-  .split('\n')
-  .map((line) => /^##\s+(.+?)\s*$/.exec(line))
-  .filter((match): match is RegExpExecArray => match !== null)
-  .map((match) => {
-    const heading = (match[1] ?? '').trim();
-    return { id: slugify(heading), text: heading.replace(/`/g, '') };
-  })
-  .filter((section) => section.id.length > 0);
+export function guideSections(markdown: string): GuideSection[] {
+  return markdown
+    .split('\n')
+    .map((line) => /^##\s+(.+?)\s*$/.exec(line))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => {
+      const { id, text } = headingAnchor((match[1] ?? '').trim());
+      return { id, text: text.replace(/`/g, '') };
+    })
+    .filter((section) => section.id.length > 0);
+}
 
 export function ModuleDeveloperGuide() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [activeId, setActiveId] = useState<string>('');
+  const guideMarkdown = guideFor(i18n.language);
+  const GUIDE_SECTIONS = useMemo(() => guideSections(guideMarkdown), [guideMarkdown]);
 
   // Deep-link support: when opened with a #hash (e.g. the Partner Packs tab
   // links to #partner-packs), scroll that section into view after render. The
@@ -94,7 +101,7 @@ export function ModuleDeveloperGuide() {
     );
     headings.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, []);
+  }, [GUIDE_SECTIONS]);
 
   const handleTocClick = (event: MouseEvent<HTMLAnchorElement>, id: string): void => {
     const el = document.getElementById(id);

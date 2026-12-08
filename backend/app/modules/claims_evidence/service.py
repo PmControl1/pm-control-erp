@@ -49,16 +49,19 @@ async def _activity_entries(session: AsyncSession, project_id: uuid.UUID, limit:
     entries: list[EvidenceEntry] = []
     for row in rows:
         action = row.action or ""
-        title = f"{row.entity_type} {action}".strip() if row.entity_type else action
+        # No made-up title: "boq boq.boq.created" reached the Bulgarian screen
+        # as it was (AUD-079). The entity and the action travel as data and
+        # each reader labels them in their own language.
         entries.append(
             EvidenceEntry(
                 ref_id=str(row.id),
                 source_module=row.module or "activity_log",
                 kind=action,
-                title=title or "activity",
+                title="",
                 occurred_at=_iso(row.created_at),
                 actor_id=str(row.actor_id) if row.actor_id else None,
                 summary=row.reason or "",
+                entity_type=row.entity_type or "",
             )
         )
     return entries

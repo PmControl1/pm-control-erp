@@ -106,7 +106,7 @@ from app.core.self_upgrade import (
     runtime_upgrade_enabled,
     runtime_upgrade_refusal,
 )
-from app.dependencies import RequireRole, get_current_user_id, rls_request_context
+from app.dependencies import RequireRole, get_current_user_id, get_current_user_payload, rls_request_context
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -2020,10 +2020,12 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description="Open-source modular platform for construction cost estimation",
+        # This product's contact is its source page: upstream's site and
+        # mailbox are not the support desk for this installation (AUD-113).
+        # Upstream's authorship stays in the x-ddc-* provenance fields below.
         contact={
-            "name": "DataDrivenConstruction · OpenConstructionERP",
-            "url": "https://openconstructionerp.com",
-            "email": "info@datadrivenconstruction.io",
+            "name": settings.app_name,
+            "url": settings.source_code_url,
         },
         license_info={
             "name": "AGPL-3.0-or-later · DDC-CWICR-OE-2026",
@@ -2075,6 +2077,12 @@ def create_app() -> FastAPI:
         # FastAPI's default Pydantic-direct path; orjson is still used
         # by handlers that explicitly opt in.
     )
+    # redirect_slashes stays off (a 307 behind the proxy loses the token);
+    # an unmatched /api/ path is served under its other spelling instead
+    # (AUD-076, app.core.slash_tolerance).
+    from app.core.slash_tolerance import serve_either_slash
+
+    serve_either_slash(app)
 
     # ── Boot-time schema heal verdict, scoped to this application ────────
     # Three states, and they are three: ``False`` healed, ``True`` failed,
@@ -2425,9 +2433,9 @@ def create_app() -> FastAPI:
         logger.warning(
             "CORS: wildcard '*' origin is not allowed in production. Set ALLOWED_ORIGINS to your actual domain(s)."
         )
+        # With nothing left, no other origin is let in: upstream's site, the old
+        # fallback here, has no business calling this installation's API.
         cors_origins = [o for o in cors_origins if o != "*"]
-        if not cors_origins:
-            cors_origins = ["https://openconstructionerp.com"]
 
     app.add_middleware(
         CORSMiddleware,
@@ -2617,7 +2625,7 @@ def create_app() -> FastAPI:
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
 
-    from app.middleware.request_id import get_request_id
+    from app.middleware.request_id import bound_request_id, request_id_of
 
     # ── Read-only demo: translate a refused write into the 403 contract ──
     # Layer 1 raises the HTTPException itself; this is for layer 2, which fires
@@ -2670,13 +2678,14 @@ def create_app() -> FastAPI:
         # logs (the RequestIDLogFilter tags every record with it). The full
         # stack trace stays server-side; the client only ever sees the opaque
         # id, never the exception text.
-        request_id = get_request_id()
-        logger.exception(
-            "Unhandled exception on %s %s (request_id=%s)",
-            request.method,
-            request.url.path,
-            request_id or "-",
-        )
+        request_id = request_id_of(request)
+        with bound_request_id(request_id):
+            logger.exception(
+                "Unhandled exception on %s %s (request_id=%s)",
+                request.method,
+                request.url.path,
+                request_id or "-",
+            )
         body: dict[str, str] = {"detail": "Internal server error"}
         if request_id:
             body["request_id"] = request_id
@@ -4103,6 +4112,7 @@ def create_app() -> FastAPI:
         demo_id: str,
         force: bool = False,
         _user_id: str = Depends(get_current_user_id),
+        payload: dict[str, Any] = Depends(get_current_user_payload),
     ) -> dict[str, Any]:
         """Install a demo project with full BOQ, Schedule, Budget, and Tendering data.
 
@@ -4114,6 +4124,13 @@ def create_app() -> FastAPI:
         from app.core.demo_seed import seed_demo_enabled
         from app.core.market_profile import MARKET_DEMO_IDS
         from app.database import async_session_factory
+
+        if force:
+            # ``force`` deletes the demo and builds it again, which is what
+            # uninstall does, so it takes the same admin gate (AUD-077). A
+            # plain install stays open to the team, as onboarding's
+            # /onboarding/provision is: it adds a demo and never removes one.
+            await RequireRole("admin")(payload)
 
         if not seed_demo_enabled():
             from fastapi import HTTPException

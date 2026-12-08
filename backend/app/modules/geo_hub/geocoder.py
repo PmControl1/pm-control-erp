@@ -141,8 +141,10 @@ _DEFAULT_BASE_URL = "https://nominatim.openstreetmap.org"
 _DEFAULT_PHOTON_URL = "https://photon.komoot.io"
 
 # Default contact in the UA header - required by Nominatim's UA policy.
-# Falls back to the project email when no override is set.
-_DEFAULT_CONTACT_EMAIL = "info@datadrivenconstruction.io"
+# This product's source page when no override is set: upstream's mailbox would
+# make upstream the contact for this installation's traffic. Set
+# OE_GEOCODER_USER_AGENT_CONTACT to your own address for heavy use.
+_DEFAULT_CONTACT = "+https://github.com/PmControl1/pm-control-erp"
 
 # Global rate-limit guard. Process-scoped (not container-scoped) - a
 # multi-worker uvicorn deployment behind a single egress IP will still
@@ -184,8 +186,8 @@ def _user_agent(version: str | None = None) -> str:
     """
     ver = (version or _app_version()) or "0.0.0"
     extra_contact = (os.environ.get("OE_GEOCODER_USER_AGENT_CONTACT") or "").strip()
-    contact = extra_contact or _DEFAULT_CONTACT_EMAIL
-    return f"OpenConstructionERP/{ver} ({contact})"
+    contact = extra_contact or _DEFAULT_CONTACT
+    return f"PM-Project-Management/{ver} ({contact})"
 
 
 def _app_version() -> str | None:

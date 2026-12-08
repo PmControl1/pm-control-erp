@@ -35,6 +35,25 @@ function slugify(s: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
+/** A trailing ``{#anchor}`` on a heading names its id explicitly. */
+const EXPLICIT_ANCHOR = /\s*\{#([a-z0-9][a-z0-9-]*)\}\s*$/;
+
+/**
+ * The id and the visible text of a heading.
+ *
+ * The id is the slug of the text, unless the heading ends in ``{#anchor}``:
+ * a translated document keeps the anchors of the English one that way, since
+ * the slug keeps only ASCII letters and digits, and links into the page (the
+ * table of contents, deep links from other screens) work in every language.
+ */
+export function headingAnchor(heading: string): { id: string; text: string } {
+  const explicit = EXPLICIT_ANCHOR.exec(heading);
+  if (explicit) {
+    return { id: explicit[1] ?? '', text: heading.slice(0, explicit.index).trim() };
+  }
+  return { id: slugify(heading), text: heading };
+}
+
 /**
  * Inline pass for already-block-extracted text. Escapes HTML first, then a
  * narrow set of inline constructs. Link URL schemes are allow-listed so a
@@ -178,9 +197,9 @@ export function renderDocMarkdown(md: string): string {
     if (h) {
       flushPara();
       const level = (h[1] ?? '#').length;
-      const text = (h[2] ?? '').trim();
+      const { id, text } = headingAnchor((h[2] ?? '').trim());
       out.push(
-        `<h${level} id="${slugify(text)}" class="scroll-mt-24 text-content-primary ${HEADING_CLASS[level] ?? ''}">${inline(text)}</h${level}>`,
+        `<h${level} id="${id}" class="scroll-mt-24 text-content-primary ${HEADING_CLASS[level] ?? ''}">${inline(text)}</h${level}>`,
       );
       i += 1;
       continue;
