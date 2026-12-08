@@ -2500,6 +2500,11 @@ def _priced_amount(row: dict[str, Any], *, dot_thousands: bool = False, comma_th
     return round(quantity * rate, 2)
 
 
+def _has_split_halves(row: dict[str, Any], target: str) -> bool:
+    """Whether ``target`` was folded from split columns (material + labour) in this row."""
+    return any(feeds == target and key in row for key, feeds in _SPLIT_COLUMNS.items())
+
+
 def _placeholder_note(row_idx: int, ordinal: str, column: str, text: Any) -> dict[str, Any]:
     """The warning for a placeholder ("PM", "Inclus", "-") imported as 0."""
     shown = str(text).strip()
@@ -3034,7 +3039,10 @@ def _rows_to_positions(
             if q_err is not None and is_price_placeholder(quantity_raw):
                 quantity, q_err = 0.0, None
                 result.warnings.append(_placeholder_note(row_idx, ordinal, "quantity", quantity_raw))
-            if r_err is not None and is_price_placeholder(unit_rate_raw):
+            # Only the bill's own rate cell: a rate folded from material and
+            # labour halves is a sum, and one unreadable half must stay an
+            # error rather than turn the whole rate into 0.
+            if r_err is not None and is_price_placeholder(unit_rate_raw) and not _has_split_halves(row, "unit_rate"):
                 unit_rate, r_err = 0.0, None
                 result.warnings.append(_placeholder_note(row_idx, ordinal, "unit_rate", unit_rate_raw))
             if q_err is not None:
