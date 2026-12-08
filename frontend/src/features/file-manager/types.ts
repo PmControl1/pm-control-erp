@@ -17,6 +17,15 @@ export type FileKind =
   | 'report'
   | 'markup';
 
+/**
+ * The kinds whose access the server enforces. Folder access is checked for
+ * documents only; a grant on photos, sheets or BIM models used to be stored
+ * and listed while restricting nothing (AUD-085), so the file manager offers
+ * "Manage access" for these kinds alone and the server refuses the others.
+ */
+export const ACCESS_MANAGED_KINDS: ReadonlySet<FileKind> = new Set<FileKind>(['document']);
+
+
 export type StorageBackend = 'local' | 's3';
 
 export type BundleScope = 'metadata_only' | 'documents' | 'bim' | 'dwg' | 'full';

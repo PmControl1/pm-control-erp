@@ -71,10 +71,19 @@ from app.modules.projects.file_manager_service import (
     file_tree as fm_file_tree,
 )
 from app.modules.projects.file_manager_service import (
+    files_for_client as fm_files_for_client,
+)
+from app.modules.projects.file_manager_service import (
     list_project_files as fm_list_files,
 )
 from app.modules.projects.file_manager_service import (
+    locations_for_client as fm_locations_for_client,
+)
+from app.modules.projects.file_manager_service import (
     resolve_storage_locations as fm_resolve_locations,
+)
+from app.modules.projects.file_manager_service import (
+    tree_for_client as fm_tree_for_client,
 )
 from app.modules.projects.member_schemas import (
     AddProjectMemberRequest,
@@ -2868,12 +2877,14 @@ async def file_manager_tree(
     """
     # IDOR/RBAC: team-readable docs - allow project team members (owner/admin/member), not owner-only
     await _verify_project_access(service, project_id, user_id, session, payload)
-    return await fm_file_tree(
-        session,
-        str(project_id),
-        user_id=str(user_id) if user_id else None,
-        query=q,
-        extension=extension,
+    return fm_tree_for_client(
+        await fm_file_tree(
+            session,
+            str(project_id),
+            user_id=str(user_id) if user_id else None,
+            query=q,
+            extension=extension,
+        )
     )
 
 
@@ -2926,17 +2937,19 @@ async def file_manager_list(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Unknown file kind(s): {', '.join(unknown)}",
             )
-    return await fm_list_files(
-        session,
-        str(project_id),
-        user_id=str(user_id) if user_id else None,
-        category=category,
-        kinds=wanted,
-        extension=extension,
-        query=q,
-        limit=limit,
-        offset=offset,
-        sort=sort,
+    return fm_files_for_client(
+        await fm_list_files(
+            session,
+            str(project_id),
+            user_id=str(user_id) if user_id else None,
+            category=category,
+            kinds=wanted,
+            extension=extension,
+            query=q,
+            limit=limit,
+            offset=offset,
+            sort=sort,
+        )
     )
 
 
@@ -2961,10 +2974,12 @@ async def file_manager_locations(
     """
     # IDOR/RBAC: team-readable docs - allow project team members (owner/admin/member), not owner-only
     project = await _verify_project_access(service, project_id, user_id, session, payload)
-    return fm_resolve_locations(
-        str(project_id),
-        getattr(project, "name", ""),
-        settings=settings,
+    return fm_locations_for_client(
+        fm_resolve_locations(
+            str(project_id),
+            getattr(project, "name", ""),
+            settings=settings,
+        )
     )
 
 

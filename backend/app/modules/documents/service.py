@@ -42,6 +42,7 @@ from app.core.upload_streaming import UploadTooLarge, save_upload_capped, stream
 from app.core.validation.messages import translate
 from app.modules.bim_hub.models import BIMElement
 from app.modules.documents.activity_service import record_activity
+from app.modules.documents.folder_permissions_models import DOCUMENT_CATEGORIES
 from app.modules.documents.models import Document, DocumentBIMLink, ProjectPhoto, Sheet
 from app.modules.documents.repository import DocumentRepository, PhotoRepository, SheetRepository
 from app.modules.documents.schemas import (
@@ -230,15 +231,7 @@ MAX_PHOTO_SIZE = 200 * 1024 * 1024  # 200MB
 # rasters (raster_pipeline.MAX_RASTER_PIXELS). 64 MP is ~8000x8000, well above
 # any real construction-site phone or DSLR photo.
 MAX_PHOTO_PIXELS = 64 * 1024 * 1024  # 64 MP (mirrors geo_hub MAX_RASTER_PIXELS)
-VALID_CATEGORIES = {
-    "drawing",
-    "contract",
-    "specification",
-    "photo",
-    "correspondence",
-    "reality_capture",
-    "other",
-}
+VALID_CATEGORIES = set(DOCUMENT_CATEGORIES)
 # Same set the edit schema validates against, so the two cannot drift again.
 VALID_PHOTO_CATEGORIES = set(PHOTO_CATEGORIES)
 

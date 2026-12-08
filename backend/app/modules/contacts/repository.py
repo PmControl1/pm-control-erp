@@ -59,11 +59,13 @@ class ContactRepository:
         """Get contact by ID."""
         return await self.session.get(Contact, contact_id)
 
-    async def get_by_email(self, email: str) -> Contact | None:
+    async def get_by_email(self, email: str, *, owner_id: str | None = None) -> Contact | None:
         """Get first active contact by primary email.
 
         Returns the first match (preferring active contacts) so duplicate
-        emails in legacy data do not raise MultipleResultsFound.
+        emails in legacy data do not raise MultipleResultsFound. ``owner_id``
+        limits the search to that caller's contacts, the same scope the list
+        endpoint uses; ``None`` searches every contact.
         """
         stmt = (
             select(Contact)
@@ -71,6 +73,8 @@ class ContactRepository:
             .order_by(Contact.is_active.desc(), Contact.created_at.desc())
             .limit(1)
         )
+        if owner_id is not None:
+            stmt = stmt.where(_tenant_scope(owner_id))
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 

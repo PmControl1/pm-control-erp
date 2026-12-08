@@ -74,6 +74,7 @@ import { primaryModule, isInlinePreviewRow, isLightboxRow } from './kindModule';
 import { InlinePdfPreviewModal } from '@/features/file-references/InlinePdfPreviewModal';
 import { MediaLightbox, type MediaLightboxItem } from './components/MediaLightbox';
 import type { FileFilters, FileKind, FileRow } from './types';
+import { ACCESS_MANAGED_KINDS } from './types';
 
 const VIEW_MODE_KEY = 'file-manager:view-mode';
 
@@ -1133,7 +1134,9 @@ export function FileManagerPage() {
             onEmail={(row) => setEmailRow(row)}
             onShare={(row) => setShareRow(row)}
             onManageAccess={
-              isOwner ? (row) => setPermsKind(row.kind) : undefined
+              isOwner && previewRow && ACCESS_MANAGED_KINDS.has(previewRow.kind)
+                ? (row) => setPermsKind(row.kind)
+                : undefined
             }
           />
         )}

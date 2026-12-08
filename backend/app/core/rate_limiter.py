@@ -163,6 +163,13 @@ def _create_limiters() -> tuple[RateLimiter, RateLimiter, RateLimiter]:
 # Global instances - configured from environment variables
 ai_limiter, api_limiter, login_limiter = _create_limiters()
 
+# Token refresh, per client IP (AUD-096). A browser tab refreshes once per
+# access-token lifetime, so 30 a minute leaves room for an office of people
+# behind one address while a stolen or guessed refresh token cannot be
+# hammered. Like every limiter here it is per process; the production image
+# runs one uvicorn worker, so per process is per server.
+refresh_limiter = RateLimiter(max_requests=30, window_seconds=60)
+
 # Rate limiter for approval / financial mutation endpoints.
 # Tighter window to limit potential abuse of state-changing actions.
 approval_limiter = RateLimiter(max_requests=40, window_seconds=60)

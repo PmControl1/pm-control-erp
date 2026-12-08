@@ -97,6 +97,22 @@ FOLDER_SCOPED_CATEGORIES: frozenset[str] = frozenset(
     {"drawing", "contract", "specification", "photo", "correspondence", "other"}
 )
 
+# Every value ``Document.category`` is stored with. An upload naming anything
+# else is filed under "other" (``DocumentService.upload_document``).
+DOCUMENT_CATEGORIES: frozenset[str] = FOLDER_SCOPED_CATEGORIES | {"reality_capture"}
+
+
+def stored_document_category(category: str | None) -> str:
+    """The category an upload asking for ``category`` is stored under.
+
+    AUD-085. The upload routes checked folder access for the category as
+    asked and stored the file under "other" when it was not one of these, so
+    ``category=contracts`` was checked as the kind-wide scope and landed in the
+    "other" folder: a member kept out of "other" could still put files there.
+    The check now asks about the folder the file actually goes to.
+    """
+    return category if category in DOCUMENT_CATEGORIES else "other"
+
 
 class FolderPermission(Base):
     """Per-folder grant scoped to a project member.

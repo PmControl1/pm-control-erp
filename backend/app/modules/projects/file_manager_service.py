@@ -1046,10 +1046,73 @@ def resolve_storage_locations(
     )
 
 
+# ── What a browser may be told about the host ────────────────────────────
+#
+# NEW-1 (found beside the audit). The file manager was written for the desktop
+# app, where the person at the screen owns the disk and "Open in OS" needs the
+# real path. Served from a shared server, the same fields told every project
+# member the server's directory layout: the details pane showed
+# /home/<account>/.../uploads/<project>/<file> as the path, and the locations
+# endpoint listed every storage root. Off the desktop, a row's path is its
+# path inside the project and the roots are not disclosed. The listings are
+# built with the real paths either way, because the folder tree is derived
+# from them; only what leaves the process changes.
+
+
+def _host_paths_allowed() -> bool:
+    from app.config import desktop_mode
+
+    return desktop_mode()
+
+
+def files_for_client(listing: FileListResponse) -> FileListResponse:
+    if _host_paths_allowed():
+        return listing
+    for row in listing.items:
+        row.physical_path = row.relative_path
+    return listing
+
+
+def tree_for_client(nodes: list[FileTreeNode]) -> list[FileTreeNode]:
+    if _host_paths_allowed():
+        return nodes
+
+    def scrub(node: FileTreeNode) -> None:
+        node.physical_path = None
+        for child in node.children:
+            scrub(child)
+
+    for node in nodes:
+        scrub(node)
+    return nodes
+
+
+def locations_for_client(locations: StorageLocations) -> StorageLocations:
+    if _host_paths_allowed():
+        return locations
+    return locations.model_copy(
+        update={
+            "storage_path_override": None,
+            "db_path": None,
+            "uploads_root": None,
+            "photos_root": None,
+            "sheets_root": None,
+            "bim_root": None,
+            "dwg_root": None,
+            "extras": {},
+            # Operator notes quote the roots; the operator reads the log.
+            "notes": [],
+        }
+    )
+
+
 __all__ = [
     "list_project_files",
     "file_tree",
     "resolve_storage_locations",
+    "files_for_client",
+    "tree_for_client",
+    "locations_for_client",
 ]
 
 
