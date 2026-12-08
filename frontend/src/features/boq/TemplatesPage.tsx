@@ -58,7 +58,8 @@ interface ServerTemplate {
   icon: string;
   section_count: number;
   position_count: number;
-  avg_cost_per_m2?: number;
+  /** Money arrives as a decimal string. */
+  avg_cost_per_m2?: number | string;
 }
 
 /** The server names its counts differently from the built-in fallback list;
@@ -73,7 +74,7 @@ function fromServer(tpl: ServerTemplate): BOQTemplate {
     icon: tpl.icon,
     sections: tpl.section_count,
     positions: tpl.position_count,
-    avg_cost_per_m2: tpl.avg_cost_per_m2 ?? 0,
+    avg_cost_per_m2: Number(tpl.avg_cost_per_m2 ?? 0) || 0,
     template_positions: [],
   };
 }

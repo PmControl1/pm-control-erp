@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from app.core.register_export import ProjectHeader
 from app.modules.boq.templates import TEMPLATES
 
@@ -33,8 +35,10 @@ def test_each_template_sends_its_counts_and_rate_per_m2() -> None:
         for pos in sec["positions"]
     )
     assert listed["residential"].position_count == sum(len(sec["positions"]) for sec in residential["sections"])
-    assert listed["residential"].avg_cost_per_m2 == round(expected, 2)
+    assert float(listed["residential"].avg_cost_per_m2) == pytest.approx(round(expected, 2))
     assert all(t.avg_cost_per_m2 > 0 for t in listed.values())
+    # Money travels as a decimal string, like every other amount in the API.
+    assert isinstance(listed["residential"].model_dump(mode="json")["avg_cost_per_m2"], str)
 
 
 def _pack(*entries: SimpleNamespace) -> SimpleNamespace:
