@@ -16,13 +16,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const req = createRequire(
-  'file:///C:/Users/Artem%20Boiko/Desktop/CodeProjects/ERP_26030500/frontend/package.json',
-);
-const { chromium } = req('playwright');
-
 // The repository root: this script lives in scripts/.
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Playwright comes from the frontend's dependencies.
+const req = createRequire(path.join(REPO, 'frontend', 'package.json'));
+const { chromium } = req('playwright');
 const README = path.join(REPO, 'README.md');
 const OUTDIR = path.join(REPO, 'docs', 'readme-diagrams');
 
@@ -38,8 +36,9 @@ for (let i = 0; i < lines.length; i++) {
   const l = lines[i];
   const h = l.match(/^#{2,4}\s+(.*)$/);
   if (h) {
+    // A file name, never HTML: keeping only letters, digits and spaces is
+    // the whole sanitisation, and it drops any markup in the heading too.
     heading = h[1]
-      .replace(/<[^>]*>/g, '')
       .replace(/[^A-Za-z0-9 ]+/g, ' ')
       .trim()
       .toLowerCase()

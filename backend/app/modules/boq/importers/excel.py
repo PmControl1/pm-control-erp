@@ -44,6 +44,7 @@ from app.modules.boq.importers._encoding import (
     decode_text_bytes,
     dot_groups_thousands,
     fold_width,
+    is_price_placeholder,
     parse_numeric_cell,
     safe_float,
     wide_bom_codec,
@@ -2499,6 +2500,26 @@ def _priced_amount(row: dict[str, Any], *, dot_thousands: bool = False, comma_th
     return round(quantity * rate, 2)
 
 
+def _has_split_halves(row: dict[str, Any], target: str) -> bool:
+    """Whether ``target`` was folded from split columns (material + labour) in this row."""
+    return any(feeds == target and key in row for key, feeds in _SPLIT_COLUMNS.items())
+
+
+def _placeholder_note(row_idx: int, ordinal: str, column: str, text: Any) -> dict[str, Any]:
+    """The warning for a placeholder ("PM", "Inclus", "-") imported as 0."""
+    shown = str(text).strip()
+    return {
+        "row": row_idx,
+        "ordinal": ordinal,
+        "severity": "warning",
+        "code": "price_placeholder",
+        "column": column,
+        "text": shown,
+        "value": 0.0,
+        "message": f"'{shown}' marks a line priced elsewhere; it was imported as 0.",
+    }
+
+
 def _no_number(value: Any) -> bool:
     """A blank cell, or one holding words and no digit."""
     return _is_blank_cell(value) or (isinstance(value, str) and not any(ch.isdigit() for ch in value))
@@ -3011,11 +3032,25 @@ def _rows_to_positions(
                 result.warnings.extend(_dot_thousands_warnings(row, row_idx, ordinal))
             if comma_thousands:
                 result.warnings.extend(_comma_thousands_warnings(row, row_idx, ordinal))
+            # "PM", "Inclus" or "-" is how a bill marks a line priced
+            # elsewhere: it stays at 0 with a warning. Any other text ("1O0",
+            # "12-15", "abc") would lose digits if read, so the row is an error
+            # naming the column, not a silent value (AUD-111).
+            if q_err is not None and is_price_placeholder(quantity_raw):
+                quantity, q_err = 0.0, None
+                result.warnings.append(_placeholder_note(row_idx, ordinal, "quantity", quantity_raw))
+            # Only the bill's own rate cell: a rate folded from material and
+            # labour halves is a sum, and one unreadable half must stay an
+            # error rather than turn the whole rate into 0.
+            if r_err is not None and is_price_placeholder(unit_rate_raw) and not _has_split_halves(row, "unit_rate"):
+                unit_rate, r_err = 0.0, None
+                result.warnings.append(_placeholder_note(row_idx, ordinal, "unit_rate", unit_rate_raw))
             if q_err is not None:
                 result.errors.append(
                     {
                         "row": row_idx,
                         "ordinal": ordinal,
+                        "column": "quantity",
                         "error": f"Invalid quantity at row {row_idx}: {q_err}",
                     }
                 )
@@ -3025,6 +3060,7 @@ def _rows_to_positions(
                     {
                         "row": row_idx,
                         "ordinal": ordinal,
+                        "column": "unit_rate",
                         "error": f"Invalid unit_rate at row {row_idx}: {r_err}",
                     }
                 )
