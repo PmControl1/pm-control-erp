@@ -1704,6 +1704,38 @@ async def export_aia_application_pdf(
     )
 
 
+# ── Bulgarian protocol for works carried out (акт обр. 19) ─────────────────
+
+
+@router.get(
+    "/progress-claims/{claim_id}/act19/pdf",
+    summary="Export the Bulgarian protocol for the claim's works (акт обр. 19) as PDF",
+    response_description="application/pdf stream",
+)
+async def export_claim_act19_pdf(
+    claim_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.read")),
+) -> StreamingResponse:
+    import io
+
+    from app.modules.contracts.act19 import file_name, render_act19_pdf
+
+    await _verify_claim_access(session, claim_id, user_id)
+    act = await ContractsService(session).build_act19(claim_id)
+    pdf_bytes = await asyncio.to_thread(render_act19_pdf, act)
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": attachment_disposition(file_name(act)),
+            # The form is Bulgarian, whatever the request's language.
+            "Content-Language": "bg",
+        },
+    )
+
+
 # ── Payment certificate (hakediş) ────────────────────────────────────────
 
 #: The three languages a certificate prints in; ``tr-en`` is both, Turkish first.

@@ -61,6 +61,7 @@ import { contractsTabHref } from './contractsTabs';
 import { PopulatePreviewModal } from './PopulatePreviewModal';
 import { ProgressClaimLineTable } from './ProgressClaimLineTable';
 import { AIAApplicationPanel } from './AIAApplicationPanel';
+import { Act19Panel } from './Act19Panel';
 import { GaebInvoicePanel } from './GaebInvoicePanel';
 import { HakedisPanel, claimMayHaveHakedis, recordHakedisRefusal } from './hakedis';
 import { SubRollupPanel } from './SubRollupPanel';
@@ -523,6 +524,11 @@ export function ProgressClaimDetailPage() {
           })
         }
       />
+
+      {/* The Bulgarian protocol for the period's works (акт обр. 19). */}
+      {(projectQ.data?.country_code ?? '').toUpperCase() === 'BG' && (
+        <Act19Panel claimId={claimId as string} claimNumber={claim.claim_number} />
+      )}
 
       {/* AIA G702/G703 — US/CA/AU only (gated on project.is_aia_eligible). */}
       {aiaEligible && (
