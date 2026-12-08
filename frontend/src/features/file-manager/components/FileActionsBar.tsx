@@ -24,7 +24,8 @@ interface FileActionsBarProps {
   view: ViewMode;
   onViewChange: (v: ViewMode) => void;
   onExport: () => void;
-  onImport: () => void;
+  /** Absent when the user may not add files (AUD-088): the Import button is not drawn. */
+  onImport?: () => void;
   totalCount: number;
   extension?: string | undefined;
   onExtensionChange?: (ext: string | undefined) => void;
@@ -50,15 +51,17 @@ interface FileActionsBarProps {
   reindexing?: boolean;
 }
 
-/* Always-visible type pills — the high-traffic AECO formats. Each maps to one
-   `?extension=` value passed to the backend. */
+/* Always-visible type pills — the high-traffic AECO formats. Each maps to an
+   `?extension=` value, one extension or a comma-separated list. "Images"
+   used to mean `jpg` alone and "Office" `xlsx` alone, so a folder of PNG
+   site photos filtered to nothing (AUD-127). */
 const TYPE_PILLS: { key: string; label: string; ext?: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'pdf', label: 'PDF', ext: 'pdf' },
-  { key: 'image', label: 'Images', ext: 'jpg' },
-  { key: 'cad', label: 'CAD', ext: 'dwg' },
-  { key: 'bim', label: 'BIM', ext: 'ifc' },
-  { key: 'office', label: 'Office', ext: 'xlsx' },
+  { key: 'image', label: 'Images', ext: 'jpg,jpeg,png,gif,webp,heic,heif,tif,tiff,bmp' },
+  { key: 'cad', label: 'CAD', ext: 'dwg,dxf,dgn' },
+  { key: 'bim', label: 'BIM', ext: 'ifc,ifczip,rvt,nwd,nwc' },
+  { key: 'office', label: 'Office', ext: 'xlsx,xls,xlsm,csv,docx,doc,pptx,ppt,odt,ods' },
 ];
 
 /* Long tail of less-frequent but still essential AECO formats. Surface them
@@ -236,7 +239,10 @@ export function FileActionsBar({
               )}
             >
               {extraActive
-                ? EXTRA_PILLS.find((p) => p.ext === extension)?.label.split(' ')[0]
+                ? (() => {
+                    const pill = EXTRA_PILLS.find((p) => p.ext === extension);
+                    return pill ? t(`files.type_pill.${pill.key}`, { defaultValue: pill.label }).split(' ')[0] : null;
+                  })()
                 : t('files.type_pill.more', { defaultValue: 'More' })}
               <MoreHorizontal size={11} />
             </button>
@@ -377,14 +383,16 @@ export function FileActionsBar({
           </ViewBtn>
         </div>
 
-        <button
-          type="button"
-          onClick={onImport}
-          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-border-light text-content-secondary hover:bg-surface-secondary"
-        >
-          <Upload size={13} />
-          {t('files.actions.import', { defaultValue: 'Import' })}
-        </button>
+        {onImport && (
+          <button
+            type="button"
+            onClick={onImport}
+            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-border-light text-content-secondary hover:bg-surface-secondary"
+          >
+            <Upload size={13} />
+            {t('files.actions.import', { defaultValue: 'Import' })}
+          </button>
+        )}
         <button
           type="button"
           onClick={onExport}

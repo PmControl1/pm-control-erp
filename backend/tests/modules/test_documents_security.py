@@ -242,11 +242,12 @@ def test_blocked_extension_segment_catches_double_extension() -> None:
     """A double-extension payload (shell.php.png) must be detected
     even though the final suffix is ``.png`` — exercises A-DOC-10.
 
-    NOTE: ``.php`` is intentionally NOT blocked (no PHP runtime here),
-    so we use ``.exe`` / ``.bat`` which IS in the blocklist.
+    Server-side script names are blocked as well as desktop executables
+    since AUD-099/126; before, ``shell.php.png`` was accepted.
     """
     assert _blocked_extension_segment("shell.exe.png") == ".exe"
     assert _blocked_extension_segment("trojan.bat.pdf") == ".bat"
+    assert _blocked_extension_segment("shell.php.png") == ".php"
 
 
 def test_blocked_extension_segment_allows_normal_multi_dot() -> None:

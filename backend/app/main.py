@@ -2075,6 +2075,12 @@ def create_app() -> FastAPI:
         # FastAPI's default Pydantic-direct path; orjson is still used
         # by handlers that explicitly opt in.
     )
+    # redirect_slashes stays off (a 307 behind the proxy loses the token);
+    # an unmatched /api/ path is served under its other spelling instead
+    # (AUD-076, app.core.slash_tolerance).
+    from app.core.slash_tolerance import serve_either_slash
+
+    serve_either_slash(app)
 
     # ── Boot-time schema heal verdict, scoped to this application ────────
     # Three states, and they are three: ``False`` healed, ``True`` failed,
@@ -2617,7 +2623,7 @@ def create_app() -> FastAPI:
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
 
-    from app.middleware.request_id import get_request_id
+    from app.middleware.request_id import bound_request_id, request_id_of
 
     # ── Read-only demo: translate a refused write into the 403 contract ──
     # Layer 1 raises the HTTPException itself; this is for layer 2, which fires
@@ -2670,13 +2676,14 @@ def create_app() -> FastAPI:
         # logs (the RequestIDLogFilter tags every record with it). The full
         # stack trace stays server-side; the client only ever sees the opaque
         # id, never the exception text.
-        request_id = get_request_id()
-        logger.exception(
-            "Unhandled exception on %s %s (request_id=%s)",
-            request.method,
-            request.url.path,
-            request_id or "-",
-        )
+        request_id = request_id_of(request)
+        with bound_request_id(request_id):
+            logger.exception(
+                "Unhandled exception on %s %s (request_id=%s)",
+                request.method,
+                request.url.path,
+                request_id or "-",
+            )
         body: dict[str, str] = {"detail": "Internal server error"}
         if request_id:
             body["request_id"] = request_id

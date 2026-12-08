@@ -858,20 +858,40 @@ def _outcome_plan(total: int) -> list[str]:
     return [_OUTCOME_ORDER[i % len(_OUTCOME_ORDER)] for i in range(total)]
 
 
-async def _actors(session: AsyncSession, owner_id: uuid.UUID) -> tuple[str, str]:
+async def _actors(session: AsyncSession, project_id: uuid.UUID, owner_id: uuid.UUID) -> tuple[str, str]:
     """Return ``(inspector_id, approver_id)`` as strings.
 
     Work is inspected by one account and released or accepted by another where
-    the estate has two, because a gate released by the person who did the work
-    is not a gate. Falls back to the project owner for either side.
+    the project has two, because a gate released by the person who did the
+    work is not a gate. Falls back to the project owner for either side.
+
+    Only people who can open the project are eligible: its owner and the
+    members of its teams. The lookup used to take the first editor and the
+    first manager of the whole installation by email, so demo inspections,
+    hold gates and as-built records were signed in the name of accounts that
+    had nothing to do with the project - real people, possibly of another
+    tenant - and which ones depended on how their addresses sorted.
     """
     inspector = approver = str(owner_id)
     try:
+        from app.modules.teams.models import Team, TeamMembership
         from app.modules.users.models import User
 
-        rows = (await session.execute(select(User.id, User.role).order_by(User.email))).all()
+        stmt = (
+            select(User.id, User.role)
+            .join(TeamMembership, TeamMembership.user_id == User.id)
+            .join(Team, Team.id == TeamMembership.team_id)
+            .where(
+                Team.project_id == project_id,
+                Team.is_active.is_(True),
+                User.is_active.is_(True),
+                User.id != owner_id,
+            )
+            .order_by(TeamMembership.created_at, User.id)
+        )
+        rows = (await session.execute(stmt)).all()
     except Exception:
-        logger.debug("User lookup unavailable; control records signed by the project owner")
+        logger.debug("Team lookup unavailable; control records signed by the project owner")
         return inspector, approver
     by_role: dict[str, str] = {}
     for uid, role in rows:
@@ -1515,7 +1535,7 @@ async def _seed_project(
         return empty
 
     rng = _rng_for(project_id)
-    inspector, approver = await _actors(session, owner_id)
+    inspector, approver = await _actors(session, project_id, owner_id)
     suppliers = await _supplier_names(session, rng)
     elements = await _project_elements(session, project_id)
     now = datetime.now(UTC)

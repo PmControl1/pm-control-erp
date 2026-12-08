@@ -125,6 +125,7 @@ import { useSmartViewState } from '@/features/smart_views/useSmartViewState';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { staffGeometryUrl } from '@/shared/ui/BIMViewer/geometryAuth';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import { useBIMLinkSelectionStore } from '@/stores/useBIMLinkSelectionStore';
 import { useBIMUploadStore, type BIMUploadJob } from '@/stores/useBIMUploadStore';
@@ -2846,9 +2847,10 @@ export function BIMPage() {
     return savedGroups.find((g) => g.id === activeGroupId) ?? null;
   }, [activeGroupId, savedGroups]);
 
-  // Direct URL for Three.js loaders - no blob intermediary, no race conditions.
-  // The ?token= param authenticates the request (Three.js can't set headers).
-  // Cache-bust with model updated_at to ensure fresh geometry after re-upload.
+  // Direct URL for the viewer - no blob intermediary, no race conditions. The
+  // viewer sends the access token as a header (geometryAuth.ts); the URL
+  // carries nothing secret (AUD-086). Cache-bust with model updated_at to
+  // ensure fresh geometry after re-upload.
   const geometryUrl = useMemo(() => {
     const status = activeModel?.status;
     const canRenderModel = status === 'ready' || status === 'degraded';
@@ -2865,12 +2867,7 @@ export function BIMPage() {
     ) {
       return null;
     }
-    const token = useAuthStore.getState().accessToken;
-    const base = `/api/v1/bim_hub/models/${encodeURIComponent(activeModelId)}/geometry/`;
-    const params = new URLSearchParams();
-    if (token) params.set('token', token);
-    params.set('_t', activeModel?.updated_at || String(Date.now()));
-    return `${base}?${params.toString()}`;
+    return staffGeometryUrl(activeModelId, activeModel?.updated_at || String(Date.now()));
   }, [activeModelId, activeModel?.status, activeModel?.has_geometry, activeModel?.element_count, activeModel?.updated_at, elements]);
 
   const handleElementSelect = useCallback(

@@ -412,6 +412,44 @@ class UserService:
                     detail="Session not found",
                 )
 
+    async def logout(self, refresh_token: str) -> None:
+        """End the session a refresh token belongs to (AUD-097).
+
+        Signing out used to end the session through ``DELETE
+        /me/sessions/{sid}``, authenticated by the access token. That token
+        lives an hour, so a person who signed out after an idle hour got a 401
+        and the refresh token kept working for its remaining thirty days. The
+        refresh token is what a sign-out has to disarm, and it names its own
+        session, so it is what authenticates this.
+
+        Answers nothing either way: a token that does not verify, is not a
+        refresh token, names no session or names one already ended leaves
+        nothing to end, and saying which would tell a caller what the token
+        was.
+        """
+        from jwt import PyJWTError
+
+        try:
+            payload = decode_jwt(refresh_token, self.settings)
+        except PyJWTError:
+            return
+        sid, sub = payload.get("sid"), payload.get("sub")
+        if payload.get("type") != "refresh" or not sid or not sub:
+            return
+        try:
+            user_id = uuid.UUID(str(sub))
+        except ValueError:
+            return
+        await self.session.execute(
+            update(UserSession)
+            .where(
+                UserSession.sid == str(sid),
+                UserSession.user_id == user_id,
+                UserSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+        )
+
     # ── Registration ───────────────────────────────────────────────────
 
     async def register(

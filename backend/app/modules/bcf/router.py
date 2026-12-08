@@ -40,6 +40,7 @@ from fastapi import File as FileParam
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.content_disposition import attachment_disposition
 from app.dependencies import CurrentUserId, RequirePermission, SessionDep
 from app.modules.bcf.bcf_xml import SUPPORTED_VERSIONS
 from app.modules.bcf.messages import translate
@@ -496,7 +497,7 @@ async def export_project_bcf(
     return Response(
         content=archive,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": attachment_disposition(filename)},
     )
 
 
@@ -551,7 +552,7 @@ async def export_project_bcf_selection(
         content=archive,
         media_type="application/octet-stream",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": attachment_disposition(filename),
             # Lets the caller show "12 issues handed over" without reparsing
             # the archive it just downloaded.
             "X-BCF-Topic-Count": str(count),
@@ -667,7 +668,7 @@ async def export_clashes_bcfzip(
     return Response(
         content=archive,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": attachment_disposition(filename)},
     )
 
 

@@ -95,6 +95,11 @@ def _validate_email_format(email: str | None) -> None:
         )
 
 
+def _duplicate_scope(user_id: str | None, sees_all: bool) -> str | None:
+    """Whose contacts a duplicate-email check may look at (``None``: all)."""
+    return None if sees_all or user_id is None else str(user_id)
+
+
 class ContactService:
     """Business logic for contact operations."""
 
@@ -108,10 +113,16 @@ class ContactService:
         self,
         data: ContactCreate,
         user_id: str | None = None,
+        *,
+        sees_all: bool = False,
     ) -> Contact:
         """Create a new contact.
 
-        Validates email format and checks for duplicate emails among active contacts.
+        Validates email format and checks for duplicate emails among the
+        active contacts the caller can see: their own, or every contact when
+        ``sees_all`` (an administrator) or when no caller is named. AUD-094:
+        the check used to search every tenant, so a 409 confirmed that some
+        other user had a contact with that address and named its id.
         """
         # Validate email format
         _validate_email_format(data.primary_email)
@@ -120,7 +131,7 @@ class ContactService:
         # Check for duplicate email among active contacts
         normalised_email = data.primary_email.lower() if data.primary_email else None
         if normalised_email:
-            existing = await self.repo.get_by_email(normalised_email)
+            existing = await self.repo.get_by_email(normalised_email, owner_id=_duplicate_scope(user_id, sees_all))
             if existing is not None and existing.is_active:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -282,10 +293,13 @@ class ContactService:
         contact_id: uuid.UUID,
         data: ContactUpdate,
         user_id: str | None = None,
+        *,
+        sees_all: bool = False,
     ) -> Contact:
         """Update contact fields.
 
-        Validates email format and checks for duplicate emails on update.
+        Validates email format and checks for duplicate emails on update,
+        among the contacts the caller can see (see ``create_contact``).
         ``user_id`` is the authenticated caller - recorded in the audit
         row so PATCH events are attributable just like create/delete.
         Earlier revisions of this method dropped the caller id, leaving
@@ -315,7 +329,9 @@ class ContactService:
             fields["primary_email"] = fields["primary_email"].lower()
 
             # Check for duplicate email (skip if it's the same contact)
-            existing = await self.repo.get_by_email(fields["primary_email"])
+            existing = await self.repo.get_by_email(
+                fields["primary_email"], owner_id=_duplicate_scope(user_id, sees_all)
+            )
             if existing is not None and existing.id != contact_id and existing.is_active:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,

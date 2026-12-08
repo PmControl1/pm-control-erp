@@ -47,8 +47,9 @@ interface FileContextMenuProps {
   x: number;
   y: number;
   onClose: () => void;
-  onRename: (row: FileRow) => void;
-  onDelete: (row: FileRow) => void;
+  /** Absent when the user may not rename or delete (AUD-088): the items are not drawn. */
+  onRename?: (row: FileRow) => void;
+  onDelete?: (row: FileRow) => void;
   /**
    * Open a PDF document in the focused inline reader (#284). When omitted,
    * the "Open" item degrades to the primary target's route fallback so the
@@ -255,36 +256,44 @@ export function FileContextMenu({
           onClick={handleCopyLink}
         />
       )}
-      <div className="h-px bg-border-light" />
-      <MenuItem
-        icon={<Pencil size={13} />}
-        label={t('files.context.rename', { defaultValue: 'Rename' })}
-        onClick={() => {
-          onRename(row);
-          onClose();
-        }}
-        disabled={row.kind !== 'document'}
-        disabledTitle={t('files.context.rename_unsupported', {
-          defaultValue: 'Rename is only available for documents',
-        })}
-      />
+      {onRename && (
+        <>
+          <div className="h-px bg-border-light" />
+          <MenuItem
+            icon={<Pencil size={13} />}
+            label={t('files.context.rename', { defaultValue: 'Rename' })}
+            onClick={() => {
+              onRename(row);
+              onClose();
+            }}
+            disabled={row.kind !== 'document'}
+            disabledTitle={t('files.context.rename_unsupported', {
+              defaultValue: 'Rename is only available for documents',
+            })}
+          />
+        </>
+      )}
       {/* What the delete severs, above Delete so it is read before the eye
           lands on the item. Documents only - the endpoint answers for one of
           the eight kinds, and letting the other seven ask would draw the
           failure state on most rows in the manager. Renders nothing when
           nothing points at the file, which is the usual case, so the menu
           keeps its present shape. */}
-      {row.kind === 'document' && <DocumentDeleteWarning documentId={row.id} />}
-      <div className="h-px bg-border-light" />
-      <MenuItem
-        icon={<Trash2 size={13} />}
-        label={t('files.context.delete', { defaultValue: 'Delete' })}
-        onClick={() => {
-          onDelete(row);
-          onClose();
-        }}
-        danger
-      />
+      {onDelete && (
+        <>
+          {row.kind === 'document' && <DocumentDeleteWarning documentId={row.id} />}
+          <div className="h-px bg-border-light" />
+          <MenuItem
+            icon={<Trash2 size={13} />}
+            label={t('files.context.delete', { defaultValue: 'Delete' })}
+            onClick={() => {
+              onDelete(row);
+              onClose();
+            }}
+            danger
+          />
+        </>
+      )}
     </div>
   );
 }
