@@ -50,6 +50,35 @@ interface BOQTemplate {
   template_positions: TemplatePosition[];
 }
 
+/** What GET /v1/boq/boqs/templates/ returns (backend ``TemplateInfo``). */
+interface ServerTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  section_count: number;
+  position_count: number;
+  /** Money arrives as a decimal string. */
+  avg_cost_per_m2?: number | string;
+}
+
+/** The server names its counts differently from the built-in fallback list;
+ *  read as they were, the card painted the raw ``boq.item_count`` key in
+ *  place of "35 позиции" (AUD-079). */
+function fromServer(tpl: ServerTemplate): BOQTemplate {
+  return {
+    id: tpl.id,
+    name: tpl.name,
+    description: tpl.description,
+    building_type: tpl.id,
+    icon: tpl.icon,
+    sections: tpl.section_count,
+    positions: tpl.position_count,
+    avg_cost_per_m2: Number(tpl.avg_cost_per_m2 ?? 0) || 0,
+    template_positions: [],
+  };
+}
+
 interface CreateFromTemplateData {
   template_id: string;
   project_id: string;
@@ -265,7 +294,7 @@ export function TemplatesPage() {
     queryKey: ['boq-templates'],
     queryFn: async () => {
       try {
-        return await apiGet<BOQTemplate[]>('/v1/boq/boqs/templates/');
+        return (await apiGet<ServerTemplate[]>('/v1/boq/boqs/templates/')).map(fromServer);
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           return FALLBACK_TEMPLATES;
@@ -338,7 +367,9 @@ export function TemplatesPage() {
       setSelectedId((prev) => (prev === id ? null : id));
       const tpl = templates.find((t) => t.id === id);
       if (tpl) {
-        setBoqName(`${tpl.name} - ${fmt.format(areaNum)}m\u00B2`);
+        setBoqName(
+          `${t(`boq.templates.${tpl.id}.name`, { defaultValue: tpl.name })} - ${fmt.format(areaNum)}m\u00B2`,
+        );
       }
     },
     [templates, areaNum],
@@ -466,7 +497,7 @@ export function TemplatesPage() {
                 <p
                   className={`text-sm font-semibold ${isSelected ? 'text-oe-blue' : 'text-content-primary'}`}
                 >
-                  {tpl.name}
+                  {t(`boq.templates.${tpl.id}.name`, { defaultValue: tpl.name })}
                 </p>
                 <p className="mt-0.5 text-xs text-content-tertiary">
                   {t('boq.item_count', {
@@ -498,7 +529,9 @@ export function TemplatesPage() {
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold text-content-primary">{selected.name}</h2>
-                  <p className="text-sm text-content-secondary">{selected.description}</p>
+                  <p className="text-sm text-content-secondary">
+                    {t(`boq.templates.${selected.id}.description`, { defaultValue: selected.description })}
+                  </p>
                 </div>
               </div>
             </div>

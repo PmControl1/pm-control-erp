@@ -112,12 +112,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             from app.config import get_settings
 
             extra_src = "".join(f" {o}" for o in parse_csp_connect_extra(get_settings().csp_connect_src_extra))
+        # No analytics host either (AUD-119). Google Tag Manager and Google
+        # Analytics sat on script-src, script-src-elem and connect-src, but
+        # nothing in this build loads them: they only meant that a script
+        # tag injected through some other bug could pull code from there and
+        # send data back. They were the upstream marketing site's.
         self._csp = csp or (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: "
-            "https://www.googletagmanager.com https://www.google-analytics.com; "
-            "script-src-elem 'self' 'unsafe-inline' "
-            "https://www.googletagmanager.com https://www.google-analytics.com; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; "
+            "script-src-elem 'self' 'unsafe-inline'; "
             "worker-src 'self' blob:; "
             "style-src 'self' 'unsafe-inline'; "
             "style-src-elem 'self' 'unsafe-inline'; "
@@ -128,8 +131,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             # regular video host is left off on purpose: it sets cookies on
             # embed, which is why the page does not use it.
             "frame-src 'self' blob: data: https://www.youtube-nocookie.com; "
-            "connect-src 'self' https://www.google-analytics.com "
-            "https://*.google-analytics.com https://*.analytics.google.com "
+            "connect-src 'self' "
             "https://api.github.com "
             "https://tiles.openfreemap.org https://*.openfreemap.org "
             "https://nominatim.openstreetmap.org "

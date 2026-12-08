@@ -1091,6 +1091,7 @@ class AIService:
                 system=SYSTEM_PROMPT,
                 prompt=prompt,
                 model=model_override,
+                memory_for=uid,
             )
             duration_ms = int((time.monotonic() - start_time) * 1000)
 
@@ -1275,6 +1276,7 @@ class AIService:
                 image_base64=image_b64,
                 image_media_type=media_type,
                 model=model_override,
+                memory_for=uid,
             )
             duration_ms = int((time.monotonic() - start_time) * 1000)
 
@@ -1694,6 +1696,7 @@ class AIService:
                     system=SYSTEM_PROMPT,
                     prompt=prompt,
                     model=model_override,
+                    memory_for=uid,
                 )
             elif image_b64:
                 # Audit AI1: filename is user-controlled - sanitize before
@@ -1709,6 +1712,7 @@ class AIService:
                     image_base64=image_b64,
                     image_media_type=image_mime or "image/jpeg",
                     model=model_override,
+                    memory_for=uid,
                 )
             else:
                 # Audit AI1: filename + extracted text are user-controlled.
@@ -1725,6 +1729,7 @@ class AIService:
                     system=SYSTEM_PROMPT,
                     prompt=prompt,
                     model=model_override,
+                    memory_for=uid,
                 )
 
             duration_ms = int((time.monotonic() - start_time) * 1000)

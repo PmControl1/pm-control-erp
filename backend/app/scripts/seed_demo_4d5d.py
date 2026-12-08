@@ -237,15 +237,15 @@ async def main() -> None:
 
             companies = (
                 [
-                    ("Kestenbruck Hochbau AG", "tender@kestenbruck-hochbau.de", 0.98),
-                    ("Malvenstett Bau SE", "bids@malvenstett-bau.de", 1.05),
-                    ("Verdenau Rohbau GmbH", "vergabe@verdenau-rohbau.de", 1.02),
+                    ("Kestenbruck Hochbau AG", "tender@kestenbruck-hochbau.example", 0.98),
+                    ("Malvenstett Bau SE", "bids@malvenstett-bau.example", 1.05),
+                    ("Verdenau Rohbau GmbH", "vergabe@verdenau-rohbau.example", 1.02),
                 ]
                 if is_berlin
                 else [
-                    ("Thornbeck Construction", "tenders@thornbeck-construction.co.uk", 0.96),
-                    ("Ellerdyne Contracting", "bids@ellerdyne-contracting.co.uk", 1.08),
-                    ("Merrivane Group", "proc@merrivane.co.uk", 1.01),
+                    ("Thornbeck Construction", "tenders@thornbeck-construction.example", 0.96),
+                    ("Ellerdyne Contracting", "bids@ellerdyne-contracting.example", 1.08),
+                    ("Merrivane Group", "proc@merrivane.example", 1.01),
                 ]
             )
 

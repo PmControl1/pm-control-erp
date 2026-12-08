@@ -9,7 +9,6 @@ import { Sidebar, FloatingRecentButton } from './Sidebar';
 import { Header, resolvePageTitleKey } from './Header';
 import { DesktopToolbar } from './DesktopToolbar';
 import { FeedbackDialog } from '@/shared/ui';
-import { FloatingQueuePanel } from './FloatingQueuePanel';
 import { GlobalProgress } from '@/shared/ui/GlobalProgress';
 import { GlobalUploadIndicator } from '@/shared/ui/GlobalUploadIndicator';
 import { DwgUploadIndicator } from '@/shared/ui/DwgUploadIndicator';
@@ -179,8 +178,9 @@ export function AppLayout({ title, children }: AppLayoutProps) {
 
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
-      {/* Floating queue panel — shows background task progress */}
-      <FloatingQueuePanel />
+      {/* The floating queue panel is mounted once, at the root in App.tsx.
+          A second mount here drew every queue twice, stacked, with clicks
+          landing on the top copy (AUD-087). */}
 
       {/* Global BIM upload indicator — survives route changes */}
       <GlobalUploadIndicator />

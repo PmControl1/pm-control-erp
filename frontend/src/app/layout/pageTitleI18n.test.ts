@@ -85,11 +85,9 @@ for (const match of APP_SOURCE.matchAll(/<[PA]\s+title=(["'])(.*?)\1/gs)) {
  */
 const ENGLISH_ON_PURPOSE = new Set([
   'CPM',
-  'Chat Observability',
   'Compare Revisions',
   'EAC Block Primitives',
   'Geo Hub Admin',
-  'Module Developer Guide',
   'Property Development Dashboard',
   'Search across projects',
   'Styles Lab',

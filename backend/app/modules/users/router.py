@@ -43,7 +43,7 @@ from pydantic import BaseModel
 
 from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS
 from app.core.demo_privacy import redact_model
-from app.core.rate_limiter import client_identifier, login_limiter, registration_limiter
+from app.core.rate_limiter import client_identifier, login_limiter, refresh_limiter, registration_limiter
 from app.dependencies import (
     CurrentUserId,
     CurrentUserPayload,
@@ -428,10 +428,41 @@ async def login(
 @router.post("/auth/refresh", response_model=TokenResponse, include_in_schema=False)
 async def refresh(
     data: RefreshRequest,
+    request: Request,
     service: UserService = Depends(_get_service),
 ) -> TokenResponse:
-    """Refresh access token using a refresh token."""
+    """Refresh access token using a refresh token. Rate-limited per IP (AUD-096)."""
+    allowed, _remaining = refresh_limiter.is_allowed(client_identifier(request))
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
     return await service.refresh_tokens(data.refresh_token)
+
+
+@router.post("/auth/logout/", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+async def logout(
+    data: RefreshRequest,
+    request: Request,
+    service: UserService = Depends(_get_service),
+) -> None:
+    """Sign out: end the session the refresh token belongs to (AUD-097).
+
+    Takes the refresh token rather than an access token, so it works however
+    long the access token has been expired. Always 204; see
+    ``UserService.logout``. Shares the refresh allowance per address.
+    """
+    allowed, _remaining = refresh_limiter.is_allowed(client_identifier(request))
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
+    await service.logout(data.refresh_token)
 
 
 # ── OIDC / Keycloak authentication ─────────────────────────────────────────
@@ -629,12 +660,19 @@ async def first_run(
             demo_enabled = seed_demo_enabled() and demo_login_enabled()
         except Exception:  # noqa: BLE001 - degrade to the safe default
             demo_enabled = True
+        try:
+            from app.config import get_settings
+
+            registration_open = (get_settings().registration_mode or "open") != "closed"
+        except Exception:  # noqa: BLE001 - degrade to the safe default
+            registration_open = True
         return FirstRunResponse(
             desktop_mode=is_desktop,
             fresh_install=False,
             has_local_account=False,
             onboarding_completed=None,
             demo_enabled=demo_enabled,
+            registration_open=registration_open,
         )
 
 
@@ -705,9 +743,22 @@ async def forgot_password(
 @router.post("/auth/reset-password/", response_model=ResetPasswordResponse)
 async def reset_password(
     data: ResetPasswordRequest,
+    request: Request,
     service: UserService = Depends(_get_service),
 ) -> ResetPasswordResponse:
-    """Reset password using a valid reset token."""
+    """Reset password using a valid reset token. Rate-limited per IP (AUD-096).
+
+    The token is long enough that guessing is not the risk; an unthrottled
+    endpoint that runs a bcrypt hash per call is, and so is a leaked link
+    being tried against at leisure.
+    """
+    allowed, _remaining = login_limiter.is_allowed(f"rst_{client_identifier(request)}")
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
     return await service.reset_password(data)
 
 

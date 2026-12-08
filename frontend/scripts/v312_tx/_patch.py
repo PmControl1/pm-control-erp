@@ -8,6 +8,7 @@ identify placeholder rows. Anything already translated stays untouched.
 File structure (quotes, indentation, key order, trailing commas, comments)
 is preserved exactly.
 """
+import os
 import json
 import re
 import sys
@@ -85,8 +86,8 @@ def patch(ts_path: str, en_path: str, tx_path: str) -> int:
 if __name__ == '__main__':
     import io
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-    LOC = r'C:/Users/Artem Boiko/Desktop/CodeProjects/ERP_26030500/frontend/src/app/locales'
-    DICTS = r'C:/Users/Artem Boiko/Desktop/CodeProjects/ERP_26030500/frontend/scripts/v312_tx'
+    DICTS = os.path.dirname(os.path.abspath(__file__))
+    LOC = os.path.join(DICTS, '..', '..', 'src', 'app', 'locales')
     langs = sys.argv[1:] if len(sys.argv) > 1 else ['ja']
     for lang in langs:
         r, ns, nk = patch(f'{LOC}/{lang}.ts', f'{LOC}/en.ts', f'{DICTS}/{lang}.json')

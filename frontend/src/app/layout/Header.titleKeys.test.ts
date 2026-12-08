@@ -94,11 +94,10 @@ const SPLIT_BASELINE: Record<string, [string, string]> = {
  * The top bar prints the English literal from `App.tsx` untranslated and the
  * page offers a screen reader no heading at all.
  *
- * These seven are internal or developer surfaces rather than shipped modules,
+ * These six are internal or developer surfaces rather than shipped modules,
  * which is why they were never named, and each line says which.
  */
 const UNNAMED_BASELINE: Record<string, string> = {
-  '/chat/admin': 'operator diagnostics for the chat service',
   '/schedule/:id/cpm': 'a view mode of /schedule rather than a module of its own',
   '/files/search': 'a results surface reached from search, never from the sidebar',
   '/markups/compare': 'a comparison view opened from a document, not a destination',
@@ -113,7 +112,6 @@ const UNNAMED_BASELINE: Record<string, string> = {
  */
 const UNTRANSLATED_TOPBAR_BASELINE: Record<string, string> = {
   '/admin/webhook-targets': 'administrator surface, added without a map entry',
-  '/modules/developer-guide': 'developer documentation page',
   '/geo/admin': 'administrator surface, added without a map entry',
 };
 

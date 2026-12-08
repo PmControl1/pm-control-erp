@@ -1474,7 +1474,7 @@ def _surface_parquet_failure(
     # The error string stamped onto the model row stays short - the full
     # traceback is in the log event. The UI only needs enough to render
     # "ParquetWriteError: disk full" without exposing the whole stack.
-    short_error = f"{exc_type}: {exc_msg}"[:500]
+    short_error = f"{exc_type}: Parquet write failed, see the server log"
     return "failed", short_error
 
 
@@ -3157,10 +3157,6 @@ async def retry_parquet_write(
 @router.get("/models/{model_id}/geometry/", response_model=None)
 async def get_model_geometry(
     model_id: uuid.UUID,
-    token: str | None = Query(
-        default=None,
-        description="JWT access token (alternative to Authorization header for static loaders)",
-    ),
     fmt: str | None = Query(
         default=None,
         description="Force a specific geometry format: 'dae' or 'glb'. "
@@ -3171,9 +3167,12 @@ async def get_model_geometry(
 ) -> StreamingResponse | RedirectResponse:
     """Serve the COLLADA/DAE geometry file for the 3D viewer.
 
-    Auth: accepts either an Authorization header OR a ``?token=...`` query
-    parameter. The query param exists because Three.js ColladaLoader cannot
-    set custom headers - without this fallback the viewer would 401.
+    Auth: the Authorization header only. A ``?token=`` query parameter used to
+    be accepted as well, for loaders said to be unable to set headers, which
+    put a live access token into every URL a proxy, access log or error report
+    keeps (AUD-086). The viewer fetches with ``fetch()`` and the loaders take
+    ``setRequestHeader``, so the header is all any caller needs; a query token
+    is now ignored and the request is refused as unauthenticated.
 
     The geometry blob is resolved through :mod:`app.modules.bim_hub.file_storage`
     so both the local filesystem and S3 backends work transparently.  For S3
@@ -3188,13 +3187,11 @@ async def get_model_geometry(
     # the value is identical between log line and HTTP response.
     request_id = str(uuid.uuid4())
 
-    # Validate the token (header or query). ColladaLoader can't set headers,
-    # so we accept ?token=<jwt> as an alternative auth mechanism.
     from app.config import get_settings
     from app.dependencies import decode_access_token, verify_user_exists_and_active
 
-    auth_token: str | None = token
-    if not auth_token and authorization and authorization.lower().startswith("bearer "):
+    auth_token: str | None = None
+    if authorization and authorization.lower().startswith("bearer "):
         auth_token = authorization[7:]
 
     if not auth_token:
@@ -3483,9 +3480,8 @@ async def get_model_geometry(
                     "file. If the problem repeats with the same file, the "
                     "source itself may be unsupported (2D-only DWG, IFC "
                     "schedule with no geometry, corrupted RVT) - try "
-                    "exporting from your CAD tool again, or contact "
-                    "info@datadrivenconstruction.io and quote the "
-                    "Request ID shown below."
+                    "exporting from your CAD tool again, or tell your "
+                    "administrator and quote the Request ID shown below."
                 ),
                 "message": (f"Geometry file is not a valid {ext} payload: {reason_serve}"),
             }
@@ -3619,8 +3615,8 @@ async def get_model_geometry(
                     "Open the model in the BIM tab and click Retry to run the "
                     "conversion again. If it keeps failing the source file may "
                     "be corrupt or unsupported - re-export it from your CAD "
-                    "tool, or contact info@datadrivenconstruction.io and "
-                    "quote the Request ID below."
+                    "tool, or tell your administrator and quote the "
+                    "Request ID below."
                 ),
             },
             headers={"X-Request-Id": request_id},
@@ -3704,9 +3700,8 @@ async def get_model_geometry(
                     "The geometry was generated but the file appears to have "
                     "been deleted from storage. Re-upload the source CAD/BIM "
                     "file to regenerate it. If the file was not deleted "
-                    "manually this is a server-side data problem - contact "
-                    "info@datadrivenconstruction.io and quote the Request ID "
-                    "below."
+                    "manually this is a server-side data problem - tell your "
+                    "administrator and quote the Request ID below."
                 ),
             },
             headers={"X-Request-Id": request_id},
@@ -3739,8 +3734,8 @@ async def get_model_geometry(
                 "it may be a non-3D row, a demo entry, or an import that "
                 "produced no geometry. Re-upload the source CAD/BIM file to "
                 "generate geometry. If the same source repeatedly produces no "
-                "geometry, contact info@datadrivenconstruction.io and quote "
-                "the Request ID below."
+                "geometry, tell your administrator and quote the Request ID "
+                "below."
             ),
         },
         headers={"X-Request-Id": request_id},

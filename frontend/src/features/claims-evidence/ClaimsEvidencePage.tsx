@@ -25,6 +25,7 @@ import { fmtDate } from '@/shared/lib/formatters';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { downloadEvidencePack, getEvidencePack } from './api';
 import type { EvidencePack } from './types';
+import { entryText, kindLabel } from './evidenceLabels';
 
 interface ProjectLite {
   id: string;
@@ -251,10 +252,10 @@ export function ClaimsEvidencePage() {
                     {section.entries.map((entry) => (
                       <li key={entry.ref_id} className="flex items-start gap-2 text-sm">
                         <Badge variant="neutral">
-                          {t(`claims_evidence.kind.${entry.kind}`, { defaultValue: humanize(entry.kind) })}
+                          {kindLabel(t, entry.kind)}
                         </Badge>
                         <span className="min-w-0 flex-1 text-content-secondary">
-                          {entry.title || t(`claims_evidence.kind.${entry.kind}`, { defaultValue: humanize(entry.kind) })}
+                          {entryText(t, entry)}
                         </span>
                         {entry.occurred_at ? (
                           <span className="shrink-0 tabular-nums text-xs text-content-tertiary">

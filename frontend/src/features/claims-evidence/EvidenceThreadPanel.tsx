@@ -30,6 +30,7 @@ import {
   type ReconstructSubjectType,
 } from './api';
 import type { EvidencePack } from './types';
+import { entryText, kindLabel } from './evidenceLabels';
 
 /** Best-effort title-case of a token like "variation_order". */
 function humanize(token: string): string {
@@ -214,10 +215,10 @@ export function EvidenceThreadPanel({ projectId, subjectType, subjectId, classNa
                 {section.entries.map((entry) => (
                   <li key={entry.ref_id} className="flex items-start gap-2 text-sm">
                     <Badge variant="neutral">
-                      {t(`claims_evidence.kind.${entry.kind}`, { defaultValue: humanize(entry.kind) })}
+                      {kindLabel(t, entry.kind)}
                     </Badge>
                     <span className="min-w-0 flex-1 text-content-secondary">
-                      {entry.title || t(`claims_evidence.kind.${entry.kind}`, { defaultValue: humanize(entry.kind) })}
+                      {entryText(t, entry)}
                     </span>
                     {entry.occurred_at ? (
                       <span className="shrink-0 tabular-nums text-xs text-content-tertiary">
