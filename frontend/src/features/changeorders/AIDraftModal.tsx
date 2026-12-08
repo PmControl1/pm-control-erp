@@ -195,7 +195,10 @@ export function AIDraftModal({
             <Badge variant={draft.ai_used ? 'blue' : 'neutral'} size="sm">
               <Sparkles size={12} className="mr-1" />
               {draft.ai_used
-                ? t('changeorders.ai_by', { defaultValue: 'Drafted by AI ({{p}})', p: draft.provider })
+                ? draft.provider
+                  ? t('changeorders.ai_by', { defaultValue: 'Drafted by AI ({{p}})', p: draft.provider })
+                  : // Workspace AI: the provider is the owner's choice, not shown.
+                    t('changeorders.ai_by_workspace', { defaultValue: 'Drafted by AI' })
                 : t('changeorders.ai_heuristic', { defaultValue: 'Offline heuristic draft' })}
             </Badge>
             <span className="flex items-center gap-1.5 text-xs text-content-tertiary">

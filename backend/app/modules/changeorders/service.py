@@ -365,8 +365,14 @@ def _heuristic_draft(
     currency: str,
     source_kind: str,
     source_id: uuid.UUID | None,
+    *,
+    ai_failed: bool = False,
 ) -> dict:
-    """Deterministic offline draft when no AI provider key is configured.
+    """Deterministic offline draft when no AI provider answered.
+
+    ``ai_failed`` says a provider was configured but did not produce a draft
+    (an error, a timeout, an answer that was not JSON). The note then says so
+    instead of telling the reader to configure a key that is already there.
 
     Reads the obvious cost / schedule signals out of the source text so the
     feature still produces a usable, clearly-labelled draft with low confidence
@@ -403,9 +409,17 @@ def _heuristic_draft(
         "source_kind": source_kind,
         "source_id": source_id,
         "note": (
-            "Offline draft - no AI provider key is configured, so cost and "
-            "schedule were read from the obvious figures in the text. Please "
-            "verify every value before creating the change order."
+            (
+                "Offline draft - the AI could not draft this one, so cost and "
+                "schedule were read from the obvious figures in the text. Please "
+                "verify every value before creating the change order."
+            )
+            if ai_failed
+            else (
+                "Offline draft - no AI provider key is configured, so cost and "
+                "schedule were read from the obvious figures in the text. Please "
+                "verify every value before creating the change order."
+            )
         ),
     }
 
@@ -1159,7 +1173,9 @@ class ChangeOrderService:
             except Exception as exc:  # noqa: BLE001 - degrade gracefully
                 logger.info("CO AI draft fell back to heuristic: %s", exc)
 
-        return _heuristic_draft(source_text, resolved_currency, source_kind, source_id)
+        return _heuristic_draft(
+            source_text, resolved_currency, source_kind, source_id, ai_failed=bool(provider and api_key)
+        )
 
     async def _load_project(self, project_id: uuid.UUID):  # noqa: ANN202 - ORM/stub
         """Load the owning Project, tolerating unit-test stub sessions."""
