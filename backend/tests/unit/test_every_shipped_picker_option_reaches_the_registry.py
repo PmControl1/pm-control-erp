@@ -344,6 +344,11 @@ def test_a_shipped_region_option_resolves_to_a_country_or_is_declared_countryles
             f"{value!r} normalises to {country!r} but resolve_standard still reports "
             f"source={resolved.source!r}; the country has no entry in COUNTRY_TO_STANDARD."
         )
+        if resolved.source == "none":
+            # A country that uses no cost classification on purpose (Bulgaria,
+            # AUD-055): its row is empty, and the resolver says so.
+            assert standard_for_country(country) == ""
+            return
         assert standard_for_country(country) == resolved.standard
         return
 
@@ -502,8 +507,10 @@ def test_the_project_page_offers_no_standards_picker_and_the_region_decides() ->
     The Bulgarian page ships ``STANDARD_GROUPS`` empty: a new project's standard
     is left blank and ``resolve_standard`` reads it from the region. So the
     assertion is now the pair of facts that make that safe - the list really is
-    empty, so no unchecked row can appear in it, and the market region reaches a
-    standard by region rather than falling through to the default.
+    empty, so no unchecked row can appear in it, and the market region reaches
+    its answer by region rather than falling through to the default. For
+    Bulgaria that answer is "no cost classification" (AUD-055): a КСС is
+    structured by its own groups of work.
     """
     source = PICKER.read_text(encoding="utf-8")
     assert re.search(r"const STANDARD_GROUPS: OptionGroup\[\] = \[\];", source), (
@@ -513,12 +520,15 @@ def test_the_project_page_offers_no_standards_picker_and_the_region_decides() ->
     )
 
     resolved = resolve_standard(None, MARKET_REGION)
-    assert resolved.matched and resolved.source == "region", (
+    assert resolved.matched and resolved.source in ("region", "none"), (
         f"a {MARKET_REGION} project with no explicit standard resolves to {resolved.standard!r} with "
         f"source={resolved.source!r}. With no picker on the page the region is the only way the "
         "standard is chosen, so it must resolve from the region and not fall through to the default."
     )
-    assert resolved.standard == standard_for_country(MARKET_REGION)
+    if resolved.source == "none":
+        assert standard_for_country(MARKET_REGION) == ""
+    else:
+        assert resolved.standard == standard_for_country(MARKET_REGION)
 
 
 def test_the_unmapped_standards_are_labelled_and_unreachable_on_purpose() -> None:

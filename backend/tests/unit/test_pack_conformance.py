@@ -367,9 +367,15 @@ def test_every_demo_a_pack_installs_clears_the_rules_it_is_validated_with(slug: 
     register_builtin_rules()
     template = DEMO_TEMPLATES.get(demo_id)
     assert template is not None, f"{slug} names the demo {demo_id!r}, which is not registered"
+    resolution = resolve_standard(template.classification_standard or None, region=template.region)
+    # A country that uses no cost classification (Bulgaria, AUD-055) resolves to
+    # "none": the installer stores the template's empty standard, and Validate
+    # adds no standard rule set for it. The default it carries only orders the
+    # section-path fallback.
+    standard = "" if resolution.source == "none" else (resolution.standard or "")
     rule_sets = _selected(
         _country_code_for(template) or "",
-        resolve_standard(template.classification_standard or None, region=template.region).standard or "",
+        standard,
         list(template.validation_rule_sets or ["boq_quality"]),
         template.region or "",
     )

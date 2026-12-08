@@ -10,8 +10,10 @@ from app.core.demo_projects import DemoTemplate
 # Bulgarian residential КСС (количествено-стойностна сметка), grouped by kind
 # of work the way a Bulgarian tender bill is (подготвителни, земни,
 # кофражни, армировъчни и бетонови, зидарски ... инсталации, благоустрояване),
-# items numbered within the group. Every line is also mapped to a DIN 276
-# cost group, the platform's nearest supported hierarchy for Bulgaria.
+# items numbered within the group. The groups are the structure: a КСС
+# carries no cost-group codes, so the lines carry no classification and the
+# project names no classification standard (AUD-055). The tender packages
+# read each line's trade from its group's title.
 #
 # Unit rates are all-in единични цени (labour, materials, plant, допълнителни
 # разходи, доставно-складови разходи and печалба included), so the сметка
@@ -39,7 +41,7 @@ TEMPLATE = DemoTemplate(
         "levels, before a 3% contingency."
     ),
     region="BG",
-    classification_standard="din276",
+    classification_standard="",
     currency="EUR",
     locale="bg",
     address={
@@ -50,7 +52,7 @@ TEMPLATE = DemoTemplate(
         "lat": 42.6731,
         "lng": 23.2949,
     },
-    validation_rule_sets=["din276", "boq_quality"],
+    validation_rule_sets=["bulgaria", "boq_quality"],
     boq_name="КСС - Жилищна сграда Манастирски ливади (Bill of Quantities)",
     boq_description=(
         "Количествено-стойностна сметка за строително-монтажните работи по "
@@ -60,7 +62,7 @@ TEMPLATE = DemoTemplate(
         "and MEP works; all-in unit rates, Sofia 2026 levels in EUR excluding ДДС."
     ),
     boq_metadata={
-        "standard": "КСС / DIN 276",
+        "standard": "КСС",
         "phase": "КСС за оферта (Tender bill)",
         "base_date": "2026-Q3",
         "price_level": "София 2026 (EUR, без ДДС)",
@@ -69,7 +71,7 @@ TEMPLATE = DemoTemplate(
         (
             "1",
             "1. Подготвителни работи (Preliminary works)",
-            {"din276": "390"},
+            {},
             [
                 (
                     "1.01",
@@ -77,7 +79,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     48000,
-                    {"din276": "391"},
+                    {},
                 ),
                 (
                     "1.02",
@@ -85,7 +87,7 @@ TEMPLATE = DemoTemplate(
                     "month",
                     13,
                     5200,
-                    {"din276": "391"},
+                    {},
                 ),
                 (
                     "1.03",
@@ -93,7 +95,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     9500,
-                    {"din276": "391"},
+                    {},
                 ),
                 (
                     "1.04",
@@ -101,7 +103,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     4300,
                     6.5,
-                    {"din276": "392"},
+                    {},
                 ),
                 (
                     "1.05",
@@ -109,7 +111,7 @@ TEMPLATE = DemoTemplate(
                     "month",
                     15,
                     1600,
-                    {"din276": "391"},
+                    {},
                 ),
                 (
                     "1.06",
@@ -117,14 +119,14 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     14000,
-                    {"din276": "391"},
+                    {},
                 ),
             ],
         ),
         (
             "2",
             "2. Земни работи (Earthworks)",
-            {"din276": "310"},
+            {},
             [
                 (
                     "2.01",
@@ -132,7 +134,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     8600,
                     6.8,
-                    {"din276": "311"},
+                    {},
                 ),
                 (
                     "2.02",
@@ -140,7 +142,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     7400,
                     7.5,
-                    {"din276": "311"},
+                    {},
                 ),
                 (
                     "2.03",
@@ -148,7 +150,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1050,
                     165,
-                    {"din276": "312"},
+                    {},
                 ),
                 (
                     "2.04",
@@ -156,7 +158,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     1200,
                     9,
-                    {"din276": "311"},
+                    {},
                 ),
                 (
                     "2.05",
@@ -164,14 +166,14 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     165,
                     105,
-                    {"din276": "322"},
+                    {},
                 ),
             ],
         ),
         (
             "3",
             "3. Кофражни, армировъчни и бетонови работи (Formwork, reinforcement and concrete)",
-            {"din276": "300"},
+            {},
             [
                 (
                     "3.01",
@@ -179,7 +181,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     1150,
                     145,
-                    {"din276": "322"},
+                    {},
                 ),
                 (
                     "3.02",
@@ -187,7 +189,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     4100,
                     20,
-                    {"din276": "341"},
+                    {},
                 ),
                 (
                     "3.03",
@@ -195,7 +197,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     980,
                     152,
-                    {"din276": "341"},
+                    {},
                 ),
                 (
                     "3.04",
@@ -203,7 +205,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1250,
                     24,
-                    {"din276": "343"},
+                    {},
                 ),
                 (
                     "3.05",
@@ -211,7 +213,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     210,
                     156,
-                    {"din276": "343"},
+                    {},
                 ),
                 (
                     "3.06",
@@ -219,7 +221,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     6400,
                     19,
-                    {"din276": "351"},
+                    {},
                 ),
                 (
                     "3.07",
@@ -227,7 +229,7 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     1520,
                     140,
-                    {"din276": "351"},
+                    {},
                 ),
                 (
                     "3.08",
@@ -235,7 +237,7 @@ TEMPLATE = DemoTemplate(
                     "t",
                     520,
                     1450,
-                    {"din276": "351"},
+                    {},
                 ),
                 (
                     "3.09",
@@ -243,14 +245,14 @@ TEMPLATE = DemoTemplate(
                     "m3",
                     48,
                     310,
-                    {"din276": "359"},
+                    {},
                 ),
             ],
         ),
         (
             "4",
             "4. Зидарски работи (Masonry)",
-            {"din276": "340"},
+            {},
             [
                 (
                     "4.01",
@@ -258,7 +260,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     2650,
                     36,
-                    {"din276": "332"},
+                    {},
                 ),
                 (
                     "4.02",
@@ -266,7 +268,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     3900,
                     25,
-                    {"din276": "342"},
+                    {},
                 ),
                 (
                     "4.03",
@@ -274,7 +276,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1350,
                     33,
-                    {"din276": "342"},
+                    {},
                 ),
                 (
                     "4.04",
@@ -282,14 +284,14 @@ TEMPLATE = DemoTemplate(
                     "m",
                     260,
                     48,
-                    {"din276": "349"},
+                    {},
                 ),
             ],
         ),
         (
             "5",
             "5. Хидроизолации и топлоизолации (Waterproofing and insulation)",
-            {"din276": "320"},
+            {},
             [
                 (
                     "5.01",
@@ -297,7 +299,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     2300,
                     17,
-                    {"din276": "325"},
+                    {},
                 ),
                 (
                     "5.02",
@@ -305,7 +307,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1550,
                     17,
-                    {"din276": "335"},
+                    {},
                 ),
                 (
                     "5.03",
@@ -313,7 +315,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     650,
                     19,
-                    {"din276": "335"},
+                    {},
                 ),
                 (
                     "5.04",
@@ -321,14 +323,14 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     3800,
                     5.5,
-                    {"din276": "352"},
+                    {},
                 ),
             ],
         ),
         (
             "6",
             "6. Покривни и тенекеджийски работи (Roofing and sheet metal)",
-            {"din276": "360"},
+            {},
             [
                 (
                     "6.01",
@@ -336,7 +338,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     920,
                     64,
-                    {"din276": "363"},
+                    {},
                 ),
                 (
                     "6.02",
@@ -344,7 +346,7 @@ TEMPLATE = DemoTemplate(
                     "m",
                     410,
                     26,
-                    {"din276": "363"},
+                    {},
                 ),
                 (
                     "6.03",
@@ -352,14 +354,14 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     14,
                     340,
-                    {"din276": "369"},
+                    {},
                 ),
             ],
         ),
         (
             "7",
             "7. Дограма (Windows and doors)",
-            {"din276": "330"},
+            {},
             [
                 (
                     "7.01",
@@ -367,7 +369,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1180,
                     220,
-                    {"din276": "334"},
+                    {},
                 ),
                 (
                     "7.02",
@@ -375,7 +377,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     140,
                     330,
-                    {"din276": "334"},
+                    {},
                 ),
                 (
                     "7.03",
@@ -383,7 +385,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     42,
                     620,
-                    {"din276": "344"},
+                    {},
                 ),
                 (
                     "7.04",
@@ -391,7 +393,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     18,
                     780,
-                    {"din276": "344"},
+                    {},
                 ),
                 (
                     "7.05",
@@ -399,7 +401,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     1,
                     6800,
-                    {"din276": "334"},
+                    {},
                 ),
                 (
                     "7.06",
@@ -407,14 +409,14 @@ TEMPLATE = DemoTemplate(
                     "m",
                     520,
                     165,
-                    {"din276": "339"},
+                    {},
                 ),
             ],
         ),
         (
             "8",
             "8. Довършителни работи (Finishes)",
-            {"din276": "350"},
+            {},
             [
                 (
                     "8.01",
@@ -422,7 +424,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     15800,
                     10,
-                    {"din276": "345"},
+                    {},
                 ),
                 (
                     "8.02",
@@ -430,7 +432,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     19500,
                     7,
-                    {"din276": "345"},
+                    {},
                 ),
                 (
                     "8.03",
@@ -438,7 +440,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     4900,
                     13,
-                    {"din276": "352"},
+                    {},
                 ),
                 (
                     "8.04",
@@ -446,7 +448,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     820,
                     40,
-                    {"din276": "352"},
+                    {},
                 ),
                 (
                     "8.05",
@@ -454,7 +456,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1900,
                     34,
-                    {"din276": "345"},
+                    {},
                 ),
                 (
                     "8.06",
@@ -462,7 +464,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     650,
                     24,
-                    {"din276": "353"},
+                    {},
                 ),
                 (
                     "8.07",
@@ -470,14 +472,14 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     1350,
                     21,
-                    {"din276": "352"},
+                    {},
                 ),
             ],
         ),
         (
             "9",
             "9. Фасадни работи (Façade)",
-            {"din276": "330"},
+            {},
             [
                 (
                     "9.01",
@@ -485,7 +487,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     3450,
                     46,
-                    {"din276": "335"},
+                    {},
                 ),
                 (
                     "9.02",
@@ -493,7 +495,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     380,
                     46,
-                    {"din276": "335"},
+                    {},
                 ),
                 (
                     "9.03",
@@ -501,14 +503,14 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     210,
                     52,
-                    {"din276": "335"},
+                    {},
                 ),
             ],
         ),
         (
             "10",
             "10. ВиК инсталации (Plumbing and drainage)",
-            {"din276": "410"},
+            {},
             [
                 (
                     "10.01",
@@ -516,7 +518,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     11500,
-                    {"din276": "412"},
+                    {},
                 ),
                 (
                     "10.02",
@@ -524,7 +526,7 @@ TEMPLATE = DemoTemplate(
                     "m",
                     2900,
                     15,
-                    {"din276": "412"},
+                    {},
                 ),
                 (
                     "10.03",
@@ -532,7 +534,7 @@ TEMPLATE = DemoTemplate(
                     "m",
                     1650,
                     19,
-                    {"din276": "411"},
+                    {},
                 ),
                 (
                     "10.04",
@@ -540,7 +542,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     58,
                     640,
-                    {"din276": "412"},
+                    {},
                 ),
                 (
                     "10.05",
@@ -548,14 +550,14 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     9800,
-                    {"din276": "411"},
+                    {},
                 ),
             ],
         ),
         (
             "11",
             "11. Електрически инсталации (Electrical installations)",
-            {"din276": "440"},
+            {},
             [
                 (
                     "11.01",
@@ -563,7 +565,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     46,
                     640,
-                    {"din276": "443"},
+                    {},
                 ),
                 (
                     "11.02",
@@ -571,7 +573,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     42,
                     4200,
-                    {"din276": "444"},
+                    {},
                 ),
                 (
                     "11.03",
@@ -579,7 +581,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     26000,
-                    {"din276": "445"},
+                    {},
                 ),
                 (
                     "11.04",
@@ -587,7 +589,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     9500,
-                    {"din276": "446"},
+                    {},
                 ),
                 (
                     "11.05",
@@ -595,7 +597,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     21000,
-                    {"din276": "456"},
+                    {},
                 ),
                 (
                     "11.06",
@@ -603,14 +605,14 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     42,
                     520,
-                    {"din276": "451"},
+                    {},
                 ),
             ],
         ),
         (
             "12",
             "12. ОВК инсталации и асансьори (Heating, ventilation and lifts)",
-            {"din276": "420"},
+            {},
             [
                 (
                     "12.01",
@@ -618,7 +620,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     46000,
-                    {"din276": "421"},
+                    {},
                 ),
                 (
                     "12.02",
@@ -626,7 +628,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     3600,
                     36,
-                    {"din276": "423"},
+                    {},
                 ),
                 (
                     "12.03",
@@ -634,7 +636,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     54000,
-                    {"din276": "431"},
+                    {},
                 ),
                 (
                     "12.04",
@@ -642,7 +644,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     42,
                     680,
-                    {"din276": "433"},
+                    {},
                 ),
                 (
                     "12.05",
@@ -650,7 +652,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     2,
                     42000,
-                    {"din276": "461"},
+                    {},
                 ),
                 (
                     "12.06",
@@ -658,14 +660,14 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     24000,
-                    {"din276": "474"},
+                    {},
                 ),
             ],
         ),
         (
             "13",
             "13. Вертикална планировка и благоустрояване (External works)",
-            {"din276": "500"},
+            {},
             [
                 (
                     "13.01",
@@ -673,7 +675,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     420,
                     42,
-                    {"din276": "520"},
+                    {},
                 ),
                 (
                     "13.02",
@@ -681,7 +683,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     380,
                     34,
-                    {"din276": "520"},
+                    {},
                 ),
                 (
                     "13.03",
@@ -689,7 +691,7 @@ TEMPLATE = DemoTemplate(
                     "m2",
                     650,
                     16,
-                    {"din276": "530"},
+                    {},
                 ),
                 (
                     "13.04",
@@ -697,7 +699,7 @@ TEMPLATE = DemoTemplate(
                     "lsum",
                     1,
                     28000,
-                    {"din276": "541"},
+                    {},
                 ),
                 (
                     "13.05",
@@ -705,7 +707,7 @@ TEMPLATE = DemoTemplate(
                     "pcs",
                     10,
                     1150,
-                    {"din276": "550"},
+                    {},
                 ),
             ],
         ),
