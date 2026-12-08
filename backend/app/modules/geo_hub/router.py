@@ -158,8 +158,10 @@ _MAX_SOURCE_ZOOM = 14
 _NATURAL_EARTH_MAX_ZOOM = 6
 
 _TILE_HEADERS = {
-    # Tile servers ask clients to identify themselves; this product, not upstream.
-    "User-Agent": "PM-Project-Management/1.0 (+https://github.com/PmControl1/pm-control-erp)",
+    # Tile servers ask clients to identify themselves: this product and its
+    # source page, not upstream. Read from settings so this file names no host
+    # beyond the basemap allowlist.
+    "User-Agent": f"PM-Project-Management/1.0 (+{get_settings().source_code_url})",
     "Accept": "*/*",
 }
 
