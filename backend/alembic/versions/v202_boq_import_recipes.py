@@ -1,7 +1,7 @@
 """Import recipes: how each spreadsheet layout is read, kept for its next file.
 
-Revision ID: v201_boq_import_recipes
-Revises: v200_workspace_ai_and_memory
+Revision ID: v202_boq_import_recipes
+Revises: v201_file_version_storage_path
 """
 
 import sqlalchemy as sa
@@ -9,8 +9,8 @@ from alembic import op
 
 from app.database import GUID
 
-revision = "v201_boq_import_recipes"
-down_revision = "v200_workspace_ai_and_memory"
+revision = "v202_boq_import_recipes"
+down_revision = "v201_file_version_storage_path"
 branch_labels = None
 depends_on = None
 
