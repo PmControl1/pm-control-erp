@@ -19,7 +19,7 @@
  * covered by the integration tests for the file-trash endpoint.
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 /* ── Recycle-bin layer mock — what the dispatcher actually calls ───── */
@@ -74,6 +74,7 @@ vi.mock('@/stores/useToastStore', () => {
 });
 
 import * as toastMod from '@/stores/useToastStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 const addToastSpy = (toastMod as unknown as { __addToast: ReturnType<typeof vi.fn> }).__addToast;
 
 /* ── i18n stub ─────────────────────────────────────────────────────── */
@@ -239,6 +240,25 @@ function renderBar(rows: FileRow[]) {
     </QueryClientProvider>,
   );
 }
+
+// The bar's write controls are drawn for an editor (AUD-088); the tests below
+// act as one unless they say otherwise.
+beforeEach(() => {
+  useAuthStore.setState({ userRole: 'editor' });
+});
+
+describe('BulkActionsBar - what a viewer is offered (AUD-088)', () => {
+  it('download and favourite, and none of the controls that change files', () => {
+    useAuthStore.setState({ userRole: 'viewer' });
+    renderBar([row('d1', 'document'), row('p1', 'photo')]);
+
+    expect(screen.getByRole('button', { name: /download/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /favourites/i })).toBeTruthy();
+    for (const name of [/^Delete$/, /set status/i, /tag selected/i, /send transmittal/i]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+});
 
 describe('BulkActionsBar - partial failure summary toast', () => {
   it('emits a warning toast with succeeded/failed counts when one row 404s', async () => {

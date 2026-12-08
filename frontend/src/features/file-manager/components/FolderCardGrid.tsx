@@ -76,7 +76,8 @@ interface FolderCardGridProps {
   nodes: FileTreeNode[];
   isLoading?: boolean;
   onOpenCategory: (kind: FileKind) => void;
-  onUpload: (kind: FileKind | null) => void;
+  /** Absent when the user may not upload (AUD-088): no upload prompts are drawn. */
+  onUpload?: (kind: FileKind | null) => void;
   /** Owner-only: clicking the gear on a card opens the permissions modal. */
   onManageAccess?: (kind: FileKind) => void;
   /** ``{kind: count}`` of non-revoked grants per folder. Empty for non-owners. */
@@ -116,14 +117,16 @@ export function FolderCardGrid({
         <p className="text-sm font-medium text-content-secondary">
           {t('files.tree.empty', { defaultValue: 'No files yet.' })}
         </p>
-        <button
-          type="button"
-          onClick={() => onUpload(null)}
-          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover transition-colors"
-        >
-          <UploadCloud size={14} />
-          {t('files.upload', { defaultValue: 'Upload files' })}
-        </button>
+        {onUpload && (
+          <button
+            type="button"
+            onClick={() => onUpload(null)}
+            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover transition-colors"
+          >
+            <UploadCloud size={14} />
+            {t('files.upload', { defaultValue: 'Upload files' })}
+          </button>
+        )}
       </div>
     );
   }
@@ -141,7 +144,7 @@ export function FolderCardGrid({
             node={node}
             totalBytes={totalBytes}
             onOpen={() => onOpenCategory(kind)}
-            onUpload={() => onUpload(kind)}
+            onUpload={onUpload ? () => onUpload(kind) : undefined}
             onManageAccess={
               canManageAccess && onManageAccess
                 ? () => onManageAccess(kind)
@@ -167,7 +170,7 @@ interface FolderCardProps {
   /** Sum of bytes across every category — drives the share-of-storage bar. */
   totalBytes: number;
   onOpen: () => void;
-  onUpload: () => void;
+  onUpload?: () => void;
   onManageAccess?: () => void;
   permissionCount?: number;
 }
@@ -197,7 +200,7 @@ function FolderCard({
     return (
       <button
         type="button"
-        onClick={onUpload}
+        onClick={onUpload ?? onOpen}
         className={clsx(
           'group relative flex flex-col items-start text-left rounded-xl p-3.5 min-h-[124px]',
           'border border-dashed border-border-light bg-surface-primary/40',
@@ -226,10 +229,12 @@ function FolderCard({
             defaultValue: KIND_EMPTY_HINT[kind] ?? `No ${label.toLowerCase()} yet`,
           })}
         </p>
-        <span className="mt-auto pt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-oe-blue opacity-80 group-hover:opacity-100">
-          <UploadCloud size={12} />
-          {t('files.cta.add_first_short', { defaultValue: 'Add files' })}
-        </span>
+        {onUpload && (
+          <span className="mt-auto pt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-oe-blue opacity-80 group-hover:opacity-100">
+            <UploadCloud size={12} />
+            {t('files.cta.add_first_short', { defaultValue: 'Add files' })}
+          </span>
+        )}
       </button>
     );
   }

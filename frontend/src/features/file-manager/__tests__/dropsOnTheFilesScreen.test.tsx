@@ -22,6 +22,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { FileManagerPage } from '../FileManagerPage';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useUploadQueueStore } from '@/stores/useUploadQueueStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 vi.mock('@/shared/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/shared/lib/api')>('@/shared/lib/api');
@@ -152,6 +153,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fakeServer());
   useProjectContextStore.setState({ activeProjectId: PROJECT_ID, activeProjectName: 'Riverside' });
   useUploadQueueStore.setState({ tasks: [] } as never);
+  // An editor drops the files: a viewer gets no drop zone (AUD-088).
+  useAuthStore.setState({ userRole: 'editor' });
   localStorage.clear();
 });
 
@@ -186,6 +189,21 @@ describe('a folder dropped on an open category', () => {
 
     await waitFor(() => expect(uploaded.map((u) => u.name).sort()).toEqual(['Ситуация.pdf', 'Разрез.pdf'].sort()));
     expect(uploaded.some((u) => u.name === 'Чертежи' || u.size === 0)).toBe(false);
+  });
+});
+
+describe('a viewer on /files (AUD-088)', () => {
+  it('is offered no upload and a dropped file goes nowhere', async () => {
+    useAuthStore.setState({ userRole: 'viewer' });
+    renderFileManager();
+    const main = document.querySelector('main')!;
+    const card = (await within(main).findAllByRole('button', { name: new RegExp(CATEGORY) }))[0]!;
+
+    expect(screen.queryByRole('button', { name: /upload files/i })).toBeNull();
+    dropOn(card, [fileEntry('/Протокол от оглед.pdf')]);
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(uploaded).toEqual([]);
   });
 });
 
