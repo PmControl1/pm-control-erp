@@ -887,6 +887,7 @@ class UserService:
             has_local_account=has_local_account,
             onboarding_completed=onboarding_completed,
             demo_enabled=seed_demo_enabled() and demo_login_enabled(),
+            registration_open=_registration_open(fresh_install=not has_real_user),
         )
 
     async def desktop_bootstrap(self) -> TokenResponse:
@@ -1671,3 +1672,16 @@ class UserService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
         await self.api_key_repo.deactivate(key_id)
         logger.info("API key revoked: %s", key.key_prefix)
+
+
+def _registration_open(*, fresh_install: bool) -> bool:
+    """Whether :meth:`UserService.register` would accept a self-registration.
+
+    Mirrors its gate: ``closed`` rejects everyone except the very first user of
+    a fresh install, who bootstraps the admin account. The other modes accept
+    the request (possibly pending verification or approval).
+    """
+    from app.config import get_settings
+
+    mode = getattr(get_settings(), "registration_mode", "open") or "open"
+    return mode != "closed" or fresh_install

@@ -301,6 +301,34 @@ FURNITURE: dict[str, dict[str, str]] = {
 # language added there changes documents that never asked for it. A
 # catalogue opts in by passing this table as its ``furniture``.
 FORM_FURNITURE: dict[str, dict[str, str]] = {
+    # Bulgarian signature lines use the forms printed on Bulgarian documents
+    # ("Изготвил:", "Проверил:", "Одобрил:").
+    "bg": {
+        "project": "Проект",
+        "project_no": "№ на проекта",
+        "generated_on": "Дата на генериране",
+        "records": "Записи",
+        "currency": "Валута",
+        "status": "Статус",
+        "name": "Име",
+        "signature": "Подпис",
+        "date": "Дата",
+        "signatures": "Подписи",
+        "yes": "Да",
+        "no": "Не",
+        "days_one": "{n} ден",
+        "days_other": "{n} дни",
+        "empty_register": "Няма записи.",
+        "total": "Общо",
+        "signer_title": "Длъжност",
+        "sig_prepared_by": "Изготвил",
+        "sig_checked_by": "Проверил",
+        "sig_approved_by": "Одобрил",
+        "footer_generated": "Генерирано на {timestamp}",
+        "footer_page": "Страница {page} от {total}",
+        "date_format": "%d.%m.%Y",
+        "datetime_format": "%d.%m.%Y %H:%M UTC",
+    },
     "de": {
         "project": "Projekt",
         "project_no": "Projekt-Nr.",

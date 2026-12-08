@@ -52,6 +52,8 @@ export interface EvidenceEntry {
   occurred_at: string | null;
   actor_id: string | null;
   summary: string;
+  /** For an activity-log entry, what was acted upon (``boq``, ``rfi``). */
+  entity_type?: string;
 }
 
 export interface EvidenceSection {

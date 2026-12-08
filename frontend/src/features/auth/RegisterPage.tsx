@@ -34,6 +34,24 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [langOpen, setLangOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
+  // With REGISTRATION_MODE=closed the server refuses every sign-up (AUD-081):
+  // say so up front instead of a form that ends in a 403. Only an explicit
+  // false from the public first-run probe closes it.
+  const [registrationOpen, setRegistrationOpen] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/v1/auth/first-run', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? (res.json() as Promise<{ registration_open?: boolean }>) : null))
+      .then((status) => {
+        if (!cancelled && status && status.registration_open === false) setRegistrationOpen(false);
+      })
+      .catch(() => {
+        /* keep the form: the server still decides on submit */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -253,6 +271,18 @@ export function RegisterPage() {
               </p>
             </div>
 
+            {!registrationOpen ? (
+              <div
+                className="rounded-lg border border-border-light bg-surface-secondary px-4 py-3 text-sm text-content-secondary"
+                data-testid="register-closed"
+                role="status"
+              >
+                {t('auth.registration_closed_notice', {
+                  defaultValue:
+                    'Accounts on this workspace are created by an administrator. Ask yours to invite you, then sign in.',
+                })}
+              </div>
+            ) : (
             <form onSubmit={handleSubmit} className="space-y-3" aria-label={t('auth.register', 'Create account')}>
               <div className="animate-stagger-in" style={{ animationDelay: '260ms' }}>
                 <Input
@@ -461,6 +491,7 @@ export function RegisterPage() {
                 </Button>
               </div>
             </form>
+            )}
 
             <div className="mt-4 border-t border-border-light pt-3.5 animate-stagger-in" style={{ animationDelay: '460ms' }}>
               <p className="text-center text-xs text-content-secondary">

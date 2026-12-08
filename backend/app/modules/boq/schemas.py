@@ -1427,6 +1427,10 @@ class TemplateInfo(BaseModel):
     icon: str
     section_count: int
     position_count: int
+    avg_cost_per_m2: float = 0.0
+    """The template's cost per m2 of gross floor area: the sum of
+    ``qty_factor * rate`` over its positions, which is what one m2 of a BOQ
+    built from it costs. The template picker shows it as the benchmark."""
 
 
 class BOQFromTemplateRequest(BaseModel):

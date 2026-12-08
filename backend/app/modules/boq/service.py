@@ -8789,6 +8789,11 @@ class BOQService:
         for template_id, tpl in TEMPLATES.items():
             section_count = len(tpl["sections"])
             position_count = sum(len(sec["positions"]) for sec in tpl["sections"])
+            per_m2 = sum(
+                float(pos.get("qty_factor", 0) or 0) * float(pos.get("rate", 0) or 0)
+                for sec in tpl["sections"]
+                for pos in sec["positions"]
+            )
             result.append(
                 TemplateInfo(
                     id=template_id,
@@ -8797,6 +8802,7 @@ class BOQService:
                     icon=tpl["icon"],
                     section_count=section_count,
                     position_count=position_count,
+                    avg_cost_per_m2=round(per_m2, 2),
                 )
             )
         return result
