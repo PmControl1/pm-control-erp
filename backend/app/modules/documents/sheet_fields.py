@@ -187,8 +187,22 @@ def compare_revisions(a: str | None, b: str | None) -> int | None:
 # Two independent signals mark where the next field begins. A run of two or more
 # spaces is the column gap. A following label is the field name itself, and the
 # label carries no internal space so that "AS NOTED" is not mistaken for one.
-_FIELD_LABEL_BREAK = re.compile(r"(?<![ \t])[ \t]+(?=[A-Za-z][A-Za-z.]{0,14}[ \t]*[:=])")
+#
+# The label break is found in two steps rather than one ``[ \t]+(?=label)``
+# search: that search retries the label at every offset inside a long run of
+# blanks, which is quadratic on padded text. Matching each blank run once and
+# testing for a label only where the run ends keeps it linear.
+_BLANK_RUN = re.compile(r"[ \t]+")
+_FIELD_LABEL_AHEAD = re.compile(r"[A-Za-z][A-Za-z.]{0,14}[ \t]*[:=]")
 _COLUMN_GAP_BREAK = re.compile(r"[ \t]{2,}")
+
+
+def _field_label_break(value: str) -> int | None:
+    """Where the blank run before the next ``LABEL:`` starts, or None."""
+    for run in _BLANK_RUN.finditer(value):
+        if _FIELD_LABEL_AHEAD.match(value, run.end()):
+            return run.start()
+    return None
 
 
 def _trim_title_block_value(value: str, *, cut_on_column_gap: bool) -> str:
@@ -205,7 +219,8 @@ def _trim_title_block_value(value: str, *, cut_on_column_gap: bool) -> str:
     Returns:
         The value up to the first break, stripped.
     """
-    cuts = [m.start() for m in (_FIELD_LABEL_BREAK.search(value),) if m is not None]
+    label = _field_label_break(value)
+    cuts = [label] if label is not None else []
     if cut_on_column_gap:
         gap = _COLUMN_GAP_BREAK.search(value)
         if gap is not None:

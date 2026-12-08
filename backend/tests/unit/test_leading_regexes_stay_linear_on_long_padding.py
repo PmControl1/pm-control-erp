@@ -27,12 +27,11 @@ def test_demo_read_only_classifier_on_long_whitespace() -> None:
 @pytest.mark.parametrize(
     ("pattern", "head", "pad", "tail"),
     [
-        ("_FIELD_LABEL_BREAK", "a", "\t", ""),
         ("_NUMBER_LABEL", "dwg", "\t", ""),
         ("_DATE", "date", "\t", ""),
         ("_LEADING_ZEROS", "", "0", "x"),
     ],
-    ids=["field-break", "number-label", "date", "leading-zeros"],
+    ids=["number-label", "date", "leading-zeros"],
 )
 def test_sheet_field_patterns_on_long_padding(pattern: str, head: str, pad: str, tail: str) -> None:
     regex = getattr(sheet_fields, pattern)
@@ -43,4 +42,19 @@ def test_sheet_field_patterns_on_long_padding(pattern: str, head: str, pad: str,
 def test_sheet_field_patterns_still_read_labels() -> None:
     assert sheet_fields._NUMBER_LABEL.search("DWG NO.: A-101").group("value") == "A-101"
     assert sheet_fields._DATE.search("Datum : 12.03.2024").group("a") == "12"
-    assert sheet_fields._FIELD_LABEL_BREAK.search("Title  Scale: 1").start() == 5
+    assert sheet_fields._field_label_break("Title  Scale: 1") == 5
+    assert sheet_fields._field_label_break("AS NOTED") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a" + "\t" * 50_000,
+        "a " + "\t" * 50_000 + "b",
+        "a\tb" * 25_000,
+        ("x " + "Scale" + "\t" * 20) * 2_500,
+    ],
+    ids=["one-run", "run-then-word", "many-short-runs", "near-labels"],
+)
+def test_the_field_label_break_is_linear_on_padded_text(text: str) -> None:
+    _timed(sheet_fields._field_label_break, text)
