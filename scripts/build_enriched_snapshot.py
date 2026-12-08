@@ -203,7 +203,7 @@ def _build_passage_text(payload: dict[str, Any]) -> str:
         {collection_name}, {material_class}, {ifc_class},
         {category_type}, {installation_method}, {construction_stage},
         {ost_category}, {uniformat_group}, {unit_type} ({rate_unit}),
-        {MasterFormat label}, {csi_division}.
+        {division label}, {csi_division}.
 
     Synthesis rules:
     - Empty/None fields are skipped (no em-dash spam).
@@ -211,9 +211,9 @@ def _build_passage_text(payload: dict[str, Any]) -> str:
     - PascalCase / CamelCase identifier-style strings (``ReinforcedConcrete``,
       ``IfcSlab``, ``OST_Walls``) split on capital boundaries so BGE-M3's
       sparse channel sees discrete word tokens.
-    - ``masterformat_division`` is mapped to its human label
-      (``"03 30 00"`` → ``"MasterFormat 03 30 00 Concrete"``) so the
-      cross-encoder picks up the discipline keyword.
+    - ``masterformat_division`` is mapped to our own scope description
+      (``"03 30 00"`` → ``"Division 03 30 00 Cast-in-place and precast
+      concrete work"``) so the cross-encoder picks up the discipline keywords.
     - Field order is "most semantic first" so an early-truncated passage
       still carries the strongest signal (BGE encoder defaults truncate
       at 8192 tokens; we're nowhere near that, but the order is good
@@ -301,7 +301,7 @@ def _build_passage_text(payload: dict[str, Any]) -> str:
     elif rate_unit:
         parts.append(str(rate_unit))
 
-    # 11. MasterFormat + label — discipline keyword. See _mf_label.
+    # 11. Division code + scope description — discipline keywords. See _mf_label.
     mf = payload.get("masterformat_division")
     if mf:
         parts.append(_mf_label(str(mf)))
