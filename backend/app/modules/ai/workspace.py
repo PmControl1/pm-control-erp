@@ -88,7 +88,7 @@ def public_error(message: str | None) -> str | None:
     messages. Workspace users get operational status; the owner diagnoses the
     provider through the protected workspace connection test and server logs.
     """
-    if not message or _current is None:
+    if not message or _current is None or message in _PUBLIC_MESSAGES:
         return message
     return PUBLIC_AI_ERROR
 
@@ -236,6 +236,30 @@ async def is_owner_user(session: AsyncSession, user_id: str | uuid.UUID) -> bool
 
     user = await session.get(User, uid)
     return bool(user and user.is_active and user.deleted_at is None and _resolve_role(user.role) == Role.ADMIN)
+
+
+async def may_see_runtime(session: AsyncSession, user_id: str | uuid.UUID | None) -> bool:
+    """Whether this caller may be told which provider and model serve them.
+
+    Without Workspace AI each user brings their own provider, so the answer is
+    theirs to see. Under Workspace AI the choice is the owner's, and nobody
+    else is shown it, in a response or in anything stored for others to read.
+    """
+    if _current is None:
+        return True
+    return user_id is not None and await is_owner_user(session, user_id)
+
+
+#: Shown instead of a configuration hint when the workspace model cannot do
+#: what was asked. Names no provider or model, and sends the reader to the
+#: person who can change it.
+WORKSPACE_NO_VISION = (
+    "The workspace AI model cannot read images. Ask your workspace administrator to choose a vision-capable model."
+)
+
+#: Messages written for workspace users, which :func:`public_error` passes on
+#: as they are instead of replacing them with :data:`PUBLIC_AI_ERROR`.
+_PUBLIC_MESSAGES: frozenset[str] = frozenset({PUBLIC_AI_ERROR, WORKSPACE_NO_VISION})
 
 
 # ── System prompt ────────────────────────────────────────────────────────────

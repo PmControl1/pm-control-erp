@@ -38,6 +38,7 @@ from app.dependencies import (
     check_ai_rate_limit,
     verify_project_access,
 )
+from app.modules.ai import workspace
 from app.modules.clash.models import ClashResult, ClashRun
 from app.modules.clash_ai_triage.models import ClashTriageResult
 from app.modules.clash_ai_triage.prompts import (
@@ -101,14 +102,18 @@ async def _project_ids_for_clashes(session: AsyncSession, clash_ids: list[uuid.U
     return {cid: pid for cid, pid in rows}
 
 
-def _to_response(row: ClashTriageResult) -> TriageResultResponse:
-    """Adapt a persisted row into the wire response shape."""
+def _to_response(row: ClashTriageResult, *, show_model: bool = True) -> TriageResultResponse:
+    """Adapt a persisted row into the wire response shape.
+
+    ``show_model`` is False for everyone but the owner under Workspace AI,
+    whose choice of model is not shown to anyone else (AUD-102).
+    """
     return TriageResultResponse(
         id=row.id,
         subject_type=row.subject_type,  # type: ignore[arg-type]
         subject_id=row.subject_id,
         clash_id=row.clash_id,
-        model_name=row.model_name,
+        model_name=row.model_name if show_model else "",
         prompt_version=row.prompt_version,
         category=row.category,  # type: ignore[arg-type]
         confidence=float(row.confidence),
@@ -158,7 +163,7 @@ async def triage_clash(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ClashTriageUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return _to_response(row)
+    return _to_response(row, show_model=await workspace.may_see_runtime(session, user_id))
 
 
 # ── POST /batch - fan-out triage ────────────────────────────────────────────
@@ -219,7 +224,8 @@ async def triage_batch(
         )
     except ClashTriageUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return [_to_response(r) for r in rows]
+    show_model = await workspace.may_see_runtime(session, user_id)
+    return [_to_response(r, show_model=show_model) for r in rows]
 
 
 # ── GET /clashes/{clash_id}/history ────────────────────────────────────────
@@ -242,8 +248,9 @@ async def list_history(
     project_id = await _project_id_for_clash(session, clash_id)
     await verify_project_access(project_id, user_id, session)
     rows, total = await service.list_history(clash_id, page=page, page_size=page_size)
+    show_model = await workspace.may_see_runtime(session, user_id)
     return TriageHistoryPage(
-        items=[_to_response(r) for r in rows],
+        items=[_to_response(r, show_model=show_model) for r in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -326,4 +333,4 @@ async def replay(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ClashTriageUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return _to_response(row)
+    return _to_response(row, show_model=await workspace.may_see_runtime(session, user_id))
