@@ -230,12 +230,12 @@ async def list_tags_for_files(
         kind, sep, file_id = item.strip().partition(":")
         if not sep or not kind or not file_id:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="files is kind:file_id, comma-separated"
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="files is kind:file_id, comma-separated"
             )
         pairs.append((kind, file_id))
     if len(pairs) > BY_FILES_MAX:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"At most {BY_FILES_MAX} files per call"
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"At most {BY_FILES_MAX} files per call"
         )
     return await tags_for_files(session, project_id, pairs)
 
