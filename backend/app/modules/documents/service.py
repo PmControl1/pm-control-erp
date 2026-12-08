@@ -269,7 +269,17 @@ ALLOWED_IMAGE_TYPES = {
 }
 # Names a desktop would run. The list lives with the signature check so an
 # archive member is judged by the same names as a top-level upload.
-BLOCKED_EXTENSIONS = set(EXECUTABLE_EXTENSIONS)
+#
+# And names a web server would run (AUD-099, AUD-126). Nothing in this stack
+# executes PHP, ASP or CGI, but the files sit in a directory an operator can
+# put behind another web server, and no drawing, contract or photo is ever
+# named ``.php``. ``shell.php.png`` and ``shell.php.pdf`` were accepted while
+# two comments below said they were refused.
+SERVER_SCRIPT_EXTENSIONS = frozenset(
+    {".php", ".php3", ".php4", ".php5", ".php7", ".phtml", ".phar", ".asp", ".aspx", ".jsp", ".jspx", ".cgi"}
+)
+# Not ``.pl``: Perl's, but also the language tag in ``manual.pl.pdf``.
+BLOCKED_EXTENSIONS = set(EXECUTABLE_EXTENSIONS) | SERVER_SCRIPT_EXTENSIONS
 
 
 async def _hold_upload(file: UploadFile, *, max_bytes: int | None = None) -> tuple[Path, int]:
@@ -315,9 +325,9 @@ def _blocked_extension_segment(name: str) -> str | None:
     extension, so a double-extension payload slips through (A-DOC-10).
     This scans **every** dotted segment so a blocked executable/script
     extension anywhere in the name is caught (``x.exe.pdf`` → ``.exe``,
-    ``run.bat.png`` → ``.bat``). ``.php`` is intentionally NOT blocked
-    (no PHP runtime in this stack); the magic-byte gate + UUID-prefixed
-    storage cover the residual content risk.
+    ``run.bat.png`` → ``.bat``, ``shell.php.png`` → ``.php``). Server-side
+    script names are blocked as well as desktop executables (see
+    ``SERVER_SCRIPT_EXTENSIONS``).
 
     It deliberately only flags segments that are in ``BLOCKED_EXTENSIONS``
     - ordinary multi-dot filenames (``drawing.v2.dwg``,
