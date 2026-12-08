@@ -1165,6 +1165,7 @@ class ChangeOrderService:
                     _draft_prompt(source_kind, source_text, resolved_currency),
                     model=model,
                     max_tokens=1500,
+                    memory_for=user_id,
                 )
                 data = extract_json(text)
                 if isinstance(data, dict):

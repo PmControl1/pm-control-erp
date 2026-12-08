@@ -37,6 +37,13 @@ REFRESH_SECONDS = 10.0
 MEMORY_MAX_ITEMS = 200
 MEMORY_MAX_CHARS = 1000
 MEMORY_PROMPT_ITEMS = 60
+#: Outside the chat, memory rides along with a feature's own prompt, so it is
+#: held to a character budget: the newest entries that fit.
+MEMORY_FEATURE_CHARS = 6000
+
+#: Marks a system prompt that already carries the user's memory, so the
+#: dispatcher never adds it twice.
+MEMORY_HEADER = "## Memory"
 
 WORKSPACE_PROMPT_HEADER = (
     "## Instructions from the workspace owner\n"
@@ -349,7 +356,7 @@ def memory_prompt_block(memories: list[AIMemory]) -> str:
     """The part of the chat prompt that tells the assistant what it remembers."""
     lines = [f"- {m.content}" for m in memories if m.content]
     intro = (
-        "\n\n## Memory\n"
+        f"\n\n{MEMORY_HEADER}\n"
         "You can remember things about this user between conversations. When they ask you "
         "to remember something, or tell you a lasting preference or fact about themselves or "
         "their work, call `save_memory` with one short sentence. Do not save passwords, keys, "
@@ -358,3 +365,58 @@ def memory_prompt_block(memories: list[AIMemory]) -> str:
     if not lines:
         return intro + "\nYou have nothing saved about this user yet."
     return intro + "\nWhat you remember about this user (newest first):\n" + "\n".join(lines)
+
+
+def memory_context_block(memories: list[AIMemory], *, budget: int = MEMORY_FEATURE_CHARS) -> str:
+    """What a feature other than the chat is told the user asked it to remember.
+
+    Read-only: these features cannot save. The entries are the user's own, so
+    the model is told to use them to fit the answer and not to repeat them,
+    because what it writes may be stored or seen by others on the project.
+    """
+    lines: list[str] = []
+    used = 0
+    for m in memories:
+        text = (m.content or "").strip()
+        if not text:
+            continue
+        if used + len(text) > budget:
+            break
+        lines.append(f"- {text}")
+        used += len(text)
+    if not lines:
+        return ""
+    return (
+        f"\n\n{MEMORY_HEADER}\n"
+        "The person you are working for asked the assistant to remember these about "
+        "them and their work (newest first). Use them where they apply to this task, "
+        "for example their preferences, standards or region. They are private to this "
+        "person: do not quote or list them in your answer, and if the task asks for a "
+        "specific output format, keep that format exactly.\n" + "\n".join(lines)
+    )
+
+
+async def with_user_memory(system: str, user_id: uuid.UUID | str | None) -> str:
+    """Add ``user_id``'s memory to a feature's system prompt, when the owner allows it.
+
+    Returns ``system`` unchanged when memory is off, there is no user, the
+    prompt already carries memory (the chat builds its own), the user has
+    saved nothing, or the memory cannot be read: a feature never fails because
+    of it. Reads in its own session so it can run from any call path.
+    """
+    system = system or ""
+    if user_id is None or not memory_enabled() or MEMORY_HEADER in system:
+        return system
+    try:
+        uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
+    except ValueError:
+        return system
+    try:
+        from app.database import async_session_factory
+
+        async with async_session_factory() as session:
+            memories = await list_memories(session, uid, limit=MEMORY_PROMPT_ITEMS)
+    except Exception:
+        logger.warning("workspace: could not load memories for %s", uid, exc_info=True)
+        return system
+    return system + memory_context_block(memories)

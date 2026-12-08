@@ -96,8 +96,13 @@ async def _call_ai_logged(
     system: str,
     prompt: str,
     max_tokens: int,
+    memory_for: str | None = None,
 ) -> str:
     """Wrap ``call_ai`` with cache + structured cost/outcome logging.
+
+    ``memory_for`` adds that user's saved memory to the system prompt before
+    the cache key is taken, so an answer shaped by one person's memory is
+    never served from the cache to someone else.
 
     Logs one record per call with provider, model, operation, tokens used,
     duration, and cache_hit/error flags so an operator can chart LLM spend.
@@ -105,7 +110,9 @@ async def _call_ai_logged(
     try/except → rule-based-fallback path keeps working.
     """
     from app.modules.ai.ai_client import SELF_HOSTED_PROVIDERS, _openai_compat_endpoint, call_ai
+    from app.modules.ai.workspace import with_user_memory
 
+    system = await with_user_memory(system, memory_for)
     credential = api_key or ""
     if provider in SELF_HOSTED_PROVIDERS:
         credential += "|" + _openai_compat_endpoint(provider)
@@ -356,6 +363,7 @@ async def generate_recommendations(
                 system=system,
                 prompt=prompt,
                 max_tokens=2048,
+                memory_for=user_id,
             )
         except Exception:
             logger.warning("LLM call failed, falling back to rule-based", exc_info=True)
@@ -410,6 +418,7 @@ async def explain_gap(
                 system=system,
                 prompt=prompt,
                 max_tokens=1024,
+                memory_for=user_id,
             )
         except Exception:
             logger.warning("LLM gap explanation failed", exc_info=True)
@@ -521,6 +530,7 @@ async def answer_question(
                 system=system,
                 prompt=prompt,
                 max_tokens=1024,
+                memory_for=user_id,
             )
         except Exception:
             logger.warning("LLM question answering failed", exc_info=True)

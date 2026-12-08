@@ -1147,6 +1147,7 @@ async def advisor_chat(
             prompt=user_prompt,
             max_tokens=1500,
             model=model_override,
+            memory_for=user_id,
         )
         answer = text
     except ValueError as exc:
