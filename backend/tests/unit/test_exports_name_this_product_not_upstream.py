@@ -177,7 +177,6 @@ ALLOWED: dict[str, tuple[str, ...]] = {
         "https://pkg.datadrivenconstruction.io/",
         "https://openconstructionerp.com/manifest",
     ),
-    "scripts/export_showcase_snapshot.py": ("@openconstructionerp.com",),
 }
 
 

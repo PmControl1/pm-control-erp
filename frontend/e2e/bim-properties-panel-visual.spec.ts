@@ -14,8 +14,9 @@ const DEMO = { email: 'demo@openconstructionerp.com', password: 'DemoPass1234!' 
 const API = 'http://localhost:8000/api/v1';
 
 // Reuse the cad2data fixture path from q2-verify-all.spec.ts
-const SAMPLES =
-  'C:\\Users\\Artem Boiko\\Downloads\\cad2data-Revit-IFC-DWG-DGN-main\\cad2data-Revit-IFC-DWG-DGN-main\\Sample_Projects\\test';
+// A local copy of the cad2data Sample_Projects/test folder; set
+// OE_CAD_SAMPLES to it before running this spec.
+const SAMPLES = process.env.OE_CAD_SAMPLES ?? '';
 const FIXTURE_IFC = `${SAMPLES}\\Ifc2x3_Duplex_Architecture.ifc`;
 
 async function injectAuth(page: Page): Promise<void> {
