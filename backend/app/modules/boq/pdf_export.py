@@ -129,7 +129,7 @@ _PDF_LABELS: dict[str, dict[str, str]] = {
         "contents": "Раздели / Позиции:",
         "pos": "№",
         "description": "Наименование на СМР",
-        "unit": "Ед. м.",
+        "unit": "Мярка",  # one word: "Ед. м." wrapped in the narrow column (AUD-129)
         "qty": "Кол-во",
         "rate": "Ед. цена",
         "total": "Стойност",
