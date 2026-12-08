@@ -81,7 +81,7 @@ class ResumableUploadService:
         callers without a request layer. ``chunk_size`` defaults to
         :data:`DEFAULT_CHUNK_SIZE` and is clamped into the allowed range.
         """
-        from app.modules.documents.service import _sanitize_filename
+        from app.core.upload_names import display_filename
 
         if total_size <= 0:
             raise HTTPException(
@@ -107,7 +107,12 @@ class ResumableUploadService:
                 ),
             )
 
-        safe_name = _sanitize_filename(filename)
+        # The name people see, as the single-shot upload keeps it (AUD-125):
+        # sanitize_filename turned "Протокол от оглед.pdf" into
+        # "Протокол_от_оглед.pdf", and the document made from the session at
+        # completion inherited that name. The copy on disk still gets the
+        # safe spelling, from the document store.
+        safe_name = display_filename(filename)
         record = ResumableUploadSession(
             project_id=project_id,
             filename=safe_name,

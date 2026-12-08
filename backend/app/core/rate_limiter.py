@@ -174,6 +174,13 @@ approval_limiter = RateLimiter(max_requests=40, window_seconds=60)
 # enough for legitimate batch BIM uploads while rejecting abuse.
 upload_limiter = RateLimiter(max_requests=30, window_seconds=60)
 
+# Plain document uploads and resumable sessions, per user (NEW-2). They shared
+# the 30 above, which is sized for uploads that start a conversion, so a folder
+# of 58 drawings dropped on the file manager had files waiting out 429s for two
+# minutes. A document is stored and indexed, not converted; the per-file size
+# cap and the disk are what bound it.
+document_upload_limiter = RateLimiter(max_requests=120, window_seconds=60)
+
 # Public document share links carry a bcrypt password check and no session, so
 # the link token plus the caller's address is the only thing to count a guesser
 # by. Per-address buckets stop one host, the per-token bucket stops a spread of
