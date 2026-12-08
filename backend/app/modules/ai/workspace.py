@@ -14,8 +14,10 @@ The same module holds the assistant's per-user memory.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
+import re
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -168,17 +170,42 @@ async def stop() -> None:
 def owner_user_ids() -> set[uuid.UUID]:
     """Explicit, immutable account IDs allowed to manage this installation's AI.
 
-    Missing or malformed configuration grants nobody access. Email addresses
-    cannot establish ownership: a staff administrator can erase an account and
+    Missing configuration grants nobody access. Email addresses cannot
+    establish ownership: a staff administrator can erase an account and
     recreate its email address, but cannot choose the new account's UUID.
+
+    Entries are separated by commas or whitespace, and an empty one is not an
+    entry (AUD-107). The whole list used to be dropped when any part of it
+    failed to parse, so a trailing comma, ``", "`` between two IDs, or one
+    mistyped entry left the installation with no owner at all and nobody able
+    to reach the AI settings. A part that is not a UUID can never match an
+    account, so honouring the others grants nothing more; it is skipped and
+    named in the log, once per configured value.
     """
-    raw = os.environ.get("PLATFORM_OWNER_USER_IDS", "").strip()
-    if not raw:
-        return set()
-    try:
-        return {uuid.UUID(part.strip()) for part in raw.split(",")}
-    except ValueError:
-        return set()
+    return set(_parse_owner_ids(os.environ.get("PLATFORM_OWNER_USER_IDS", "")))
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_owner_ids(raw: str) -> frozenset[uuid.UUID]:
+    ids: set[uuid.UUID] = set()
+    rejected = 0
+    for part in re.split(r"[\s,]+", raw.strip()):
+        if not part:
+            continue
+        try:
+            ids.add(uuid.UUID(part))
+        except ValueError:
+            rejected += 1
+    if rejected:
+        # The count only: a mistyped entry can be a fragment of a real ID.
+        logger.warning(
+            "PLATFORM_OWNER_USER_IDS: %d entr%s not an account UUID and grant%s nothing; %d owner ID(s) in effect.",
+            rejected,
+            "y is" if rejected == 1 else "ies are",
+            "s" if rejected == 1 else "",
+            len(ids),
+        )
+    return frozenset(ids)
 
 
 async def is_owner(session: AsyncSession, payload: dict[str, Any]) -> bool:

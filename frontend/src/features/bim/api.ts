@@ -1057,12 +1057,6 @@ export async function fetchBIMDataframeColumnValues(
     .map((r) => ({ value: String(r.value), count: Number(r.count) || 0 })) };
 }
 
-/** @deprecated Use fetchGeometryBlobUrl() instead — this exposes the JWT in the URL. */
-export function getGeometryUrl(modelId: string): string {
-  const token = useAuthStore.getState().accessToken;
-  const base = `/api/v1/bim_hub/models/${encodeURIComponent(modelId)}/geometry/`;
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
-}
 
 /** Upload BIM data (DataFrame + optional geometry file). */
 export async function uploadBIMData(

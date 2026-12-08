@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -35,6 +37,31 @@ _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 def get_request_id() -> str | None:
     """Return the current request's correlation ID, if one is set."""
     return _request_id_var.get()
+
+
+def request_id_of(request: Request) -> str | None:
+    """The correlation ID of ``request``, also where the contextvar is gone.
+
+    AUD-122. ``@app.exception_handler(Exception)`` runs in Starlette's
+    ServerErrorMiddleware, outside every middleware this app adds, so by the
+    time it handles an unhandled exception :class:`RequestIDMiddleware` has
+    already reset the contextvar on the way out. The 500 then carried no
+    ``X-Request-ID`` and its log line said ``request_id=-``: the one response
+    a support request most needs to quote had nothing to quote. The
+    middleware also puts the ID on ``request.state``, which shares the
+    request's scope with the error handler.
+    """
+    return get_request_id() or getattr(request.state, "request_id", None)
+
+
+@contextmanager
+def bound_request_id(request_id: str | None) -> Iterator[None]:
+    """Make ``request_id`` the current one for log lines written inside."""
+    token = _request_id_var.set(request_id)
+    try:
+        yield
+    finally:
+        _request_id_var.reset(token)
 
 
 def _new_request_id() -> str:
@@ -67,6 +94,9 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         request_id = client_id or _new_request_id()
 
         token = _request_id_var.set(request_id)
+        # For the error handler, which runs after the reset below (see
+        # request_id_of).
+        request.state.request_id = request_id
         try:
             response: Response = await call_next(request)
         finally:

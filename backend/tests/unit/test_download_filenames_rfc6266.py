@@ -50,6 +50,8 @@ _HEADER_FILES = [
     "modules/file_transmittals/router.py",
     "modules/projects/router.py",
     "modules/property_dev/router.py",
+    # AUD-128: three bcfzip downloads built the header with an f-string.
+    "modules/bcf/router.py",
 ]
 
 # Files that only build the download name (the header lives in a router above);
