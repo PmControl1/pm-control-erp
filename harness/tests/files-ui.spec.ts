@@ -52,7 +52,9 @@ async function openUpload(page: Page, projectId: string, folder: Exclude<Folder,
   }
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  return dialog.locator('input[type="file"]');
+  // The dialog has a second, folder-picking input (webkitdirectory); these tests
+  // choose files, so they use the file picker.
+  return dialog.locator('input[type="file"]:not([webkitdirectory])');
 }
 
 /** Collect the answers to uploads the page sends to `route`. */
