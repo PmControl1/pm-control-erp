@@ -154,9 +154,11 @@ from app.modules.documents.service import _blocked_extension_segment  # noqa: E4
 @pytest.mark.parametrize(
     "filename,expected",
     [
-        # .php is intentionally NOT in BLOCKED_EXTENSIONS (no PHP runtime in this
-        # stack — the magic-byte gate + UUID-prefixed storage cover residual risk).
-        # Use .vbs instead which IS in the blocklist.
+        # AUD-099/126: server-side script names are blocked too.
+        ("shell.php.png", ".php"),
+        ("shell.php.pdf", ".php"),
+        ("upload.phtml", ".phtml"),
+        ("manual.pl.pdf", None),  # a language tag, not Perl
         ("shell.vbs.png", ".vbs"),  # VBScript injected before real ext
         ("run.bat.jpg", ".bat"),  # BAT script masquerading as JPEG
         ("evil.exe.pdf", ".exe"),  # PE executable as PDF
