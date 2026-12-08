@@ -42,6 +42,7 @@ from app.modules.file_tags.service import (
     list_tags,
     seed_default_tags,
     tags_for_file,
+    tags_for_files,
     unassign_tag,
     update_tag,
 )
@@ -199,6 +200,44 @@ async def list_tags_for_file(
     """Return every tag attached to a single file."""
     await verify_project_access(project_id, user_id, session)
     return await tags_for_file(session, project_id, kind, file_id)
+
+
+#: Files per ``/by-files/`` call. The client sends more in several calls; the
+#: cap keeps the query string well under what a proxy accepts.
+BY_FILES_MAX = 100
+
+
+@router.get(
+    "/by-files/",
+    response_model=dict[str, list[TagResponse]],
+)
+async def list_tags_for_files(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    files: str = Query(..., max_length=BY_FILES_MAX * 80, description="kind:file_id, comma-separated"),
+    _: None = Depends(RequirePermission("file_tags.read")),
+) -> dict[str, list[TagResponse]]:
+    """Tags of many files at once, keyed ``"<kind>:<file_id>"`` (AUD-091).
+
+    The file list used ``/by-file/`` once per row, so opening a folder of 71
+    files sent 60 requests at the same moment. A read, so a GET: it works
+    where writes are refused, such as the read-only demo.
+    """
+    await verify_project_access(project_id, user_id, session)
+    pairs: list[tuple[str, str]] = []
+    for item in files.split(","):
+        kind, sep, file_id = item.strip().partition(":")
+        if not sep or not kind or not file_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="files is kind:file_id, comma-separated"
+            )
+        pairs.append((kind, file_id))
+    if len(pairs) > BY_FILES_MAX:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"At most {BY_FILES_MAX} files per call"
+        )
+    return await tags_for_files(session, project_id, pairs)
 
 
 @router.post(
