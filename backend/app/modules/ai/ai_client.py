@@ -501,7 +501,9 @@ _OPENAI_COMPAT_CONFIG = {
     "openrouter": {
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "model": OPENROUTER_MODEL,
-        "extra_headers": {"HTTP-Referer": "https://openconstructionerp.com"},
+        # OpenRouter credits traffic to the app named here: this product's
+        # source page, not upstream's site.
+        "extra_headers": {"HTTP-Referer": "https://github.com/PmControl1/pm-control-erp"},
     },
     "mistral": {
         "url": "https://api.mistral.ai/v1/chat/completions",

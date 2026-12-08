@@ -2020,10 +2020,12 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description="Open-source modular platform for construction cost estimation",
+        # This product's contact is its source page: upstream's site and
+        # mailbox are not the support desk for this installation (AUD-113).
+        # Upstream's authorship stays in the x-ddc-* provenance fields below.
         contact={
-            "name": "DataDrivenConstruction · OpenConstructionERP",
-            "url": "https://openconstructionerp.com",
-            "email": "info@datadrivenconstruction.io",
+            "name": settings.app_name,
+            "url": settings.source_code_url,
         },
         license_info={
             "name": "AGPL-3.0-or-later · DDC-CWICR-OE-2026",
@@ -2431,9 +2433,9 @@ def create_app() -> FastAPI:
         logger.warning(
             "CORS: wildcard '*' origin is not allowed in production. Set ALLOWED_ORIGINS to your actual domain(s)."
         )
+        # With nothing left, no other origin is let in: upstream's site, the old
+        # fallback here, has no business calling this installation's API.
         cors_origins = [o for o in cors_origins if o != "*"]
-        if not cors_origins:
-            cors_origins = ["https://openconstructionerp.com"]
 
     app.add_middleware(
         CORSMiddleware,

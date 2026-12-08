@@ -52,6 +52,7 @@ from typing import Any
 from sqlalchemy import delete, inspect, or_, select
 
 from app.config import get_settings
+from app.core.pdf_branding import provenance_text
 from app.database import async_session_factory
 from app.modules.backup.graph_scope import derive_backup_graph
 
@@ -517,7 +518,7 @@ async def build_backup(
                 "app": APP_ID,
                 "app_version": get_settings().app_version,
                 "format_version": BACKUP_FORMAT_VERSION,
-                "provenance": ("OpenConstructionERP · DataDrivenConstruction · " + _bk_xtok),
+                "provenance": provenance_text(_bk_xtok),
                 "created_at": now.isoformat(),
                 "created_by": str(user_id),
                 "modules": sorted(record_counts.keys()),

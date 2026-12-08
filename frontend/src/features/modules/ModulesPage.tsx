@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
+import { BRAND_NAME, TEST_BUILD, UPSTREAM_PROMPTS_ENABLED } from '@/shared/brand';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1813,7 +1813,9 @@ function MarketplaceCard({ module: mod, index, isInstalling, onInstall, isDemoIn
         <div className="min-w-0 flex-1">
           <span className="text-sm font-semibold text-content-primary truncate block">{mod.name}</span>
           <div className="mt-0.5 flex items-center gap-1.5 text-2xs text-content-tertiary">
-            {(!TEST_BUILD || mod.author !== 'OpenConstructionERP Core Team') && (
+            {/* The product's own modules need no byline; the server names
+                them after the product rather than upstream's team (AUD-082). */}
+            {mod.author && mod.author !== BRAND_NAME && (
               <>
                 <span>{mod.author}</span>
                 <span className="text-border">|</span>
