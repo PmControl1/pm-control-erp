@@ -274,9 +274,9 @@ def _document(buffer: io.BytesIO, title: str, *, letterhead_on_first_page: bool 
         meta = {
             "author": "PM Project Management",
             "subject": "Tender decision · DDC-CWICR-OE",
-            "creator": "OpenConstructionERP · DataDrivenConstruction",
-            "producer": "PM Project Management / reportlab · datadrivenconstruction.io",
-            "keywords": "DDC-CWICR-OE-2026,OpenConstructionERP,Tendering,DataDrivenConstruction",
+            "creator": "PM Project Management",
+            "producer": "PM Project Management / reportlab",
+            "keywords": "DDC-CWICR-OE-2026,PM Project Management,Tendering",
         }
     doc = BaseDocTemplate(
         buffer,

@@ -158,7 +158,8 @@ _MAX_SOURCE_ZOOM = 14
 _NATURAL_EARTH_MAX_ZOOM = 6
 
 _TILE_HEADERS = {
-    "User-Agent": "OpenConstructionERP/1.0 (+https://openconstructionerp.com)",
+    # Tile servers ask clients to identify themselves; this product, not upstream.
+    "User-Agent": "PM-Project-Management/1.0 (+https://github.com/PmControl1/pm-control-erp)",
     "Accept": "*/*",
 }
 

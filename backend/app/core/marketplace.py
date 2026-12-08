@@ -63,7 +63,8 @@ class MarketplaceModule:
 # ---------------------------------------------------------------------------
 
 _DDC = "Data Driven Construction"
-_OE = "OpenConstructionERP Core Team"
+# Packs this product ships; upstream is credited on the About page.
+_OE = "PM Project Management"
 
 # Only product-market stock data is offered here. The shared registries and
 # import engines still resolve historical records and customer-supplied data.
