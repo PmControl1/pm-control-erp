@@ -428,6 +428,13 @@ dev = [
     # (tests/unit/test_gaeb_export_xsd.py validates exported X83/X84 against the
     # official GAEB schema). Test-only; the runtime XML path uses defusedxml.
     "lxml>=5.0.0",
+    # The unit suites import these, and CI installs only this extra: without
+    # them the Qdrant adapter, EAC JSON Schema and SARIF tests skipped on every
+    # push (AUD-063). tests/_import_skips.py now fails a CI run that skips on a
+    # package nobody chose to leave out. qdrant-client keeps the range the
+    # [semantic-clients] extra declares.
+    "jsonschema>=4.23,<5",
+    "qdrant-client>=1.12.0,<2",
     # Pinned exactly: the CI "ruff format --check" gate compares against the
     # formatter's output, which can shift between ruff releases. A floating
     # spec let CI pick a newer ruff than contributors ran locally, so formatted

@@ -97,6 +97,9 @@ jobs:
       # tests/known_failures.txt with their reasons (tests/_known_failures.py):
       # they run as expected failures, and one that starts passing fails the
       # run until its line is removed, so the list only shrinks.
+      # tests/_import_skips.py fails the run when a test skips only because a
+      # package is not installed (AUD-063): add it to the dev extra, or give
+      # the skip a reason naming the extra CI goes without.
       - name: Unit, module and app tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
@@ -104,7 +107,7 @@ jobs:
           DATABASE_SYNC_URL: postgresql+psycopg2://oe:oe@localhost:5432/openconstructionerp_test
         run: >-
           pytest tests/unit tests/modules app -q -ra --durations=15
-          -p tests._known_failures
+          -p tests._known_failures -p tests._import_skips
           --timeout=300 --timeout-method=signal
           --splits 6 --group ${{ matrix.shard }}
 
