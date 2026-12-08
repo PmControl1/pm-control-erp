@@ -1614,15 +1614,19 @@ export default function App() {
         {/* EAC v2 (RFC 35) — block editor primitives preview, dev-only.
             Both the demo page and the orphan block-editor route are
             gated to admins so a regular customer can't stumble into the
-            unfinished editor by URL. */}
-        <Route
-          path="/eac/demo"
-          element={
-            <AdminOnly>
-              <P title="EAC Block Primitives"><EacDemoPage /></P>
-            </AdminOnly>
-          }
-        />
+            unfinished editor by URL. The primitives gallery is a developer
+            surface in English: a production build leaves it out, so an
+            admin working in another language never lands on it. */}
+        {import.meta.env.DEV && (
+          <Route
+            path="/eac/demo"
+            element={
+              <AdminOnly>
+                <P title="EAC Block Primitives"><EacDemoPage /></P>
+              </AdminOnly>
+            }
+          />
+        )}
         <Route
           path="/eac/blocks/:eacId"
           element={
@@ -1633,15 +1637,19 @@ export default function App() {
         />
 
         {/* Styles Lab — design exploration, internal; admin-only so the
-            design system playground doesn't bleed into the customer UX. */}
-        <Route
-          path="/styles-lab"
-          element={
-            <AdminOnly>
-              <P title="Styles Lab"><StylesLabPage /></P>
-            </AdminOnly>
-          }
-        />
+            design system playground doesn't bleed into the customer UX, and
+            left out of production builds: its samples are English and
+            Russian placeholder copy, not product screens. */}
+        {import.meta.env.DEV && (
+          <Route
+            path="/styles-lab"
+            element={
+              <AdminOnly>
+                <P title="Styles Lab"><StylesLabPage /></P>
+              </AdminOnly>
+            }
+          />
+        )}
 
         {/* 18-Modules Wave — Field Operations */}
         <Route path="/service" element={<P title="Service & Maintenance"><ServicePage /></P>} />
