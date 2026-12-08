@@ -179,7 +179,7 @@ CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port
 # build it has no use for. It still has to precede the COPY --from below.
 # Use the same Node 24 major as PM CI. Pin the minor so a floating image tag
 # does not change the bundled npm without a review.
-FROM node:24.22-alpine AS frontend-build
+FROM node:26.14-alpine AS frontend-build
 
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
