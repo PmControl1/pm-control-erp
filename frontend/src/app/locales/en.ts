@@ -9148,6 +9148,8 @@ const resource = {
     "onboarding.step5.description": "Toggle between Simple mode (essential tools) and Advanced mode (all features including tendering and scheduling).",
     "project_intelligence.ai.cost_advisor_title": "Cost Intelligence Advisor",
     "project_intelligence.ai_not_configured_desc": "Connect an AI provider (Anthropic Claude, OpenAI, or Google Gemini) to get personalized, context-aware recommendations for your project. Without AI, you still see rule-based analysis below.",
+    "project_intelligence.ai_workspace_unavailable_desc": "The workspace AI did not answer this time. You still see the rule-based analysis below. If this keeps happening, tell your workspace administrator.",
+    "project_intelligence.ai_workspace_unavailable_title": "AI recommendations unavailable right now",
     "project_intelligence.ai_not_configured_title": "AI provider not connected",
     "project_intelligence.analytics.cost_drivers": "Cost drivers",
     "project_intelligence.analytics.cost_drivers_sub": "Top 5 line items by total cost",
@@ -13047,6 +13049,7 @@ const resource = {
     "changeorders.ai_create": "Create change order",
     "changeorders.ai_created": "Change order created from draft",
     "changeorders.ai_by": "Drafted by AI ({{p}})",
+    "changeorders.ai_by_workspace": "Drafted by AI",
     "changeorders.ai_heuristic": "Offline heuristic draft",
     "changeorders.ai_confidence": "Confidence",
     "changeorders.ai_lines": "Suggested line items",
@@ -16493,6 +16496,8 @@ const resource = {
     "chat.panel.no_ai_banner.body": "Add your AI provider key in Settings → AI to enable chat.",
     "chat.panel.no_ai_banner.cta_configure": "Open Settings",
     "chat.panel.no_ai_banner.cta_skip": "Not now",
+    "chat.panel.no_ai_banner.workspace_body": "The workspace AI is not reachable. Ask your workspace administrator to check the AI setup.",
+    "chat.panel.no_ai_banner.workspace_title": "AI is not available right now",
 
     // Friendly error card (replaces inline plain-text errors)
     "chat.panel.error_card.api_key": "Add your AI provider key in Settings → AI to enable chat.",

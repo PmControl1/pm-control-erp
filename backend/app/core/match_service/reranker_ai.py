@@ -167,19 +167,28 @@ async def rerank_top_k(
         logger.debug("rerank skipped: estimated cost exceeds cap")
         return candidates, 0.0
 
-    if ai_settings is None:
+    from app.modules.ai import workspace
+
+    # Under Workspace AI nobody has personal settings and the owner's provider
+    # serves every caller, so missing settings are no reason to skip (AUD-105).
+    if ai_settings is None and workspace.current() is None:
         return candidates, 0.0
 
     try:
-        from app.modules.ai.ai_client import call_ai, resolve_provider_and_key
+        from app.modules.ai.ai_client import call_ai, resolve_provider_and_key, resolve_provider_key_model
     except ImportError:  # pragma: no cover - defensive
         return candidates, 0.0
 
+    model: str | None = None
     try:
-        provider, api_key = resolve_provider_and_key(
-            ai_settings,
-            preferred_model=RERANK_MODEL_HINT,
-        )
+        if workspace.current() is not None:
+            # The workspace model, not the provider's built-in default.
+            provider, api_key, model = resolve_provider_key_model(ai_settings)
+        else:
+            provider, api_key = resolve_provider_and_key(
+                ai_settings,
+                preferred_model=RERANK_MODEL_HINT,
+            )
     except ValueError:
         return candidates, 0.0
 
@@ -192,6 +201,7 @@ async def rerank_top_k(
             system=_SYSTEM_PROMPT,
             prompt=prompt,
             max_tokens=RERANK_MAX_TOKENS,
+            model=model,
         )
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("rerank LLM call failed: %s", exc)

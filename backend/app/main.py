@@ -106,7 +106,7 @@ from app.core.self_upgrade import (
     runtime_upgrade_enabled,
     runtime_upgrade_refusal,
 )
-from app.dependencies import RequireRole, get_current_user_id, rls_request_context
+from app.dependencies import RequireRole, get_current_user_id, get_current_user_payload, rls_request_context
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -4103,6 +4103,7 @@ def create_app() -> FastAPI:
         demo_id: str,
         force: bool = False,
         _user_id: str = Depends(get_current_user_id),
+        payload: dict[str, Any] = Depends(get_current_user_payload),
     ) -> dict[str, Any]:
         """Install a demo project with full BOQ, Schedule, Budget, and Tendering data.
 
@@ -4114,6 +4115,13 @@ def create_app() -> FastAPI:
         from app.core.demo_seed import seed_demo_enabled
         from app.core.market_profile import MARKET_DEMO_IDS
         from app.database import async_session_factory
+
+        if force:
+            # ``force`` deletes the demo and builds it again, which is what
+            # uninstall does, so it takes the same admin gate (AUD-077). A
+            # plain install stays open to the team, as onboarding's
+            # /onboarding/provision is: it adds a demo and never removes one.
+            await RequireRole("admin")(payload)
 
         if not seed_demo_enabled():
             from fastapi import HTTPException

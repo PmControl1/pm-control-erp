@@ -345,7 +345,6 @@
     "backend/app/core/partner_pack/router.py::GET /by-slug/{slug}",
     "backend/app/core/processes/router.py::GET /{process_id}/logs",
     "backend/app/core/processes/router.py::POST /{process_id}/{action}",
-    "backend/app/main.py::POST /api/demo/install/{demo_id}",
     "backend/app/modules/accommodation/router.py::DELETE /charges/{charge_id}",
     "backend/app/modules/accommodation/router.py::DELETE /{accommodation_id}",
     "backend/app/modules/accommodation/router.py::GET /",
