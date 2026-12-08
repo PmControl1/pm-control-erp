@@ -16,13 +16,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const req = createRequire(
-  'file:///C:/Users/Artem%20Boiko/Desktop/CodeProjects/ERP_26030500/frontend/package.json',
-);
-const { chromium } = req('playwright');
-
 // The repository root: this script lives in scripts/.
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Playwright comes from the frontend's dependencies.
+const req = createRequire(path.join(REPO, 'frontend', 'package.json'));
+const { chromium } = req('playwright');
 const README = path.join(REPO, 'README.md');
 const OUTDIR = path.join(REPO, 'docs', 'readme-diagrams');
 
