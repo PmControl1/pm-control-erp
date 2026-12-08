@@ -35,11 +35,12 @@ async def test_the_upload_route_checks_the_folder_the_file_is_filed_in(monkeypat
     asked_about: list[tuple[str, str | None]] = []
 
     async def _member(*_args, **_kwargs) -> None:
-        return None
+        pass
 
-    async def _access(_session, *, project_id, user_id, scope_kind, scope_path):
+    async def _access(_session, *, project_id, user_id, scope_kind, scope_path) -> str | None:
         asked_about.append((scope_kind, scope_path))
-        return None  # no write access: the route stops with 404 here
+        no_role: str | None = None  # no write access: the route stops with 404 here
+        return no_role
 
     monkeypatch.setattr(documents_router, "_verify_project_membership_or_404", _member)
     monkeypatch.setattr(folders, "folder_access_for", _access)
