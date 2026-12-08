@@ -160,7 +160,14 @@ COUNTRY_TO_STANDARD: Mapping[str, str] = MappingProxyType(
         # article under its own key and is classified against DIN 276. It
         # had no entry and fell through to the default with a warning.
         "GR": "din276",
-        "BG": "din276",
+        # Bulgaria: no cost classification. A Bulgarian КСС is grouped by kind
+        # of work (подготвителни, земни, кофражни ... инсталации), and its own
+        # sections are the structure; there is no national cost-group code to
+        # file the lines under. This read din276 until 2026-12, which made the
+        # country nudge ask every Bulgarian bill for DIN 276 cost groups
+        # (AUD-055). The empty value is a row, not a gap: see resolve_standard.
+        # A project can still name a standard explicitly.
+        "BG": "",
         "HR": "din276",
         "SI": "din276",
         "RS": "din276",
@@ -432,8 +439,11 @@ class StandardResolution:
         country: ISO 3166-1 alpha-2 the region reduced to, or ``None``
             when nothing matched.
         source: ``"explicit"`` when the project named the standard
-            itself, ``"region"`` when the region matched a country, and
-            ``"default"`` when neither did and the caller is holding
+            itself, ``"region"`` when the region matched a country,
+            ``"none"`` when it matched a country that uses no cost
+            classification (``standard`` is then only the order a section
+            path falls back through, not an answer about the project), and
+            ``"default"`` when nothing matched and the caller is holding
             :data:`DEFAULT_CLASSIFICATION_STANDARD`.
     """
 
@@ -558,7 +568,8 @@ def standard_for_country(country: str | None) -> str | None:
         country: Alpha-2 country code, any casing.
 
     Returns:
-        The standard slug, or ``None`` when the country has no entry.
+        The standard slug; ``""`` for a country that deliberately uses no
+        cost classification (Bulgaria); ``None`` when the country has no entry.
     """
     return COUNTRY_TO_STANDARD.get((country or "").upper().strip())
 
@@ -616,6 +627,10 @@ def resolve_standard(
     standard = standard_for_country(country)
     if country and standard:
         return StandardResolution(standard=standard, country=country, source="region")
+    if country and standard == "":
+        # The country's row says it uses no cost classification. That is an
+        # answer, so nothing is logged; the default only orders the fallback.
+        return StandardResolution(standard=DEFAULT_CLASSIFICATION_STANDARD, country=country, source="none")
 
     _report_default(_canonical_token(region), region)
     return StandardResolution(standard=DEFAULT_CLASSIFICATION_STANDARD, country=None, source="default")
@@ -626,7 +641,7 @@ def _build_known_standards() -> tuple[str, ...]:
     ordered = list(LEGACY_STANDARDS)
     seen = set(ordered)
     for standard in (*COUNTRY_TO_STANDARD.values(), *RETAINED_STANDARDS):
-        if standard not in seen:
+        if standard and standard not in seen:
             ordered.append(standard)
             seen.add(standard)
     return tuple(ordered)

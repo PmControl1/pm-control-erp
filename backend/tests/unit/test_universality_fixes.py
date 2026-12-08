@@ -336,7 +336,8 @@ def test_classifier_hint_dict_includes_all_present_standards():
         # ── Eastern Europe (din276 fallback hierarchy) ──────────────
         ("PL", "knr"),  # Poland - KNR norm catalogues
         ("CZ", "din276"),
-        ("BG", "din276"),
+        # Bulgaria uses no cost classification (AUD-055); its own test is
+        # tests/unit/test_bulgaria_has_no_default_cost_classification.py.
         ("RO", "din276"),
         ("GR", "din276"),
         ("HR", "din276"),

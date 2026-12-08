@@ -162,8 +162,12 @@ def test_every_alias_points_at_a_country_the_table_knows() -> None:
 
 
 def test_every_standard_the_table_names_can_be_rendered() -> None:
-    """The section-path renderer indexes the labels, so a gap is a crash."""
-    named = set(COUNTRY_TO_STANDARD.values()) | set(KNOWN_CLASSIFICATION_STANDARDS)
+    """The section-path renderer indexes the labels, so a gap is a crash.
+
+    An empty value is a country that uses no cost classification (Bulgaria,
+    AUD-055): it names no standard, so there is nothing to label.
+    """
+    named = {s for s in COUNTRY_TO_STANDARD.values() if s} | set(KNOWN_CLASSIFICATION_STANDARDS)
     unlabelled = named - set(CLASSIFICATION_STANDARD_LABELS)
     assert not unlabelled, f"{sorted(unlabelled)} have no display label; section-path rendering would KeyError"
 

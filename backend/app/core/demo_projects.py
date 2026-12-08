@@ -251,7 +251,25 @@ def _tender_scopes(items: list[Position], package_count: int) -> list[list[Posit
     return scopes
 
 
-def _package_scopes(packages: list[TenderPackageDef], items: list[Position]) -> list[list[Position]]:
+def _section_titles(sections: list[SectionDef] | None) -> list[tuple[str, str]]:
+    """``(code, title)`` of each bill section, longest code first."""
+    pairs = [(str(sec[0]), str(sec[1])) for sec in sections or [] if len(sec) > 1 and str(sec[0])]
+    return sorted(pairs, key=lambda pair: -len(pair[0]))
+
+
+def _section_title_for(ordinal: str, titles: list[tuple[str, str]]) -> str:
+    """The title of the section a line's ordinal sits under, or ``""``."""
+    for code, title in titles:
+        if ordinal == code or ordinal.startswith(f"{code}."):
+            return title
+    return ""
+
+
+def _package_scopes(
+    packages: list[TenderPackageDef],
+    items: list[Position],
+    sections: list[SectionDef] | None = None,
+) -> list[list[Position]]:
     """The bill lines each tender package covers, chosen by trade.
 
     Each line goes to the package whose name and description promise its
@@ -259,15 +277,26 @@ def _package_scopes(packages: list[TenderPackageDef], items: list[Position]) -> 
     not the roof. Packages that name no trade this can read at all fall back to
     the money-balanced contiguous split, so a package never seeds empty for
     want of a vocabulary.
+
+    A line with no classification code also reads the title of its section:
+    a Bulgarian КСС carries no cost-group codes (AUD-055), and the kind of
+    work it is grouped by (земни, кофражни ... инсталации) is what names the
+    trade there. Lines that carry codes are read exactly as before.
     """
-    rows = [
-        (
-            position_trade(item.classification, (item.metadata_ or {}).get("cwicr_ref"), item.description or ""),
-            din276_digits(item.classification),
-            item.description or "",
+    titles = _section_titles(sections)
+    rows = []
+    for item in items:
+        description = item.description or ""
+        trade_text = description
+        if not item.classification and titles:
+            trade_text = f"{description} {_section_title_for(item.ordinal or '', titles)}"
+        rows.append(
+            (
+                position_trade(item.classification, (item.metadata_ or {}).get("cwicr_ref"), trade_text),
+                din276_digits(item.classification),
+                description,
+            )
         )
-        for item in items
-    ]
     picked = assign_package_scopes([(p[0], p[1]) for p in packages], rows)
     if not any(picked):
         return _tender_scopes(items, len(packages))
@@ -12340,7 +12369,7 @@ async def _seed_requisitions(
     )
 
     base = datetime(2026, 4, 1)
-    scopes = _package_scopes(template.tender_packages, items)
+    scopes = _package_scopes(template.tender_packages, items, template.sections)
     orders = (
         (
             await session.execute(
@@ -12996,7 +13025,7 @@ async def install_demo_project(
     if template.tender_packages:
         # Multiple tender packages
         n_pkgs = len(template.tender_packages)
-        pkg_scopes = _package_scopes(template.tender_packages, items_list)
+        pkg_scopes = _package_scopes(template.tender_packages, items_list, template.sections)
         pkg_statuses = seeded_package_statuses(
             [p[2] for p in template.tender_packages],
             [bool(p[3]) for p in template.tender_packages],
