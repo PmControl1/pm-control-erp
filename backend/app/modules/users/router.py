@@ -660,12 +660,19 @@ async def first_run(
             demo_enabled = seed_demo_enabled() and demo_login_enabled()
         except Exception:  # noqa: BLE001 - degrade to the safe default
             demo_enabled = True
+        try:
+            from app.config import get_settings
+
+            registration_open = (get_settings().registration_mode or "open") != "closed"
+        except Exception:  # noqa: BLE001 - degrade to the safe default
+            registration_open = True
         return FirstRunResponse(
             desktop_mode=is_desktop,
             fresh_install=False,
             has_local_account=False,
             onboarding_completed=None,
             demo_enabled=demo_enabled,
+            registration_open=registration_open,
         )
 
 

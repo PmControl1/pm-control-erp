@@ -28,6 +28,10 @@ export interface FirstRunStatus {
    *  available. Optional for backward compatibility with older servers that
    *  predate the field; the login page treats a missing value as enabled. */
   demo_enabled?: boolean;
+  /** Whether self-registration can succeed (false with
+   *  REGISTRATION_MODE=closed once the first user exists). Optional for
+   *  older servers; a missing value keeps "Create account" shown. */
+  registration_open?: boolean;
 }
 
 /**

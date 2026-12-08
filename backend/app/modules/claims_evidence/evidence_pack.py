@@ -147,6 +147,10 @@ class EvidenceEntry:
         Optional identifier of the party associated with the record.
     summary:
         Optional free-text summary; carried through for rendering only.
+    entity_type:
+        For an activity-log entry, what was acted upon (``"boq"``, ``"rfi"``).
+        Lets a reader label the entry in their language instead of showing
+        the stored event name. Not part of the digest.
     """
 
     ref_id: str
@@ -156,6 +160,7 @@ class EvidenceEntry:
     occurred_at: str | None
     actor_id: str | None = None
     summary: str = ""
+    entity_type: str = ""
 
 
 @dataclass(frozen=True)
