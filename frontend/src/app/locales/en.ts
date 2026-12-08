@@ -25631,6 +25631,7 @@ const resource = {
     "auth.passwords_no_match": "Passwords do not match",
     "auth.password_requirements": "Password must be at least 8 characters with at least one letter and one digit",
     "auth.reset_title": "Set a new password",
+    "auth.reset_other_account": "You are signed in here as {{email}}. This link changes the password of a different account; you stay signed in.",
     "auth.reset_subtitle": "Choose a new password for your account.",
     "auth.reset_new_password": "New password",
     "auth.reset_submit": "Save new password",

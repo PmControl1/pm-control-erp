@@ -27575,6 +27575,7 @@ const resource = {
     "auth.job_title_placeholder": "например Преметач",
     "auth.password_requirements": "Паролата трябва да е най-малко 8 символа с най-малко една буква и една цифра",
     "auth.reset_title": "Задайте нова парола",
+    "auth.reset_other_account": "В момента сте влезли тук като {{email}}. Тази връзка сменя паролата на друг акаунт; оставате вписани.",
     "auth.reset_subtitle": "Изберете нова парола за профила си.",
     "auth.reset_new_password": "Нова парола",
     "auth.reset_submit": "Запазване на новата парола",

@@ -2075,6 +2075,12 @@ def create_app() -> FastAPI:
         # FastAPI's default Pydantic-direct path; orjson is still used
         # by handlers that explicitly opt in.
     )
+    # redirect_slashes stays off (a 307 behind the proxy loses the token);
+    # an unmatched /api/ path is served under its other spelling instead
+    # (AUD-076, app.core.slash_tolerance).
+    from app.core.slash_tolerance import serve_either_slash
+
+    serve_either_slash(app)
 
     # ── Boot-time schema heal verdict, scoped to this application ────────
     # Three states, and they are three: ``False`` healed, ``True`` failed,

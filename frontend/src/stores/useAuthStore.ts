@@ -35,7 +35,8 @@ function decodeTokenId(token: string | null): string | null {
   return typeof jti === 'string' ? jti : null;
 }
 
-function decodeTokenPayload(token: string | null): Record<string, unknown> | null {
+/** The claims of a JWT, read without verifying it: for display and routing only. */
+export function decodeTokenPayload(token: string | null): Record<string, unknown> | null {
   if (!token) return null;
   try {
     const parts = token.split('.');
