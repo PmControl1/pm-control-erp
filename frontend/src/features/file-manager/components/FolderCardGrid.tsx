@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import type { FileTreeNode, FileKind } from '../types';
+import { ACCESS_MANAGED_KINDS } from '../types';
 import { KIND_TONE } from '../kindModule';
 import { fmtFixed } from '@/shared/lib/formatters';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
@@ -143,7 +144,7 @@ export function FolderCardGrid({
             onOpen={() => onOpenCategory(kind)}
             onUpload={() => onUpload(kind)}
             onManageAccess={
-              canManageAccess && onManageAccess
+              canManageAccess && onManageAccess && ACCESS_MANAGED_KINDS.has(kind)
                 ? () => onManageAccess(kind)
                 : undefined
             }

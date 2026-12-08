@@ -677,6 +677,9 @@ async def import_contacts_file(
     # Zip-bomb guard: reject .xlsx whose uncompressed sheets exceed 50 MB.
     reject_if_xlsx_bomb(content)
 
+    # Duplicate emails are looked for among the contacts the importer can see.
+    importer_sees_all = await _is_admin(service.session, _user_id)
+
     # Parse rows based on the sniffed format (not the extension alone).
     try:
         if kind in ("xlsx", "xls"):
@@ -783,7 +786,7 @@ async def import_contacts_file(
                 payment_terms_days=payment_terms,
                 notes=notes,
             )
-            await service.create_contact(data, user_id=_user_id)
+            await service.create_contact(data, user_id=_user_id, sees_all=importer_sees_all)
             imported_count += 1
 
         except Exception as exc:
@@ -1076,7 +1079,7 @@ async def create_contact(
     service: ContactService = Depends(_get_service),
 ) -> ContactResponse:
     """Create a new contact."""
-    contact = await service.create_contact(data, user_id=user_id)
+    contact = await service.create_contact(data, user_id=user_id, sees_all=await _is_admin(service.session, user_id))
     return ContactResponse.model_validate(contact)
 
 
@@ -1121,7 +1124,9 @@ async def update_contact(
 ) -> ContactResponse:
     """Update a contact."""
     await _require_contact_access(session, contact_id, user_id)
-    contact = await service.update_contact(contact_id, data, user_id=user_id)
+    contact = await service.update_contact(
+        contact_id, data, user_id=user_id, sees_all=await _is_admin(session, user_id)
+    )
     return ContactResponse.model_validate(contact)
 
 

@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SceneManager } from './SceneManager';
 import type { BIMQualityMode } from '@/stores/useBIMViewerStore';
 import { modelIdFromGeometryUrl, streamModelTiles } from './streaming/tileStreamer';
+import { geometryRequestHeaders } from './geometryAuth';
 import { installBVH, ensureBoundsTree, disposeBounds } from './bvh';
 
 // Module-level in-flight buffer fetches, shared across ElementManager
@@ -901,7 +902,7 @@ export class ElementManager {
       const fetchPromise = (async (): Promise<{ buffer: ArrayBuffer; format: 'glb' | 'dae' }> => {
         let detectedFormat: 'glb' | 'dae' = 'glb';
         try {
-          const headResp = await fetch(geometryUrl, { method: 'HEAD' });
+          const headResp = await fetch(geometryUrl, { method: 'HEAD', headers: geometryRequestHeaders(geometryUrl) });
           if (headResp.ok) {
             const ct = headResp.headers.get('content-type') || '';
             if (ct.includes('collada') || ct.includes('xml') || ct.includes('dae')) {
@@ -912,7 +913,7 @@ export class ElementManager {
           // HEAD failed — keep the GLB default. parseGeometryBuffer falls
           // back to DAE if GLB parsing fails.
         }
-        const resp = await fetch(geometryUrl);
+        const resp = await fetch(geometryUrl, { headers: geometryRequestHeaders(geometryUrl) });
         if (!resp.ok) {
           // Pull the structured FastAPI detail payload when present (the
           // backend ships a JSON diagnostic block with head_hex, format,

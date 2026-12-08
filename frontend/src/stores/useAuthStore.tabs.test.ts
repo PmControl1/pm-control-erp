@@ -323,11 +323,30 @@ describe('auth shared by the tabs of one browser', () => {
 
     tab.state().logout();
 
+    // With the refresh token, not the access token (AUD-097): an access token
+    // past its hour was refused and the session stayed alive.
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/users/me/sessions/sess-1/',
-      expect.objectContaining({ method: 'DELETE' }),
+      '/api/v1/users/auth/logout/',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ refresh_token: REFRESH_1 }) }),
     );
     expect(browser.local.getItem('oe_rotated_refresh_jti')).toBeNull();
+  });
+
+  it('ends the session on sign-out even when the access token has expired', async () => {
+    const browser = openBrowser();
+    const tab = openTab(browser);
+    const expired = jwt({ sub: 'user-a', sid: 'sess-1', exp: Math.floor(Date.now() / 1000) - 7200 });
+    tab.state().setTokens(expired, REFRESH_1, true, 'a@example.com');
+
+    tab.state().logout();
+
+    // The mock is typed with the URL alone; the store passes the init too.
+    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit | undefined]>;
+    const call = calls.find(([url]) => url === '/api/v1/users/auth/logout/');
+    expect(call, 'no sign-out request reached the server').toBeTruthy();
+    const init = call?.[1] as RequestInit;
+    expect(init.headers).not.toHaveProperty('Authorization');
+    expect(JSON.parse(String(init.body))).toEqual({ refresh_token: REFRESH_1 });
   });
 
   it('signs out only this tab when asked to', async () => {

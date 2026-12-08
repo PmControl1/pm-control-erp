@@ -621,7 +621,7 @@ def _import_contacts(blob: bytes) -> dict[str, Any]:
             _user_id="user",
             file=_upload(blob, "contacts.xlsx"),
             _perm=None,
-            service=SimpleNamespace(create_contact=_accepted),
+            service=SimpleNamespace(create_contact=_accepted, session=None),
         )
     )
 

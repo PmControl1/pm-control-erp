@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { geometryRequestHeaders, staffGeometryUrl } from './BIMViewer/geometryAuth';
 
 /* ── Props ──────────────────────────────────────────────────────────────── */
 
@@ -83,15 +84,12 @@ function loadModelScene(modelId: string): Promise<THREE.Group> {
     return existing.then((group) => group.clone(true));
   }
 
-  const token = useAuthStore.getState().accessToken;
-  const base = `/api/v1/bim_hub/models/${encodeURIComponent(modelId)}/geometry/`;
-  const params = new URLSearchParams();
-  if (token) params.set('token', token);
-  params.set('_t', String(Date.now()));
-  const url = `${base}?${params.toString()}`;
+  // The token travels as a header, not in the URL (AUD-086).
+  const url = staffGeometryUrl(modelId, String(Date.now()));
 
   const promise = new Promise<THREE.Group>((resolve, reject) => {
     const loader = new GLTFLoader();
+    loader.setRequestHeader(geometryRequestHeaders(url));
     loader.load(
       url,
       (gltf) => {
