@@ -428,6 +428,7 @@ async def _retrieve_relevant_chunks(
     project_id: str | None,
     *,
     limit: int = 12,
+    user_id: str | None = None,
 ) -> str:
     """Pull top-K semantic hits from the unified search layer.
 
@@ -441,8 +442,11 @@ async def _retrieve_relevant_chunks(
     try:
         from app.modules.search.service import unified_search_service
 
+        # As the asker, so the context holds only what they could open
+        # themselves: their own assistant chats, readable folders.
         response = await unified_search_service(
             query=question,
+            user_id=user_id,
             project_id=project_id,
             limit_per_collection=4,
             final_limit=limit,
@@ -497,7 +501,7 @@ async def answer_question(
             # genuine RAG agent - answers stay anchored in real evidence
             # instead of hallucinating from the structured project state alone.
             project_id = str(getattr(state, "project_id", "")) or None
-            rag_context = await _retrieve_relevant_chunks(question, project_id)
+            rag_context = await _retrieve_relevant_chunks(question, project_id, user_id=user_id)
             prompt_parts = [f"Project context:\n{context}"]
             if rag_context:
                 prompt_parts.append(rag_context)
@@ -520,7 +524,29 @@ async def answer_question(
             )
         except Exception:
             logger.warning("LLM question answering failed", exc_info=True)
+        # A provider was there and did not answer: asking the reader to add
+        # a key would send them after the wrong problem (AUD-103).
+        return ADVISOR_AI_FAILED
+    return _advisor_no_provider()
 
+
+#: The provider is configured but did not answer this question.
+ADVISOR_AI_FAILED = (
+    "The AI could not answer this question right now. Please try again in a moment. "
+    "The project score and gap analysis are still available."
+)
+
+
+def _advisor_no_provider() -> str:
+    """What to say when no provider answers: who can fix it depends on the setup."""
+    from app.modules.ai import workspace
+
+    if workspace.current() is not None:
+        # Under Workspace AI nobody but the owner has a key to add.
+        return (
+            "AI answers are not available right now. Ask your workspace administrator to check the AI setup. "
+            "The project score and gap analysis are still available without AI."
+        )
     return (
         "AI recommendations require an LLM provider to be configured. "
         "Please add your API key in Settings > AI to enable this feature. "

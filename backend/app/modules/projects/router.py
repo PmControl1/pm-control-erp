@@ -2867,7 +2867,7 @@ async def file_manager_tree(
     session: SessionDep,
     service: ProjectService = Depends(_get_service),
     q: str | None = Query(default=None, max_length=200),
-    extension: str | None = Query(default=None, max_length=10),
+    extension: str | None = Query(default=None, max_length=120),
 ) -> list[FileTreeNode]:
     """Return the left-pane category tree for the file manager.
 
@@ -2905,7 +2905,7 @@ async def file_manager_list(
         max_length=200,
         description=("Comma-separated file kinds to include, e.g. 'document,takeoff'. Unknown kinds are rejected."),
     ),
-    extension: str | None = Query(default=None, max_length=10),
+    extension: str | None = Query(default=None, max_length=120),
     q: str | None = Query(default=None, max_length=200),
     sort: str = Query(default="modified", pattern="^(modified|name|size|kind)$"),
     limit: int = Query(default=200, ge=1, le=2000),

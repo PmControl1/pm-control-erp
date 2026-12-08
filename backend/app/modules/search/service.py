@@ -948,6 +948,13 @@ async def _sql_search_collection_raw(
     return []
 
 
+#: Collections whose rows may belong to no project by design. Their hits pass
+#: the project fence with an empty ``project_id`` and get a row-level check of
+#: their own instead: ``cost_scope`` for costs, the conversation's author for
+#: chat (:func:`_drop_other_users_chat_hits`).
+_PROJECTLESS_COLLECTIONS: frozenset[str] = frozenset({COLLECTION_COSTS, COLLECTION_CHAT})
+
+
 def _filter_vector_hits_by_access(
     rankings: list[list[VectorHit]],
     allowed_project_ids: set[uuid.UUID] | None,
@@ -956,10 +963,12 @@ def _filter_vector_hits_by_access(
 
     Mirrors the SQL-track scoping for the cross-project case: a hit is
     kept only when its ``project_id`` is in ``allowed_project_ids``.
-    Hits with no project (empty ``project_id`` - shared catalogs such as
-    costs, and inherently cross-project collections) are kept because
-    they carry no per-project access decision. ``None`` means unrestricted
-    (admin), so nothing is filtered.
+    A hit with no project is kept only for the collections that have no
+    project by design (:data:`_PROJECTLESS_COLLECTIONS`). Everywhere else an
+    empty ``project_id`` means the indexer could not resolve one (a BIM
+    element indexed without its model loaded, say),
+    which says nothing about who may read it, so the hit is dropped.
+    ``None`` means unrestricted (admin), so nothing is filtered.
     """
     if allowed_project_ids is None:
         return list(rankings)
@@ -968,9 +977,47 @@ def _filter_vector_hits_by_access(
         kept: list[VectorHit] = []
         for hit in ranking:
             pid = _coerce_uuid(getattr(hit, "project_id", "") or None)
-            if pid is None or pid in allowed_project_ids:
+            if pid is None:
+                if getattr(hit, "collection", "") in _PROJECTLESS_COLLECTIONS:
+                    kept.append(hit)
+            elif pid in allowed_project_ids:
                 kept.append(hit)
         out.append(kept)
+    return out
+
+
+async def _drop_other_users_chat_hits(
+    session: AsyncSession,
+    user_id: str | None,
+    chosen: list[str],
+    rankings: list[list[VectorHit]],
+) -> list[list[VectorHit]]:
+    """Keep only the chat messages from the caller's own conversations.
+
+    An assistant conversation belongs to the person who had it, inside a
+    project or not, and an administrator is no exception: the project fence
+    lets an admin through everywhere, so it cannot be what guards these.
+    Without a user no chat hit is kept.
+    """
+    if COLLECTION_CHAT not in chosen:
+        return list(rankings)
+    owner = _coerce_uuid(user_id)
+    out: list[list[VectorHit]] = []
+    for collection, ranking in zip(chosen, rankings, strict=False):
+        if collection == COLLECTION_CHAT and ranking:
+            ids = [mid for mid in (_coerce_uuid(hit.id) for hit in ranking) if mid is not None]
+            own: set[str] = set()
+            if owner is not None and ids:
+                from app.modules.erp_chat.models import ChatMessage, ChatSession  # noqa: PLC0415
+
+                rows = await session.execute(
+                    select(ChatMessage.id)
+                    .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+                    .where(ChatMessage.id.in_(ids), ChatSession.user_id == owner)
+                )
+                own = {str(mid) for mid in rows.scalars()}
+            ranking = [hit for hit in ranking if str(_coerce_uuid(hit.id)) in own]
+        out.append(ranking)
     return out
 
 
@@ -1167,6 +1214,7 @@ async def unified_search_service(
                 initial_hits=vector_rankings[index],
             )
         vector_rankings = await _drop_unreadable_cost_hits(session, chosen, vector_rankings)
+        vector_rankings = await _drop_other_users_chat_hits(session, user_id, chosen, vector_rankings)
         vector_rankings = await _drop_unreadable_document_hits(session, user_id, chosen, vector_rankings)
         sql_rankings = await _drop_unreadable_document_hits(session, user_id, chosen, sql_rankings)
 

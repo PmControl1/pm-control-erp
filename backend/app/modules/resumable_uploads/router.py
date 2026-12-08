@@ -26,7 +26,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 
-from app.core.rate_limiter import upload_limiter
+from app.core.rate_limiter import document_upload_limiter
 from app.dependencies import (
     CurrentUserId,
     RequirePermission,
@@ -169,7 +169,7 @@ async def create_session(
     """Open a resumable upload session and return its id + chunk plan."""
     await _require_project_write(payload.project_id, payload.category, user_id, session)
 
-    allowed, _ = upload_limiter.is_allowed(str(user_id))
+    allowed, _ = document_upload_limiter.is_allowed(str(user_id))
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

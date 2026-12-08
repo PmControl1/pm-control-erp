@@ -585,6 +585,32 @@ class ProgressClaimLineRepository(_CRUDBase):
         result = await self.session.execute(stmt)
         return {row[0]: Decimal(str(row[1] or 0)) for row in result.all()}
 
+    async def prior_period_qty_by_line(
+        self,
+        contract_id: uuid.UUID,
+        *,
+        before_claim_id: uuid.UUID | None,
+    ) -> dict[uuid.UUID, Decimal]:
+        """Sum of ``period_completed_qty`` per contract line across prior claims.
+
+        The quantity twin of :meth:`prior_period_value_by_line`, over the same
+        claims, for documents that certify quantities (the Bulgarian акт обр.
+        19). Returns ``{contract_line_id: Decimal}``.
+        """
+        prior = await ProgressClaimRepository(self.session).prior_claims(contract_id, before_claim_id=before_claim_id)
+        if not prior:
+            return {}
+        stmt = (
+            select(
+                ProgressClaimLine.contract_line_id,
+                func.coalesce(func.sum(ProgressClaimLine.period_completed_qty), 0),
+            )
+            .where(ProgressClaimLine.progress_claim_id.in_([claim.id for claim in prior]))
+            .group_by(ProgressClaimLine.contract_line_id)
+        )
+        result = await self.session.execute(stmt)
+        return {row[0]: Decimal(str(row[1] or 0)) for row in result.all()}
+
     async def period_value_by_claim(self, contract_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
         """What each claim's own lines bill this period, summed per claim, for every claim on a contract.
 

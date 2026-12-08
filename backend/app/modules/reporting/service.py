@@ -1068,7 +1068,15 @@ class ReportingService:
         # the provider/key resolver falls back to environment variables / the
         # CLI config file. When neither carries a key the agent returns None
         # and the report renders without a narrative.
-        return await generate_progress_narrative(snapshot, settings=None)
+        narrative = await generate_progress_narrative(snapshot, settings=None)
+        from app.modules.ai import workspace
+
+        if narrative and workspace.current() is not None:
+            # The snapshot is stored with the report and read by everyone on
+            # the project; under Workspace AI the provider and model are the
+            # owner's choice and stay off it (AUD-102).
+            narrative = {k: v for k, v in narrative.items() if k not in ("provider", "model")}
+        return narrative
 
     async def _build_default_snapshot(
         self,

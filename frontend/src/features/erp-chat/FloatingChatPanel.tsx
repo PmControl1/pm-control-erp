@@ -788,7 +788,9 @@ function NoAIBanner({
   onConfigure,
   onSkip,
 }: {
-  onConfigure: () => void;
+  /** Absent under Workspace AI: only the owner holds a key, so there is
+   *  nothing in Settings for this reader to configure (AUD-103). */
+  onConfigure?: () => void;
   onSkip: () => void;
 }) {
   const { t } = useTranslation();
@@ -842,9 +844,13 @@ function NoAIBanner({
               marginBottom: 2,
             }}
           >
-            {t('chat.panel.no_ai_banner.title', {
-              defaultValue: 'AI provider key required',
-            })}
+            {onConfigure
+              ? t('chat.panel.no_ai_banner.title', {
+                  defaultValue: 'AI provider key required',
+                })
+              : t('chat.panel.no_ai_banner.workspace_title', {
+                  defaultValue: 'AI is not available right now',
+                })}
           </div>
           <div
             style={{
@@ -853,10 +859,15 @@ function NoAIBanner({
               lineHeight: 1.5,
             }}
           >
-            {t('chat.panel.no_ai_banner.body', {
-              defaultValue:
-                'Add your AI provider key in Settings → AI to enable chat.',
-            })}
+            {onConfigure
+              ? t('chat.panel.no_ai_banner.body', {
+                  defaultValue:
+                    'Add your AI provider key in Settings → AI to enable chat.',
+                })
+              : t('chat.panel.no_ai_banner.workspace_body', {
+                  defaultValue:
+                    'The workspace AI is not reachable. Ask your workspace administrator to check the AI setup.',
+                })}
           </div>
         </div>
       </div>
@@ -886,6 +897,7 @@ function NoAIBanner({
         >
           {t('chat.panel.no_ai_banner.cta_skip', { defaultValue: 'Not now' })}
         </button>
+        {onConfigure && (
         <button
           type="button"
           onClick={onConfigure}
@@ -903,6 +915,7 @@ function NoAIBanner({
         >
           {t('chat.panel.no_ai_banner.cta_configure', { defaultValue: 'Configure AI' })}
         </button>
+        )}
       </div>
     </div>
   );
@@ -919,11 +932,13 @@ function ErrorCard({
   /** When set, render the localized message for this key (non-retryable —
    *  used for permission-denied errors that would just fail on retry). */
   i18nKey?: string;
-  onConfigure: () => void;
+  /** Absent under Workspace AI: the "add your key" variant would send the
+   *  reader to a Settings page with nothing for them to change. */
+  onConfigure?: () => void;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const apiKey = isApiKeyError(message);
+  const apiKey = onConfigure !== undefined && isApiKeyError(message);
   // ``managerRequired`` is mutually exclusive with ``apiKey`` — it skips
   // both the Configure CTA AND the Retry CTA in favour of a static
   // explanatory variant.
@@ -1503,6 +1518,8 @@ export function FloatingChatPanel() {
   >({ status: 'idle' });
   const [isStreaming, setIsStreaming] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  // The owner's Workspace AI serves everyone: no personal key to configure.
+  const [workspaceManaged, setWorkspaceManaged] = useState(false);
   const [value, setValue] = useState('');
   const [sessionsOpen, setSessionsOpen] = useState(false);
   // `null` means "the user has not named this conversation", NOT "no title".
@@ -1772,6 +1789,7 @@ export function FloatingChatPanel() {
         const ready =
           typeof settings.ai_ready === 'boolean' ? settings.ai_ready : hasLlmKey(settings);
         setAiConfigured(ready);
+        setWorkspaceManaged(settings.workspace_managed === true);
       })
       .catch(() => {
         if (!cancelled) setAiConfigured(false);
@@ -1817,10 +1835,15 @@ export function FloatingChatPanel() {
           role: 'assistant',
           content: '',
           ts: new Date(),
-          errorText: t('chat.panel.error_card.api_key', {
-            defaultValue:
-              'AI provider needs a key - configure it in Settings to keep chatting.',
-          }),
+          errorText: workspaceManaged
+            ? t('chat.panel.no_ai_banner.workspace_body', {
+                defaultValue:
+                  'The workspace AI is not reachable. Ask your workspace administrator to check the AI setup.',
+              })
+            : t('chat.panel.error_card.api_key', {
+                defaultValue:
+                  'AI provider needs a key - configure it in Settings to keep chatting.',
+              }),
           lastUserPrompt: trimmed,
         };
         setMessages((prev) => [...prev, userMsg, onboardingMsg]);
@@ -2102,6 +2125,7 @@ export function FloatingChatPanel() {
       activeProjectId,
       location.pathname,
       aiConfigured,
+      workspaceManaged,
       bumpUnread,
       setActiveSession,
       refreshAiConfigured,
@@ -2487,7 +2511,7 @@ export function FloatingChatPanel() {
                     <MessageRow
                       key={msg.id}
                       msg={msg}
-                      onConfigureAI={handleConfigureAI}
+                      onConfigureAI={workspaceManaged ? undefined : handleConfigureAI}
                       onRetry={handleRetryFromError}
                     />
                   ))}
@@ -2520,7 +2544,7 @@ export function FloatingChatPanel() {
               clears it) or hits Skip for this browser session. */}
           {aiConfigured === false && !onboardingBannerDismissed && (
             <NoAIBanner
-              onConfigure={handleConfigureAI}
+              onConfigure={workspaceManaged ? undefined : handleConfigureAI}
               onSkip={dismissOnboardingBanner}
             />
           )}
@@ -2682,7 +2706,7 @@ function MessageRow({
   onRetry,
 }: {
   msg: ChatMessage;
-  onConfigureAI: () => void;
+  onConfigureAI?: () => void;
   onRetry: (msgId: string, prompt: string) => void;
 }) {
   const html = useMemo(

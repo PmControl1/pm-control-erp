@@ -42,6 +42,7 @@ import {
 } from '../api';
 import { CDE_BADGE } from './CDEBadge';
 import type { FileKind, FileRow } from '../types';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 import { softDelete } from '@/features/file-trash/api';
 import { useRestoreFromTrash } from '@/features/file-trash/hooks';
 import { showUndoDeleteToast } from '@/features/file-trash/UndoDeleteToast';
@@ -315,6 +316,12 @@ export async function dispatchBulkFavorite(
 
 export function BulkActionsBar({ selectedRows, projectId, onClear }: BulkActionsBarProps) {
   const { t } = useTranslation();
+  // A viewer can select, favourite and download, and nothing else (AUD-088):
+  // each write control below needs the permission its endpoint checks.
+  const canSetStatus = useHasPermission('documents.update');
+  const canTag = useHasPermission('file_tags.assign');
+  const canSendTransmittal = useHasPermission('file_transmittals.send');
+  const canDelete = useHasPermission('file_trash.write');
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const [confirming, setConfirming] = useState(false);
@@ -569,6 +576,7 @@ export function BulkActionsBar({ selectedRows, projectId, onClear }: BulkActions
         {/* Bulk CDE state — documents only. Loops setDocumentCdeState with a
             per-selection tally; the menu is disabled when no document is in
             the selection. */}
+        {canSetStatus && (
         <div ref={cdeMenuRef} className="relative">
           <button
             type="button"
@@ -625,6 +633,7 @@ export function BulkActionsBar({ selectedRows, projectId, onClear }: BulkActions
             </div>
           )}
         </div>
+        )}
 
         {/* Bulk download: fans each selected file's download URL out to the
             browser, staggered so the burst isn't throttled. */}
@@ -647,27 +656,31 @@ export function BulkActionsBar({ selectedRows, projectId, onClear }: BulkActions
         </button>
 
         {/* W4 — bulk-tag selected files. */}
-        <button
-          type="button"
-          onClick={() => setTagDrawerOpen(true)}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-border-light text-content-secondary hover:bg-surface-secondary"
-        >
-          <Tag size={13} />
-          {t('files.tags.bulk.button', { defaultValue: 'Tag selected' })}
-        </button>
+        {canTag && (
+          <button
+            type="button"
+            onClick={() => setTagDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-border-light text-content-secondary hover:bg-surface-secondary"
+          >
+            <Tag size={13} />
+            {t('files.tags.bulk.button', { defaultValue: 'Tag selected' })}
+          </button>
+        )}
 
         {/* W7 — Send transmittal for the selection. */}
-        <button
-          type="button"
-          onClick={() => setTransmittalOpen(true)}
-          disabled={selectedRows.length === 0}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-border-light text-content-secondary hover:bg-surface-secondary disabled:opacity-50"
-        >
-          <Send size={13} />
-          {t('files.transmittals.send_action', { defaultValue: 'Send transmittal' })}
-        </button>
+        {canSendTransmittal && (
+          <button
+            type="button"
+            onClick={() => setTransmittalOpen(true)}
+            disabled={selectedRows.length === 0}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-border-light text-content-secondary hover:bg-surface-secondary disabled:opacity-50"
+          >
+            <Send size={13} />
+            {t('files.transmittals.send_action', { defaultValue: 'Send transmittal' })}
+          </button>
+        )}
 
-        {confirming ? (
+        {!canDelete ? null : confirming ? (
           <div className="flex items-center gap-2 animate-fade-in">
             <span className="text-2xs text-semantic-error font-medium">
               {t('files.bulk.confirm_delete', {

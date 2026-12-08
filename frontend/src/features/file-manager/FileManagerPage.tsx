@@ -48,6 +48,7 @@ import { FilePreviewPane } from './components/FilePreviewPane';
 import { FileActionsBar, type ViewMode } from './components/FileActionsBar';
 import { useContentSearch, useReindexProject } from '@/features/file-search/hooks';
 import type { SearchMode } from '@/features/file-search/types';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 import { softDelete } from '@/features/file-trash/api';
 import { useRestoreFromTrash } from '@/features/file-trash/hooks';
 import { showUndoDeleteToast } from '@/features/file-trash/UndoDeleteToast';
@@ -171,6 +172,13 @@ export function FileManagerPage() {
   const [emailRow, setEmailRow] = useState<FileRow | null>(null);
   const [shareRow, setShareRow] = useState<FileRow | null>(null);
   const [showUpload, setShowUpload] = useState(false);
+  // AUD-088: a viewer was shown Upload, Import, Rename and Delete (and the
+  // drop zone took their files) and got "Missing permission:
+  // documents.create" in English after the fact. Each control is drawn only
+  // for a role whose endpoint would accept it.
+  const canUpload = useHasPermission('documents.create');
+  const canRename = useHasPermission('documents.update');
+  const canDelete = useHasPermission('file_trash.write');
   const [uploadKind, setUploadKind] = useState<FileKind | null>(null);
   const [permsKind, setPermsKind] = useState<FileKind | null>(null);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
@@ -910,7 +918,7 @@ export function FileManagerPage() {
               opens the upload dialog. */}
           <ModuleGuideButton
             content={filesGuide}
-            onCta={() => handleOpenUpload(selectedKind)}
+            onCta={canUpload ? () => handleOpenUpload(selectedKind) : undefined}
           />
           {/* W10 — cross-project search */}
           <Link
@@ -947,15 +955,17 @@ export function FileManagerPage() {
               {t('files.approvals.register_title', { defaultValue: 'Approvals register' })}
             </span>
           </Link>
-          <button
-            type="button"
-            data-guide="files-upload-button"
-            onClick={() => handleOpenUpload(selectedKind)}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover transition-colors shrink-0"
-          >
-            <UploadCloud size={14} />
-            {t('files.upload', { defaultValue: 'Upload files' })}
-          </button>
+          {canUpload && (
+            <button
+              type="button"
+              data-guide="files-upload-button"
+              onClick={() => handleOpenUpload(selectedKind)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover transition-colors shrink-0"
+            >
+              <UploadCloud size={14} />
+              {t('files.upload', { defaultValue: 'Upload files' })}
+            </button>
+          )}
         </div>
       </div>
 
@@ -974,7 +984,7 @@ export function FileManagerPage() {
 
         <main className="flex-1 flex flex-col min-w-0">
           {showFolderGrid ? (
-            <div className="relative flex-1 overflow-auto" data-testid="files-landing" {...dropZone}>
+            <div className="relative flex-1 overflow-auto" data-testid="files-landing" {...(canUpload ? dropZone : {})}>
               {pageDragOver && (
                 <DropOverlay
                   label={t('files.drop_to_upload_sorted', {
@@ -988,7 +998,7 @@ export function FileManagerPage() {
                 nodes={tree ?? []}
                 isLoading={treeLoading}
                 onOpenCategory={handleOpenCategory}
-                onUpload={handleOpenUpload}
+                onUpload={canUpload ? handleOpenUpload : undefined}
                 onManageAccess={(kind) => setPermsKind(kind)}
                 permissionCounts={permissionCounts}
                 canManageAccess={isOwner}
@@ -1004,7 +1014,7 @@ export function FileManagerPage() {
                 view={view}
                 onViewChange={setView}
                 onExport={() => setShowExport(true)}
-                onImport={() => setShowImport(true)}
+                onImport={canUpload ? () => setShowImport(true) : undefined}
                 totalCount={
                   contentActive
                     ? contentSearch.data?.total ?? displayItems.length
@@ -1031,7 +1041,7 @@ export function FileManagerPage() {
                 projectId={projectId}
                 onClear={() => setSelectedIds(new Set())}
               />
-              <div className="relative flex-1 overflow-auto" data-testid="files-list-pane" {...dropZone}>
+              <div className="relative flex-1 overflow-auto" data-testid="files-list-pane" {...(canUpload ? dropZone : {})}>
                 {/* A failed content search returns no hits, which the grid
                     below would draw as "nothing matched" - the same picture a
                     successful search of an unindexed project gives. Say which
@@ -1199,8 +1209,8 @@ export function FileManagerPage() {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          onRename={(row) => setRenameRow(row)}
-          onDelete={(row) => handleContextDelete(row)}
+          onRename={canRename ? (row) => setRenameRow(row) : undefined}
+          onDelete={canDelete ? (row) => handleContextDelete(row) : undefined}
           onInlinePreview={(row) => setInlinePdfRow(row)}
           onMediaPreview={(row) => setLightboxId(row.id)}
         />
