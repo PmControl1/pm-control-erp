@@ -33,6 +33,7 @@ from app.dependencies import (
     SessionDep,
     verify_project_access,
 )
+from app.modules.documents.folder_permissions_models import stored_document_category
 from app.modules.documents.service import DocumentService
 from app.modules.resumable_uploads.models import ResumableUploadSession
 from app.modules.resumable_uploads.schemas import (
@@ -112,7 +113,8 @@ async def _require_project_write(
     if not is_admin and not await is_project_member(session, project_id, uuid.UUID(str(user_id))):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
-    kind, path = kind_and_path_for_document(category)
+    # The folder the file will be filed in (AUD-085, stored_document_category).
+    kind, path = kind_and_path_for_document(stored_document_category(category))
     role = await folder_access_for(
         session,
         project_id=project_id,
@@ -180,7 +182,7 @@ async def create_session(
         filename=payload.filename,
         total_size=payload.total_size,
         chunk_size=payload.chunk_size,
-        category=payload.category,
+        category=stored_document_category(payload.category),
         sha256=payload.sha256,
         user_id=user_id,
     )

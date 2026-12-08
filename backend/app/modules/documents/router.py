@@ -228,12 +228,15 @@ async def upload_document(
     """
     await _verify_project_membership_or_404(project_id, user_id, session)
 
+    from app.modules.documents.folder_permissions_models import stored_document_category
     from app.modules.documents.folder_permissions_service import (
         can_write,
         folder_access_for,
         kind_and_path_for_document,
     )
 
+    # The folder the file will be filed in, not the one the caller named.
+    category = stored_document_category(category)
     kind, path = kind_and_path_for_document(category)
     role = await folder_access_for(
         session,
