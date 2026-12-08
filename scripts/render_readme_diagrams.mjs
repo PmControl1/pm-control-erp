@@ -36,9 +36,9 @@ for (let i = 0; i < lines.length; i++) {
   const l = lines[i];
   const h = l.match(/^#{2,4}\s+(.*)$/);
   if (h) {
+    // A file name, never HTML: keeping only letters, digits and spaces is
+    // the whole sanitisation, and it drops any markup in the heading too.
     heading = h[1]
-      .replace(/<[^>]*>/g, '')
-      .replace(/[<>]/g, '')
       .replace(/[^A-Za-z0-9 ]+/g, ' ')
       .trim()
       .toLowerCase()

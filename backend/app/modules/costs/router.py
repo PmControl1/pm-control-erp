@@ -2489,10 +2489,10 @@ async def vectorize_region(
         # - RuntimeError: no embedding model or LanceDB not installed
         # - ImportError: sentence-transformers / lancedb not installed
         # - Any other error during vectorization
-        logger.warning("Vector indexing failed: %s", exc)
+        logger.warning("Vector indexing failed", exc_info=True)
         return {
             "indexed": 0,
-            "message": f"Vector indexing failed: {exc}",
+            "message": "Vector indexing failed. The vector store may not be installed; see the server log.",
         }
 
     duration = round(time.monotonic() - start, 1)

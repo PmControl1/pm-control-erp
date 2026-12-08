@@ -54,3 +54,23 @@ def test_a_field_problem_is_named_by_its_field() -> None:
     field = next(iter(TrEInvoiceFields.model_fields))
     _fields, problem = read_tr_fields({"einvoice": {TR_BLOCK_KEY: {field: object()}}})
     assert problem.startswith(f"{field}:")
+
+
+def test_vector_indexing_errors_keep_the_exception_out_of_the_response() -> None:
+    """The /vector/index route reported ``f"Vector indexing failed: {exc}"``; the text now stays in the log."""
+    import ast
+    import inspect
+    import textwrap
+
+    from app.modules.costs import router as costs_router
+
+    tree = ast.parse(textwrap.dedent(inspect.getsource(costs_router.vectorize_region)))
+    caught = {h.name for h in ast.walk(tree) if isinstance(h, ast.ExceptHandler) and h.name}
+    echoed = [
+        ast.unparse(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.JoinedStr)
+        and any(isinstance(n, ast.Name) and n.id in caught for v in node.values for n in ast.walk(v))
+    ]
+    assert caught, "vectorize_region should still handle vector backend failures"
+    assert echoed == []
