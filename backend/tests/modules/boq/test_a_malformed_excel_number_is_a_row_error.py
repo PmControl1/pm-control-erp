@@ -14,7 +14,7 @@ import pytest
 
 from app.modules.boq.importers._encoding import is_price_placeholder, parse_numeric_cell
 from app.modules.boq.importers.excel import ExcelImporter
-from app.modules.boq.router import _prepare_rows
+from app.modules.boq.router import _parse_numeric_cell
 
 
 @pytest.mark.parametrize("value", ["PM", "pm", "P.M.", "Inclus", "incl.", "-", "--", "  ", "n/a", "TBD", "включено"])
@@ -77,18 +77,18 @@ async def test_a_malformed_quantity_is_named_as_the_quantity() -> None:
     assert [e["column"] for e in result.errors] == ["quantity"]
 
 
-def _row(quantity: str, unit_rate: str) -> dict[str, str]:
-    return {"ordinal": "1", "description": "Excavation", "unit": "m3", "quantity": quantity, "unit_rate": unit_rate}
+# This fork's round-trip route (POST /boqs/{id}/import/excel/) reads each
+# quantity and rate through the router's ``_parse_numeric_cell``, which now
+# delegates to the shared strict parser; upstream's later ``_prepare_rows``
+# refactor is not ported, so the round-trip cases test that function.
 
 
-def test_the_round_trip_route_reports_the_same_row_error() -> None:
-    prepared, errors, *_ = _prepare_rows([_row("abc", "8")], {}, "bill.xlsx")
-    assert prepared == []
-    assert [e["column"] for e in errors] == ["quantity"]
-    assert errors[0]["data"]["quantity"] == "abc"
+@pytest.mark.parametrize("value", ["abc", "1O0", "12-15"])
+def test_the_round_trip_route_rejects_what_the_importer_rejects(value: str) -> None:
+    parsed, error = _parse_numeric_cell(value)
+    assert parsed is None
+    assert error
 
 
-def test_the_round_trip_route_keeps_a_placeholder_line() -> None:
-    prepared, errors, *_ = _prepare_rows([_row("1", "Inclus")], {}, "bill.xlsx")
-    assert errors == []
-    assert len(prepared) == 1
+def test_the_round_trip_route_still_reads_a_unit_after_the_number() -> None:
+    assert _parse_numeric_cell("12 m3") == (12.0, None)
