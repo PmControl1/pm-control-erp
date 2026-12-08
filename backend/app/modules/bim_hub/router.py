@@ -3157,10 +3157,6 @@ async def retry_parquet_write(
 @router.get("/models/{model_id}/geometry/", response_model=None)
 async def get_model_geometry(
     model_id: uuid.UUID,
-    token: str | None = Query(
-        default=None,
-        description="JWT access token (alternative to Authorization header for static loaders)",
-    ),
     fmt: str | None = Query(
         default=None,
         description="Force a specific geometry format: 'dae' or 'glb'. "
@@ -3171,9 +3167,12 @@ async def get_model_geometry(
 ) -> StreamingResponse | RedirectResponse:
     """Serve the COLLADA/DAE geometry file for the 3D viewer.
 
-    Auth: accepts either an Authorization header OR a ``?token=...`` query
-    parameter. The query param exists because Three.js ColladaLoader cannot
-    set custom headers - without this fallback the viewer would 401.
+    Auth: the Authorization header only. A ``?token=`` query parameter used to
+    be accepted as well, for loaders said to be unable to set headers, which
+    put a live access token into every URL a proxy, access log or error report
+    keeps (AUD-086). The viewer fetches with ``fetch()`` and the loaders take
+    ``setRequestHeader``, so the header is all any caller needs; a query token
+    is now ignored and the request is refused as unauthenticated.
 
     The geometry blob is resolved through :mod:`app.modules.bim_hub.file_storage`
     so both the local filesystem and S3 backends work transparently.  For S3
@@ -3188,13 +3187,11 @@ async def get_model_geometry(
     # the value is identical between log line and HTTP response.
     request_id = str(uuid.uuid4())
 
-    # Validate the token (header or query). ColladaLoader can't set headers,
-    # so we accept ?token=<jwt> as an alternative auth mechanism.
     from app.config import get_settings
     from app.dependencies import decode_access_token, verify_user_exists_and_active
 
-    auth_token: str | None = token
-    if not auth_token and authorization and authorization.lower().startswith("bearer "):
+    auth_token: str | None = None
+    if authorization and authorization.lower().startswith("bearer "):
         auth_token = authorization[7:]
 
     if not auth_token:
