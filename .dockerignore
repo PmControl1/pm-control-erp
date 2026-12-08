@@ -82,6 +82,13 @@ backend/*.db-journal
 **/*.sqlite
 **/*.sqlite3
 
+# ── The backend test suite (AUD-070) ────────────────────────────────
+# `COPY backend/ backend/` put all of backend/tests into every image: the
+# suite, its fixtures and its synthetic credentials, none of which the server
+# runs. The wheel never packages it (packages = app, openconstructionerp).
+# backend/.dockerignore already left it out of the worker image.
+backend/tests
+
 # ── Customer / project data (uploaded models, exports, BIM) ─────────
 # These are user-content directories that grow without bound; the
 # build context must never include them.

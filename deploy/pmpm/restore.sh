@@ -20,17 +20,27 @@
 # and the app is started on them again. Only after a healthy start are the
 # old copies removed.
 set -euo pipefail
-cd "$(dirname "$0")"
+# The absolute path of this script, so the lock below can run it again
+# after the cd: `bash deploy/pmpm/restore.sh` from elsewhere used to re-run
+# a relative path that no longer existed and exit 127 (AUD-068).
+script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+cd "$(dirname "$script")"
 umask 077
 # A deploy calls backup.sh while holding this same lock. Inherit that ownership
 # rather than opening a second lock and deadlocking. Manual/timer runs serialize.
 if [ "${PMPM_MAINTENANCE_LOCKED:-}" != "$PWD" ]; then
-  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$0" "$@" && exit 0
+  PMPM_MAINTENANCE_LOCKED="$PWD" flock -n -E 75 "$PWD/.maintenance.lock" bash "$script" "$@" && exit 0
   status=$?
   [ "$status" -ne 75 ] || echo "Another backup, restore or deployment is running." >&2
   exit "$status"
 fi
 set -a; . ./.env; set +a
+# The Compose project. docker-compose.yml names it pmpm; COMPOSE_PROJECT_NAME
+# in .env overrides that for Compose, and the volumes and snapshots here follow
+# it, so a second instance on the same server (a staging copy) backs up and
+# restores its own data instead of the first one's (AUD-069).
+PROJECT="${COMPOSE_PROJECT_NAME:-pmpm}"
+[[ "$PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "COMPOSE_PROJECT_NAME must be lower-case letters, digits, - and _." >&2; exit 1; }
 
 : "${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY in .env}"
 : "${RESTIC_PASSWORD:?Set RESTIC_PASSWORD in .env}"
@@ -39,7 +49,7 @@ RESTIC_IMAGE="restic/restic:0.18.0"
 PG_IMAGE="postgres:16-alpine"
 # Pinned: a floating tag can change under a restore that is half done.
 HELPER_IMAGE="alpine:3.22"
-FILES_VOLUME="pmpm_app_data"
+FILES_VOLUME="${PROJECT}_app_data"
 LIVE_DB="openestimate"
 
 mode="live"
@@ -52,10 +62,12 @@ if [ "$mode" = live ]; then
   : "${PMPM_DOMAIN:?Set PMPM_DOMAIN in .env before a live restore}"
 fi
 
+# No -i: restic reads nothing from stdin here, and an attached stdin swallowed
+# whatever was piped into this script, the typed confirmation included (AUD-067).
 restic() {
-  docker run --rm -i \
+  docker run --rm \
     -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-    -v pmpm_restic_cache:/root/.cache/restic \
+    -v "${PROJECT}_restic_cache":/root/.cache/restic \
     ${RESTORE_TARGET:+-v "$RESTORE_TARGET":/restore} \
     "$RESTIC_IMAGE" "$@"
 }
@@ -64,7 +76,7 @@ helper() {
 }
 
 if [ "$mode" = "list" ]; then
-  restic snapshots --host pmpm
+  restic snapshots --host "$PROJECT"
   exit 0
 fi
 
@@ -77,7 +89,7 @@ done
 tmp_root="${RESTORE_TMPDIR:-/var/tmp}"
 if [ "$mode" = live ]; then
   # A full restore unpacks every file of the snapshot here first.
-  need="$(restic stats "$snapshot" --host pmpm --mode restore-size --json 2> /dev/null \
+  need="$(restic stats "$snapshot" --host "$PROJECT" --mode restore-size --json 2> /dev/null \
     | sed -n 's/.*"total_size":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
   free="$(df -Pk "$tmp_root" | awk 'NR == 2 { print $4 * 1024 }')"
   if [ -n "$need" ] && [ -n "$free" ] && [ "$free" -lt "$((need + need / 10))" ]; then
@@ -87,9 +99,9 @@ if [ "$mode" = live ]; then
   fi
 fi
 
-RESTORE_TARGET="$(mktemp -d "$tmp_root/pmpm-restore.XXXXXX")"
+RESTORE_TARGET="$(mktemp -d "$tmp_root/$PROJECT-restore.XXXXXX")"
 export RESTORE_TARGET
-test_container="pmpm-restore-test-$$"
+test_container="$PROJECT-restore-test-$$"
 live_changes=false
 db_moved=false
 files_moved=false
@@ -136,9 +148,9 @@ trap cleanup EXIT
 echo "== Fetching snapshot '$snapshot'"
 if [ "$mode" = test ]; then
   # The test proves the database restores; it has no use for the files.
-  restic restore "$snapshot" --host pmpm --target /restore --include /backup/database
+  restic restore "$snapshot" --host "$PROJECT" --target /restore --include /backup/database
 else
-  restic restore "$snapshot" --host pmpm --target /restore
+  restic restore "$snapshot" --host "$PROJECT" --target /restore
 fi
 # The dump comes back in a 0700 directory owned by the container's root, which
 # an operator running this without root could not read. Hand the database part
@@ -148,7 +160,7 @@ dump="$RESTORE_TARGET/backup/database/openestimate.dump"
 files="$RESTORE_TARGET/backup/files"
 [ -s "$dump" ] || { echo "The snapshot has no database dump." >&2; exit 1; }
 if [ "$mode" = test ]; then
-  file_count="$(restic ls "$snapshot" --host pmpm --json /backup/files | grep -c '"type":"file"' || true)"
+  file_count="$(restic ls "$snapshot" --host "$PROJECT" --json /backup/files | grep -c '"type":"file"' || true)"
   echo "Database dump: $(du -h "$dump" | cut -f1). Files in the snapshot: $file_count."
 else
   # Counted inside a container: the restored tree keeps root's modes.

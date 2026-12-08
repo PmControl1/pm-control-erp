@@ -333,6 +333,29 @@ def _expected_alembic_head(ini_path: os.PathLike[str] | str) -> str | None:
     return head
 
 
+def database_alembic_revision(sync_conn: Any) -> str | None:
+    """The revision recorded in ``alembic_version``, read with one SELECT.
+
+    ``MigrationContext.configure(...).get_current_revision()`` answered the same
+    question, but configuring a migration context logs two INFO lines ("Context
+    impl PostgresqlImpl.", "Will assume transactional DDL.") every time, and
+    the health probe calls this every 30 seconds per watcher: the container
+    healthcheck alone wrote close to six thousand such lines a day into the log
+    an operator reads (AUD-120). Same answers as before: ``None`` with no table
+    or no row, and an error - which the caller turns into ``null`` - when more
+    than one revision is recorded.
+    """
+    from sqlalchemy import inspect as _inspect
+    from sqlalchemy import text as _text
+
+    if not _inspect(sync_conn).has_table("alembic_version"):
+        return None
+    rows = sync_conn.execute(_text("SELECT version_num FROM alembic_version")).scalars().all()
+    if len(rows) > 1:
+        raise RuntimeError(f"alembic_version records {len(rows)} revisions, not one")
+    return rows[0] if rows else None
+
+
 #: The environment variable that asks a boot to pre-build the OpenAPI document.
 #: Named here so the boot and the test that pins the default read the same
 #: string; a gate whose spelling lives only at its call site is a gate that gets
@@ -2971,9 +2994,6 @@ def create_app() -> FastAPI:
         # schema is behind is the question that is, and
         # ``schema_matches_models`` below answers that one directly.
         try:
-            from alembic.runtime.migration import MigrationContext as _MigCtx
-            from sqlalchemy import text as _text  # noqa: F401
-
             from app.database import engine as _engine
 
             _ini = _Path(__file__).resolve().parent.parent / "alembic.ini"
@@ -2981,9 +3001,7 @@ def create_app() -> FastAPI:
                 _expected = _expected_alembic_head(_ini)
 
                 async with _engine.connect() as _conn:
-                    _actual = await _conn.run_sync(
-                        lambda sync_conn: _MigCtx.configure(sync_conn).get_current_revision()
-                    )
+                    _actual = await _conn.run_sync(database_alembic_revision)
                 result["alembic_head_matches"] = alembic_head_state(_expected, _actual)
             else:
                 result["alembic_head_matches"] = None
