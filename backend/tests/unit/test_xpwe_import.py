@@ -9,6 +9,7 @@ has a row only one rule gets right, so a test failing names the rule.
 from __future__ import annotations
 
 import asyncio
+import time
 import tracemalloc
 from collections.abc import Awaitable, Callable
 from decimal import Decimal
@@ -817,9 +818,17 @@ def test_parsing_does_not_hold_the_event_loop() -> None:
 
 
 def test_parsing_inline_would_fail_the_event_loop_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check above is not satisfied by retrying: a parse on the loop fails all three runs."""
+    """The check above is not satisfied by retrying: a parse on the loop fails all three runs.
+
+    The parse is held on the loop for 0.4 s on top of its own time. The
+    8 MiB fixture alone parses in about 0.25 s, the check's own bound, so on
+    a fast runner an inline parse was quick enough to pass and this control
+    failed with "DID NOT RAISE". What it has to show is that a call holding
+    the loop past the bound is caught, whatever the runner's speed.
+    """
 
     async def inline(func: Callable[..., object], *args: object) -> object:
+        time.sleep(0.4)
         return func(*args)
 
     monkeypatch.setattr(asyncio, "to_thread", inline)

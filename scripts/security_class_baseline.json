@@ -174,6 +174,8 @@
     "backend/app/modules/users/router.py::POST /auth/forgot-password/",
     "backend/app/modules/users/router.py::POST /auth/login",
     "backend/app/modules/users/router.py::POST /auth/login/",
+    "backend/app/modules/users/router.py::POST /auth/logout",
+    "backend/app/modules/users/router.py::POST /auth/logout/",
     "backend/app/modules/users/router.py::POST /auth/oidc/callback/",
     "backend/app/modules/users/router.py::POST /auth/refresh",
     "backend/app/modules/users/router.py::POST /auth/refresh/",

@@ -15,7 +15,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import type { BIMElementData, BIMModelData } from '@/shared/ui/BIMViewer';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { staffGeometryUrl } from '@/shared/ui/BIMViewer/geometryAuth';
 
 import { fetchBIMElements, fetchBIMModel, fetchBIMModels } from './api';
 
@@ -79,13 +79,9 @@ export function useModelViewerData(
     ) {
       return null;
     }
-    const token = useAuthStore.getState().accessToken;
-    const base = `/api/v1/bim_hub/models/${encodeURIComponent(activeModelId)}/geometry/`;
-    const params = new URLSearchParams();
-    if (token) params.set('token', token);
-    // Cache-bust on updated_at so re-uploaded geometry is refetched.
-    params.set('_t', activeModel?.updated_at || '');
-    return `${base}?${params.toString()}`;
+    // Cache-bust on updated_at so re-uploaded geometry is refetched. The token
+    // travels as a header, not in the URL (AUD-086).
+    return staffGeometryUrl(activeModelId, activeModel?.updated_at || '');
   }, [
     activeModelId,
     isRenderable,
