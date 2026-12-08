@@ -717,6 +717,7 @@ class BOQCopilotService:
                 prompt=prompt,
                 max_tokens=2048,
                 model=model_override,
+                memory_for=(user or {}).get("sub"),
             )
             parsed = extract_json(raw_response)
             if isinstance(parsed, dict):

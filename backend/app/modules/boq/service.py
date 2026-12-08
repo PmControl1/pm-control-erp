@@ -10730,6 +10730,7 @@ class BOQService:
             prompt=prompt,
             max_tokens=2048,
             model=model_override,
+            memory_for=user_id,
         )
         return raw_text, provider, tokens
 

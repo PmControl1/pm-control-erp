@@ -4300,6 +4300,7 @@ async def ai_chat_boq(
             prompt=prompt,
             max_tokens=4096,
             model=model_override,
+            memory_for=user_id,
         )
     except Exception as exc:
         logger.exception("AI chat failed for BOQ %s: %s", boq_id, exc)

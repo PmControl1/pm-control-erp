@@ -274,7 +274,7 @@ function WorkspaceAIOwnerCard({ status }: { status: WorkspaceAIStatus }) {
               <span className="block text-xs text-content-tertiary">
                 {t('settings.workspace_ai_memory_hint', {
                   defaultValue:
-                    'The assistant remembers facts and preferences each user tells it, across conversations. Each user sees and deletes only their own.',
+                    'The assistant remembers facts and preferences each user tells it, across conversations. The AI features that write for that user use them too: estimates, change-order drafts, BOQ suggestions and project advice. Each user sees and deletes only their own.',
                 })}
               </span>
             </span>
@@ -344,7 +344,7 @@ function AIMemoryCard() {
       <CardHeader
         title={t('settings.ai_memory_title', { defaultValue: 'What the assistant remembers about you' })}
         subtitle={t('settings.ai_memory_subtitle', {
-          defaultValue: 'Ask the assistant to remember something, or add it here. Only you can see this list.',
+          defaultValue: 'Ask the assistant to remember something, or add it here. The assistant and the AI features that write for you use it. Only you can see this list.',
         })}
         action={
           items.length > 0 ? (
