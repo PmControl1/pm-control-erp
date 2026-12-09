@@ -50,7 +50,12 @@ RENDERING_ROUTES: dict[str, set[str]] = {
     # Listing it here rather than narrowing the search keeps the search broad.
     "modules/boq/router.py": {"export_boq_pdf", "export_boq_excel"},
     "modules/commitment_release/router.py": {"export_matrix"},
-    "modules/contracts/router.py": {"export_aia_application_pdf", "export_claim_hakedis_pdf"},
+    # AUD-050: the Bulgarian акт обр. 19 is always in Bulgarian.
+    "modules/contracts/router.py": {
+        "export_aia_application_pdf",
+        "export_claim_hakedis_pdf",
+        "export_claim_act19_pdf",
+    },
     "modules/costmodel/router.py": {"export_cost_control"},
     "modules/daily_diary/router.py": {"diary_pdf"},
     "modules/delivery_model/router.py": {"export"},

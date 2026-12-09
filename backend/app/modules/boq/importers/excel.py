@@ -44,6 +44,7 @@ from app.modules.boq.importers._encoding import (
     decode_text_bytes,
     dot_groups_thousands,
     fold_width,
+    is_price_placeholder,
     parse_numeric_cell,
     safe_float,
     wide_bom_codec,
@@ -2499,6 +2500,26 @@ def _priced_amount(row: dict[str, Any], *, dot_thousands: bool = False, comma_th
     return round(quantity * rate, 2)
 
 
+def _has_split_halves(row: dict[str, Any], target: str) -> bool:
+    """Whether ``target`` was folded from split columns (material + labour) in this row."""
+    return any(feeds == target and key in row for key, feeds in _SPLIT_COLUMNS.items())
+
+
+def _placeholder_note(row_idx: int, ordinal: str, column: str, text: Any) -> dict[str, Any]:
+    """The warning for a placeholder ("PM", "Inclus", "-") imported as 0."""
+    shown = str(text).strip()
+    return {
+        "row": row_idx,
+        "ordinal": ordinal,
+        "severity": "warning",
+        "code": "price_placeholder",
+        "column": column,
+        "text": shown,
+        "value": 0.0,
+        "message": f"'{shown}' marks a line priced elsewhere; it was imported as 0.",
+    }
+
+
 def _no_number(value: Any) -> bool:
     """A blank cell, or one holding words and no digit."""
     return _is_blank_cell(value) or (isinstance(value, str) and not any(ch.isdigit() for ch in value))
@@ -3011,11 +3032,25 @@ def _rows_to_positions(
                 result.warnings.extend(_dot_thousands_warnings(row, row_idx, ordinal))
             if comma_thousands:
                 result.warnings.extend(_comma_thousands_warnings(row, row_idx, ordinal))
+            # "PM", "Inclus" or "-" is how a bill marks a line priced
+            # elsewhere: it stays at 0 with a warning. Any other text ("1O0",
+            # "12-15", "abc") would lose digits if read, so the row is an error
+            # naming the column, not a silent value (AUD-111).
+            if q_err is not None and is_price_placeholder(quantity_raw):
+                quantity, q_err = 0.0, None
+                result.warnings.append(_placeholder_note(row_idx, ordinal, "quantity", quantity_raw))
+            # Only the bill's own rate cell: a rate folded from material and
+            # labour halves is a sum, and one unreadable half must stay an
+            # error rather than turn the whole rate into 0.
+            if r_err is not None and is_price_placeholder(unit_rate_raw) and not _has_split_halves(row, "unit_rate"):
+                unit_rate, r_err = 0.0, None
+                result.warnings.append(_placeholder_note(row_idx, ordinal, "unit_rate", unit_rate_raw))
             if q_err is not None:
                 result.errors.append(
                     {
                         "row": row_idx,
                         "ordinal": ordinal,
+                        "column": "quantity",
                         "error": f"Invalid quantity at row {row_idx}: {q_err}",
                     }
                 )
@@ -3025,6 +3060,7 @@ def _rows_to_positions(
                     {
                         "row": row_idx,
                         "ordinal": ordinal,
+                        "column": "unit_rate",
                         "error": f"Invalid unit_rate at row {row_idx}: {r_err}",
                     }
                 )
@@ -3175,6 +3211,12 @@ def _rows_to_positions(
             split = _split_metadata(row, header_language, dot_thousands=dot_thousands, comma_thousands=comma_thousands)
             if split:
                 metadata.update(split)
+            # A row read with an import recipe carries what the reading knows
+            # about it (the value the file wrote, a unit it replaced) and the
+            # note it leaves on the line, shown with the line's comments.
+            metadata.update(row.get("_meta") or {})
+            if row.get("_notes"):
+                metadata["comment"] = " ".join(row["_notes"])
 
             if ordinal.isdigit():
                 highest_line = max(highest_line, int(ordinal))
@@ -3234,17 +3276,26 @@ class ExcelImporter:
         *,
         locale: str = "en",
         column_mapping: dict[int, str] | None = None,
+        recipe: Any = None,
     ) -> ImportedBOQ:
         """Parse an .xlsx, .xls or .csv BOQ into :class:`ImportedBOQ`.
 
         ``column_mapping`` is the user's choice of what each column holds, see
         :func:`parse_column_mapping`; the columns it does not name keep the
         importer's own reading.
+
+        ``recipe`` is an :class:`~app.modules.boq.importers.recipe.ImportRecipe`:
+        the workbook is read the way it says, instead of by its headings, and
+        the reading is held against the file's own total (see
+        :mod:`app.modules.boq.importers.recipe`). ``column_mapping`` is laid
+        over the recipe's columns.
         """
         if not content:
             raise ImporterParseError("Spreadsheet upload is empty", code="spreadsheet_empty_file")
 
         fmt = _detect_file_format(content[:4096])
+        if recipe is not None and fmt in ("xlsx", "xls"):
+            return cls._parse_with_recipe(content, fmt, recipe.with_columns(column_mapping or {}))
 
         # Hungarian bills are not tables with a header row, so the alias mapper
         # below reads nothing out of them: the building shape spreads its item
@@ -3287,6 +3338,52 @@ class ExcelImporter:
                 "No data rows found. Check that the header row names the columns.", code="spreadsheet_no_rows"
             )
 
+        return cls._finish(rows, import_meta, source_format)
+
+    @classmethod
+    def _parse_with_recipe(cls, content: bytes, fmt: str, recipe: Any) -> ImportedBOQ:
+        """Read a workbook the way ``recipe`` says, and hold the reading against the file."""
+        from app.modules.boq.importers.recipe import apply_checks, read_rows
+
+        try:
+            rows, import_meta = read_rows(content, recipe)
+        except ImporterParseError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ImporterParseError(f"Could not parse spreadsheet: {exc}", code="spreadsheet_unreadable") from exc
+        if not rows:
+            raise ImporterParseError("No data rows found in the rows the reading names.", code="spreadsheet_no_rows")
+        result = cls._finish(rows, import_meta, fmt)
+        if not result.currency and import_meta.get("currency"):
+            result.currency = import_meta["currency"]
+        language = import_meta.get("header_language")
+        counts = import_meta.get("value_counts") or {}
+        if counts.get("value_only"):
+            result.warnings.append(
+                {
+                    "code": "value_only_lines",
+                    "params": {"count": counts["value_only"]},
+                    "count": counts["value_only"],
+                    "severity": "info",
+                    "message": (
+                        f"{counts['value_only']} lines give only a value, so each was imported as a lump sum "
+                        "(1 × the value); the unit the file gives is kept in the line's note."
+                    ),
+                }
+            )
+        check = apply_checks(
+            result, recipe, import_meta.get("file_total"), language, import_meta.get("total_candidates")
+        )
+        result.metadata["reading"] = {
+            **(result.metadata.get("reading") or {}),
+            "recipe": recipe.model_dump(mode="json"),
+            "check": check,
+        }
+        return result
+
+    @classmethod
+    def _finish(cls, rows: list[dict[str, Any]], import_meta: dict[str, Any], source_format: str) -> ImportedBOQ:
+        """Turn the rows read off a sheet into the bill: lines, sections, currency and the notes about them."""
         language = import_meta.get("header_language")
         result = _rows_to_positions(
             rows,

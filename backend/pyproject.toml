@@ -428,11 +428,18 @@ dev = [
     # (tests/unit/test_gaeb_export_xsd.py validates exported X83/X84 against the
     # official GAEB schema). Test-only; the runtime XML path uses defusedxml.
     "lxml>=5.0.0",
+    # The unit suites import these, and CI installs only this extra: without
+    # them the Qdrant adapter, EAC JSON Schema and SARIF tests skipped on every
+    # push (AUD-063). tests/_import_skips.py now fails a CI run that skips on a
+    # package nobody chose to leave out. qdrant-client keeps the range the
+    # [semantic-clients] extra declares.
+    "jsonschema>=4.23,<5",
+    "qdrant-client>=1.12.0,<2",
     # Pinned exactly: the CI "ruff format --check" gate compares against the
     # formatter's output, which can shift between ruff releases. A floating
     # spec let CI pick a newer ruff than contributors ran locally, so formatted
     # code still failed the check. Bump this deliberately when adopting a new ruff.
-    "ruff==0.16.6",
+    "ruff==0.17.6",
     "mypy>=1.13.0",
     "pre-commit>=4.0.0",
     "pyinstaller>=6.0.0",
@@ -463,39 +470,13 @@ packages = ["app", "openconstructionerp"]
 # when it is still on disk. scripts/check_repo_hygiene.py enforces the same
 # rule on the built wheel via ``--zip`` as a backstop.
 #
-# The two showcase artefacts below are excluded for size, and the reason they
-# can go is that nothing runs them. PyPI enforces a 10 GiB limit on the TOTAL
-# stored size of a project, separately from the 100 MiB per-file cap that the
-# publish workflow already checks, and 17.0.1 was refused at upload with
-# "Project size too large" against 336 versions and 10164 MiB stored. Roughly
-# 10 MiB had to come off the wheel and these two are 13.23 MiB of it.
-#
-# showcase_snapshot.json.gz is 10.18 MiB and is the single largest file in the
-# wheel. It is the committed output of app/scripts/export_showcase_snapshot.py,
-# a developer tool. Its reader, seed_showcase_from_snapshot, is imported by
-# nothing under app/ and nothing under tests/, is not registered in cli.py, and
-# its own docstring calls it a manual one-off.
-#
-# showcase_geometry/ is 3.05 MiB and its reader seed_showcase_geometry() has no
-# caller anywhere in the repo. This line first said that was a live bug against
-# issue #168, the 404 geometry_missing. Measured since, and it is not: #168 is
-# closed and was fixed by a different route in 5.9.0. seed_flagship.py writes
-# the real geometry blob and marks a model ready only when the blob saved, and
-# the bim_hub router became status aware, so it now returns geometry_missing
-# only when a model really is ready with its blob gone, and the honest
-# geometry_absent otherwise. Users do not hit the original 404 through this path.
-#
-# So this function is dead code paired with dead data, not an unfinished repair.
-# The dataset it would populate comes from showcase_snapshot.json.gz through
-# seed_showcase_from_snapshot, which is equally unwired, so the rows it would
-# attach geometry to are never created on a live install either. Resurrecting
-# the localised showcase means wiring BOTH into boot beside install_demo_project
-# and install_flagship, and that is a product decision rather than a bug fix.
-# Deleting both files is the lower risk option. Until one of those happens, keep
-# the bytes out of the wheel and the sources in the tree.
-#
-# These are excluded from the WHEEL, not deleted from the repo. They are
-# showcase raw material and the input for whoever fixes #168.
+# The showcase snapshot and geometry (showcase_snapshot.json.gz,
+# showcase_geometry/ and the three scripts that wrote and read them) used to be
+# excluded here for size. Nothing ran them, and the snapshot carried another
+# developer's home-folder paths and a retired demo mailbox, so this
+# distribution deleted them (AUD-114). Wiring a localised showcase back in
+# would mean building a new dataset, beside install_demo_project and
+# install_flagship.
 #
 # app/scripts/flagship_assets/ deliberately stays. seed_flagship.py:39 resolves
 # it and main.py:1524 imports install_flagship in the boot sequence, so it is
@@ -509,8 +490,6 @@ exclude = [
     "**/_*.txt",
     "**/__pycache__/**",
     "**/*.pyc",
-    "app/scripts/showcase_snapshot.json.gz",
-    "app/scripts/showcase_geometry/**",
 ]
 
 # The twelve bundled demo site photos are real shipped seed assets, and the

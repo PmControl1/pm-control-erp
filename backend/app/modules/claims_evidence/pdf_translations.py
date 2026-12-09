@@ -8,21 +8,27 @@ it is the schedule of documents attached to the claim. Its fixed strings
 live here, next to the renderer, the way
 :mod:`app.modules.rfi.pdf_translations` keeps the RFI's.
 
-English and Turkish are in the catalogue; any other request renders in
-English and the route says so in ``Content-Language``. The Turkish section
-and basis names are the ones the evidence screen of the interface uses.
+English, Turkish and Bulgarian are in the catalogue; any other request
+renders in English and the route says so in ``Content-Language``. The section,
+kind and basis names are the ones the evidence screen of the interface uses.
+Activity-log entries are printed as an action on an entity ("Създадено" on
+"Количествена сметка"), from the ``verb`` and ``entity`` tables, instead of
+the stored event name.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from app.core import register_export
 from app.core.register_export import DocumentCatalogue, export_filename
 
 __all__ = [
+    "ACTIVITY_LABELS",
     "CATALOGUE",
     "DEFAULT_PDF_LOCALE",
     "SUPPORTED_PDF_LOCALES",
+    "activity_label",
     "evidence_pack_filename",
     "normalize_pdf_locale",
     "resolve_pdf_locale",
@@ -66,6 +72,23 @@ _STRINGS: dict[str, dict[str, str]] = {
         "col_reference": "Referans",
         "register_filename": "kanit-paketi",
     },
+    "bg": {
+        "register_title": "Пакет с доказателства",
+        "subject": "Предмет",
+        "basis": "Основание",
+        "period_from": "Най-ранен запис",
+        "period_to": "Най-късен запис",
+        "digest": "Код за цялост (SHA-256, първите 16 знака)",
+        "col_row": "№",
+        "col_record_id": "ID на запис",
+        "col_section": "Раздел",
+        "col_date": "Дата",
+        "col_kind": "Вид запис",
+        "col_title": "Заглавие",
+        "col_summary": "Резюме",
+        "col_reference": "Референция",
+        "register_filename": "paket-s-dokazatelstva",
+    },
 }
 
 # One entry per value in ``evidence_pack.SECTION_ORDER``, the record kinds of
@@ -93,6 +116,16 @@ _LABELS: dict[str, dict[str, dict[str, str]]] = {
             "timeline": "Zaman Çizelgesi",
             "other": "Diğer",
         },
+        "bg": {
+            "notices": "Уведомления",
+            "correspondence": "Кореспонденция",
+            "rfis": "Запитвания",
+            "variations": "Анекси",
+            "approvals": "Одобрения",
+            "delay": "Забавяне",
+            "timeline": "Хронология",
+            "other": "Друго",
+        },
     },
     "kind": {
         "en": {
@@ -113,6 +146,15 @@ _LABELS: dict[str, dict[str, dict[str, str]]] = {
             "moc_entry": "Değişiklik kaydı",
             "correspondence": "Yazışma",
         },
+        "bg": {
+            "notice": "Уведомление",
+            "variation_notice": "Уведомление за анекс",
+            "variation_request": "Оферта за анекс",
+            "variation_order": "Анекс",
+            "change_order": "Заповед за промяна",
+            "moc_entry": "Запис за промяна",
+            "correspondence": "Кореспонденция",
+        },
     },
     "basis": {
         "en": {
@@ -127,10 +169,148 @@ _LABELS: dict[str, dict[str, dict[str, str]]] = {
             "delay": "Gecikme / süre uzatımı",
             "general": "Genel kayıt",
         },
+        "bg": {
+            "dispute": "Спор",
+            "valuation": "Остойностяване",
+            "delay": "Забавяне / удължаване на срок",
+            "general": "Общ запис",
+        },
     },
 }
 
-CATALOGUE = DocumentCatalogue(_STRINGS, _LABELS, default=DEFAULT_PDF_LOCALE)
+CATALOGUE = DocumentCatalogue(_STRINGS, _LABELS, default=DEFAULT_PDF_LOCALE, furniture=register_export.FORM_FURNITURE)
+
+#: Words for activity-log entries: the action (last segment of an event name
+#: such as ``boq.boq.created``) and the entity it acted upon. Kept out of the
+#: catalogue, which requires every language to be complete: a language without
+#: a table (Turkish, for now) falls back to English, and an unknown code prints
+#: humanized.
+ACTIVITY_LABELS: dict[str, dict[str, dict[str, str]]] = {
+    # The last segment of an activity event name ("boq.boq.created").
+    "verb": {
+        "en": {
+            "created": "Created",
+            "updated": "Updated",
+            "deleted": "Deleted",
+            "status_changed": "Status changed",
+            "started": "Started",
+            "cancelled": "Cancelled",
+            "reassigned": "Reassigned",
+            "submitted": "Submitted",
+            "approved": "Approved",
+            "rejected": "Rejected",
+            "closed": "Closed",
+            "issued": "Issued",
+            "sent": "Sent",
+            "assigned": "Assigned",
+            "completed": "Completed",
+            "duplicated": "Duplicated",
+            "restored": "Restored",
+            "archived": "Archived",
+        },
+        "bg": {
+            "created": "Създадено",
+            "updated": "Обновено",
+            "deleted": "Изтрито",
+            "status_changed": "Статусът е променен",
+            "started": "Започнато",
+            "cancelled": "Отменено",
+            "reassigned": "Преназначено",
+            "submitted": "Подадено",
+            "approved": "Одобрено",
+            "rejected": "Отхвърлено",
+            "closed": "Затворено",
+            "issued": "Издадено",
+            "sent": "Изпратено",
+            "assigned": "Възложено",
+            "completed": "Завършено",
+            "duplicated": "Дублирано",
+            "restored": "Възстановено",
+            "archived": "Архивирано",
+        },
+    },
+    # What an activity entry acted upon (its ``entity_type``).
+    "entity": {
+        "en": {
+            "project": "Project",
+            "boq": "Bill of quantities",
+            "position": "Position",
+            "section": "Section",
+            "rfi": "RFI",
+            "task": "Task",
+            "invoice": "Invoice",
+            "contract": "Contract",
+            "purchase_order": "Purchase order",
+            "submittal": "Submittal",
+            "ncr": "Non-conformance report",
+            "transmittal": "Transmittal",
+            "inspection": "Inspection",
+            "user": "User",
+            "meeting": "Meeting",
+            "contact": "Contact",
+            "variation_request": "Variation request",
+            "punch_item": "Punch item",
+            "tender_package": "Tender package",
+            "subcontractor": "Subcontractor",
+            "approval_instance": "Approval",
+            "change_order": "Change order",
+            "document": "Document",
+            "file": "File",
+            "file_comment": "File comment",
+            "team": "Team",
+            "rfq": "Request for quotation",
+            "po": "Purchase order",
+            "markup": "Markup",
+        },
+        "bg": {
+            "project": "Проект",
+            "boq": "Количествено-стойностна сметка",
+            "position": "Позиция",
+            "section": "Раздел",
+            "rfi": "Запитване",
+            "task": "Задача",
+            "invoice": "Фактура",
+            "contract": "Договор",
+            "purchase_order": "Поръчка за доставка",
+            "submittal": "Документ за одобрение",
+            "ncr": "Доклад за несъответствие",
+            "transmittal": "Предавателно писмо",
+            "inspection": "Проверка",
+            "user": "Потребител",
+            "meeting": "Среща",
+            "contact": "Контакт",
+            "variation_request": "Оферта за анекс",
+            "punch_item": "Забележка за отстраняване",
+            "tender_package": "Тръжен пакет",
+            "subcontractor": "Подизпълнител",
+            "approval_instance": "Одобрение",
+            "change_order": "Заповед за промяна",
+            "document": "Документ",
+            "file": "Файл",
+            "file_comment": "Коментар към файл",
+            "team": "Екип",
+            "rfq": "Запитване за оферта",
+            "po": "Поръчка за доставка",
+            "markup": "Надценка",
+        },
+    },
+}
+
+
+def activity_label(table: str, code: str, locale: str) -> str:
+    """The word for an activity ``verb`` or ``entity`` code in ``locale``."""
+    # Stored as "boq", or namespaced as "boq.boq" / "procurement.po": the
+    # last segment names the thing.
+    key = (code or "").strip().lower().rsplit(".", 1)[-1]
+    if not key:
+        return ""
+    by_locale = ACTIVITY_LABELS[table]
+    return (
+        by_locale.get(normalize_pdf_locale(locale), {}).get(key)
+        or by_locale["en"].get(key)
+        or key.replace("_", " ").capitalize()
+    )
+
 
 #: Languages the evidence pack can render; anything else is English.
 SUPPORTED_PDF_LOCALES: tuple[str, ...] = CATALOGUE.supported

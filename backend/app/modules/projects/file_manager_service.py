@@ -114,6 +114,37 @@ def _mime_of(name: str | None, fallback: str | None = None) -> str | None:
     return fallback
 
 
+# Types a content sniffer reports for a container rather than for the format
+# inside it: an .xlsx, .docx or .pptx is a ZIP archive, and so is a .3dm or
+# a .rvt read by some sniffers (AUD-127).
+_CONTAINER_MIMES = frozenset(
+    {"application/zip", "application/x-zip-compressed", "application/octet-stream", "application/x-ole-storage"}
+)
+
+
+def _display_mime(name: str | None, stored: str | None) -> str | None:
+    """The stored type, unless it only names the container; then the extension's.
+
+    Uploads store what the content sniffer saw, and for Office files that is
+    ``application/zip``: the file list showed a spreadsheet as a ZIP archive
+    and picked the archive icon for it (AUD-127).
+    """
+    if stored and stored.lower() not in _CONTAINER_MIMES:
+        return stored
+    return _mime_of(name, stored)
+
+
+def wanted_extensions(extension: str | None) -> frozenset[str]:
+    """``?extension=`` as a set: one extension or a comma-separated list.
+
+    One value per filter made the "Images" pill mean ``jpg`` only, so a
+    folder of PNG photos filtered to nothing (AUD-127).
+    """
+    if not extension:
+        return frozenset()
+    return frozenset(part.strip().lstrip(".").lower() for part in extension.split(",") if part.strip())
+
+
 def _file_size(path: str | None) -> int:
     """Size in bytes; 0 if path is missing or unreadable.
 
@@ -207,7 +238,7 @@ async def _collect_documents(
                 name=r.name,
                 project_id=str(project_id),
                 size_bytes=int(r.file_size or 0) or _file_size(path),
-                mime_type=r.mime_type or _mime_of(r.name),
+                mime_type=_display_mime(r.name, r.mime_type),
                 extension=_ext_of(r.name),
                 modified_at=getattr(r, "updated_at", None) or getattr(r, "created_at", None),
                 physical_path=path,
@@ -562,7 +593,7 @@ async def _collect_takeoff_documents(
                 name=r.filename,
                 project_id=str(project_id),
                 size_bytes=int(r.size_bytes or 0) or _file_size(path),
-                mime_type=r.content_type or _mime_of(r.filename),
+                mime_type=_display_mime(r.filename, r.content_type),
                 extension=_ext_of(r.filename),
                 modified_at=getattr(r, "updated_at", None) or getattr(r, "created_at", None),
                 physical_path=path,
@@ -810,9 +841,9 @@ async def list_project_files(
     rows = _link_takeoff_documents(rows)
 
     # Filters
-    if extension:
-        ext = extension.lstrip(".").lower()
-        rows = [r for r in rows if (r.extension or "").lower() == ext]
+    wanted = wanted_extensions(extension)
+    if wanted:
+        rows = [r for r in rows if (r.extension or "").lower() in wanted]
     if query:
         q = query.lower()
         rows = [r for r in rows if q in r.name.lower()]
@@ -1015,10 +1046,73 @@ def resolve_storage_locations(
     )
 
 
+# ── What a browser may be told about the host ────────────────────────────
+#
+# NEW-1 (found beside the audit). The file manager was written for the desktop
+# app, where the person at the screen owns the disk and "Open in OS" needs the
+# real path. Served from a shared server, the same fields told every project
+# member the server's directory layout: the details pane showed
+# /home/<account>/.../uploads/<project>/<file> as the path, and the locations
+# endpoint listed every storage root. Off the desktop, a row's path is its
+# path inside the project and the roots are not disclosed. The listings are
+# built with the real paths either way, because the folder tree is derived
+# from them; only what leaves the process changes.
+
+
+def _host_paths_allowed() -> bool:
+    from app.config import desktop_mode
+
+    return desktop_mode()
+
+
+def files_for_client(listing: FileListResponse) -> FileListResponse:
+    if _host_paths_allowed():
+        return listing
+    for row in listing.items:
+        row.physical_path = row.relative_path
+    return listing
+
+
+def tree_for_client(nodes: list[FileTreeNode]) -> list[FileTreeNode]:
+    if _host_paths_allowed():
+        return nodes
+
+    def scrub(node: FileTreeNode) -> None:
+        node.physical_path = None
+        for child in node.children:
+            scrub(child)
+
+    for node in nodes:
+        scrub(node)
+    return nodes
+
+
+def locations_for_client(locations: StorageLocations) -> StorageLocations:
+    if _host_paths_allowed():
+        return locations
+    return locations.model_copy(
+        update={
+            "storage_path_override": None,
+            "db_path": None,
+            "uploads_root": None,
+            "photos_root": None,
+            "sheets_root": None,
+            "bim_root": None,
+            "dwg_root": None,
+            "extras": {},
+            # Operator notes quote the roots; the operator reads the log.
+            "notes": [],
+        }
+    )
+
+
 __all__ = [
     "list_project_files",
     "file_tree",
     "resolve_storage_locations",
+    "files_for_client",
+    "tree_for_client",
+    "locations_for_client",
 ]
 
 

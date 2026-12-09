@@ -350,10 +350,32 @@ async def tags_by_files(
         )
     )
     rows = (await session.execute(stmt)).all()
+    # One count query for all of them, not one per tag on every file.
+    responses = {r.id: r for r in await _to_responses(session, list({tag.id: tag for tag, _ in rows}.values()))}
     out: dict[str, list[TagResponse]] = {fid: [] for fid in file_ids}
-    for tag, file_id in rows:
-        resp = await _to_response(session, tag)
-        out.setdefault(file_id, []).append(resp)
+    for tag, file_id in sorted(rows, key=lambda r: ((r[0].category is None, r[0].category or ""), r[0].display_name)):
+        out.setdefault(file_id, []).append(responses[tag.id])
+    return out
+
+
+async def tags_for_files(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    files: list[tuple[str, str]],
+) -> dict[str, list[TagResponse]]:
+    """``{"<kind>:<file_id>": [tag, ...]}`` for files of any kinds (AUD-091).
+
+    The file list asked ``/by-file/`` once per visible row, 60 requests for
+    a 71-file folder. One call per kind present answers the lot, in the order
+    ``tags_for_file`` uses.
+    """
+    by_kind: dict[str, list[str]] = {}
+    for kind, file_id in files:
+        by_kind.setdefault(kind, []).append(file_id)
+    out: dict[str, list[TagResponse]] = {}
+    for kind, ids in by_kind.items():
+        for file_id, tags in (await tags_by_files(session, project_id, kind, ids)).items():
+            out[f"{kind}:{file_id}"] = tags
     return out
 
 

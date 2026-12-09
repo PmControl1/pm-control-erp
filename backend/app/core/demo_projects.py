@@ -251,7 +251,25 @@ def _tender_scopes(items: list[Position], package_count: int) -> list[list[Posit
     return scopes
 
 
-def _package_scopes(packages: list[TenderPackageDef], items: list[Position]) -> list[list[Position]]:
+def _section_titles(sections: list[SectionDef] | None) -> list[tuple[str, str]]:
+    """``(code, title)`` of each bill section, longest code first."""
+    pairs = [(str(sec[0]), str(sec[1])) for sec in sections or [] if len(sec) > 1 and str(sec[0])]
+    return sorted(pairs, key=lambda pair: -len(pair[0]))
+
+
+def _section_title_for(ordinal: str, titles: list[tuple[str, str]]) -> str:
+    """The title of the section a line's ordinal sits under, or ``""``."""
+    for code, title in titles:
+        if ordinal == code or ordinal.startswith(f"{code}."):
+            return title
+    return ""
+
+
+def _package_scopes(
+    packages: list[TenderPackageDef],
+    items: list[Position],
+    sections: list[SectionDef] | None = None,
+) -> list[list[Position]]:
     """The bill lines each tender package covers, chosen by trade.
 
     Each line goes to the package whose name and description promise its
@@ -259,15 +277,26 @@ def _package_scopes(packages: list[TenderPackageDef], items: list[Position]) -> 
     not the roof. Packages that name no trade this can read at all fall back to
     the money-balanced contiguous split, so a package never seeds empty for
     want of a vocabulary.
+
+    A line with no classification code also reads the title of its section:
+    a Bulgarian КСС carries no cost-group codes (AUD-055), and the kind of
+    work it is grouped by (земни, кофражни ... инсталации) is what names the
+    trade there. Lines that carry codes are read exactly as before.
     """
-    rows = [
-        (
-            position_trade(item.classification, (item.metadata_ or {}).get("cwicr_ref"), item.description or ""),
-            din276_digits(item.classification),
-            item.description or "",
+    titles = _section_titles(sections)
+    rows = []
+    for item in items:
+        description = item.description or ""
+        trade_text = description
+        if not item.classification and titles:
+            trade_text = f"{description} {_section_title_for(item.ordinal or '', titles)}"
+        rows.append(
+            (
+                position_trade(item.classification, (item.metadata_ or {}).get("cwicr_ref"), trade_text),
+                din276_digits(item.classification),
+                description,
+            )
         )
-        for item in items
-    ]
     picked = assign_package_scopes([(p[0], p[1]) for p in packages], rows)
     if not any(picked):
         return _tender_scopes(items, len(packages))
@@ -7231,7 +7260,7 @@ async def _seed_module_data(
                 "first_name": "Klaus",
                 "last_name": "Weber",
                 "primary_email": "k.weber@vennhof-berlin.example",
-                "primary_phone": "+49 30 12345678",
+                "primary_phone": "+49 30 12345000",
                 "country_code": "DE",
                 "notes": "Main client contact",
             },
@@ -7241,7 +7270,7 @@ async def _seed_module_data(
                 "first_name": "Hans",
                 "last_name": "Mueller",
                 "primary_email": "h.mueller@verdanko-hochbau.example",
-                "primary_phone": "+49 201 8240",
+                "primary_phone": "+49 30 12345001",
                 "country_code": "DE",
                 "notes": "Structural works subcontractor",
             },
@@ -7251,7 +7280,7 @@ async def _seed_module_data(
                 "first_name": "Maria",
                 "last_name": "Schmidt",
                 "primary_email": "m.schmidt@sanverth.example",
-                "primary_phone": "+49 7744 570",
+                "primary_phone": "+49 30 12345002",
                 "country_code": "DE",
                 "notes": "WDVS facade contractor",
             },
@@ -7261,7 +7290,7 @@ async def _seed_module_data(
                 "first_name": "Louisa",
                 "last_name": "Tannberg",
                 "primary_email": "l.tannberg@rehwald-tannberg.example",
-                "primary_phone": "+49 30 39780",
+                "primary_phone": "+49 30 12345003",
                 "country_code": "DE",
                 "notes": "Lead architect",
             },
@@ -7271,7 +7300,7 @@ async def _seed_module_data(
                 "first_name": "Thomas",
                 "last_name": "Hartmann",
                 "primary_email": "t.hartmann@ib-hartmann.example",
-                "primary_phone": "+49 30 44520",
+                "primary_phone": "+49 30 12345004",
                 "country_code": "DE",
                 "notes": "Structural engineer",
             },
@@ -7281,7 +7310,7 @@ async def _seed_module_data(
                 "first_name": "Juergen",
                 "last_name": "Braun",
                 "primary_email": "j.braun@norvent.example",
-                "primary_phone": "+49 30 55120",
+                "primary_phone": "+49 30 12345005",
                 "country_code": "DE",
                 "notes": "MEP subcontractor",
             },
@@ -7293,7 +7322,7 @@ async def _seed_module_data(
                 "first_name": "James",
                 "last_name": "Harrison",
                 "primary_email": "j.harrison@vittram-properties.example",
-                "primary_phone": "+44 20 7946 0958",
+                "primary_phone": "+44 20 7946 0106",
                 "country_code": "GB",
                 "notes": "Client development manager",
             },
@@ -7303,7 +7332,7 @@ async def _seed_module_data(
                 "first_name": "Sarah",
                 "last_name": "Chen",
                 "primary_email": "s.chen@endaby.example",
-                "primary_phone": "+44 20 7636 1531",
+                "primary_phone": "+44 20 7946 0107",
                 "country_code": "GB",
                 "notes": "Structural engineer",
             },
@@ -7313,7 +7342,7 @@ async def _seed_module_data(
                 "first_name": "David",
                 "last_name": "Thompson",
                 "primary_email": "d.thompson@rensley.example",
-                "primary_phone": "+44 20 3668 7100",
+                "primary_phone": "+44 20 7946 0108",
                 "country_code": "GB",
                 "notes": "M&E consultant",
             },
@@ -7323,7 +7352,7 @@ async def _seed_module_data(
                 "first_name": "Mark",
                 "last_name": "Jones",
                 "primary_email": "m.jones@varnsted-steel.example",
-                "primary_phone": "+44 1845 577896",
+                "primary_phone": "+44 20 7946 0109",
                 "country_code": "GB",
                 "notes": "Structural steelwork contractor",
             },
@@ -7333,7 +7362,7 @@ async def _seed_module_data(
                 "first_name": "Andrea",
                 "last_name": "Rossi",
                 "primary_email": "a.rossi@fennvale.example",
-                "primary_phone": "+44 20 8317 3300",
+                "primary_phone": "+44 20 7946 0110",
                 "country_code": "GB",
                 "notes": "Curtain wall specialist",
             },
@@ -7343,7 +7372,7 @@ async def _seed_module_data(
                 "first_name": "Emma",
                 "last_name": "Wallace",
                 "primary_email": "e.wallace@marbrey-tolwyn.example",
-                "primary_phone": "+44 20 7209 3000",
+                "primary_phone": "+44 20 7946 0111",
                 "country_code": "GB",
                 "notes": "Quantity surveyor",
             },
@@ -7353,7 +7382,7 @@ async def _seed_module_data(
                 "first_name": "Robert",
                 "last_name": "White",
                 "primary_email": "r.white@cardwen.example",
-                "primary_phone": "+44 121 717 4600",
+                "primary_phone": "+44 20 7946 0112",
                 "country_code": "GB",
                 "notes": "MEP contractor",
             },
@@ -7365,7 +7394,7 @@ async def _seed_module_data(
                 "first_name": "Patricia",
                 "last_name": "Martinez",
                 "primary_email": "p.martinez@downtownhealth.example",
-                "primary_phone": "+1 555 234 5678",
+                "primary_phone": "+1 555 555 0113",
                 "country_code": "US",
                 "notes": "VP of Facilities",
             },
@@ -7375,7 +7404,7 @@ async def _seed_module_data(
                 "first_name": "Michael",
                 "last_name": "Brooks",
                 "primary_email": "m.brooks@vandermere.example",
-                "primary_phone": "+1 214 969 5599",
+                "primary_phone": "+1 214 555 0114",
                 "country_code": "US",
                 "notes": "Healthcare architect of record",
             },
@@ -7385,7 +7414,7 @@ async def _seed_module_data(
                 "first_name": "Richard",
                 "last_name": "Nguyen",
                 "primary_email": "r.nguyen@ardenmark.example",
-                "primary_phone": "+1 714 901 5800",
+                "primary_phone": "+1 714 555 0115",
                 "country_code": "US",
                 "notes": "MEP contractor",
             },
@@ -7395,7 +7424,7 @@ async def _seed_module_data(
                 "first_name": "Jennifer",
                 "last_name": "Davis",
                 "primary_email": "j.davis@brackwell.example",
-                "primary_phone": "+1 212 229 6000",
+                "primary_phone": "+1 212 555 0116",
                 "country_code": "US",
                 "notes": "General contractor",
             },
@@ -7405,7 +7434,7 @@ async def _seed_module_data(
                 "first_name": "William",
                 "last_name": "Park",
                 "primary_email": "w.park@cindervale.example",
-                "primary_phone": "+1 312 381 1000",
+                "primary_phone": "+1 312 555 0117",
                 "country_code": "US",
                 "notes": "Fire protection consultant",
             },
@@ -7415,7 +7444,7 @@ async def _seed_module_data(
                 "first_name": "Lisa",
                 "last_name": "Chen",
                 "primary_email": "l.chen@corvale-imaging.example",
-                "primary_phone": "+1 610 448 4500",
+                "primary_phone": "+1 610 555 0118",
                 "country_code": "US",
                 "notes": "Medical imaging equipment supplier",
             },
@@ -7427,7 +7456,7 @@ async def _seed_module_data(
                 "first_name": "Sophie",
                 "last_name": "Dupont",
                 "primary_email": "s.dupont@paris-20e.example",
-                "primary_phone": "+33 1 43 15 20 20",
+                "primary_phone": "+33 1 99 00 19 33",
                 "country_code": "FR",
                 "notes": "Direction de la construction",
             },
@@ -7437,7 +7466,7 @@ async def _seed_module_data(
                 "first_name": "Frederic",
                 "last_name": "Vaissier",
                 "primary_email": "f.vaissier@vaissier-delonnay.example",
-                "primary_phone": "+33 1 44 54 07 00",
+                "primary_phone": "+33 1 99 00 20 40",
                 "country_code": "FR",
                 "notes": "Architect mandate",
             },
@@ -7447,7 +7476,7 @@ async def _seed_module_data(
                 "first_name": "Pierre",
                 "last_name": "Moreau",
                 "primary_email": "p.moreau@tholmery.example",
-                "primary_phone": "+33 1 49 29 60 00",
+                "primary_phone": "+33 1 99 00 21 47",
                 "country_code": "FR",
                 "notes": "Gros oeuvre contractor",
             },
@@ -7457,7 +7486,7 @@ async def _seed_module_data(
                 "first_name": "Claire",
                 "last_name": "Martin",
                 "primary_email": "c.martin@marconnet-fluides.example",
-                "primary_phone": "+33 1 82 51 00 00",
+                "primary_phone": "+33 1 99 00 22 54",
                 "country_code": "FR",
                 "notes": "MEP engineer",
             },
@@ -7467,7 +7496,7 @@ async def _seed_module_data(
                 "first_name": "Jean",
                 "last_name": "Lefebvre",
                 "primary_email": "j.lefebvre@boisferme.example",
-                "primary_phone": "+33 5 58 05 55 00",
+                "primary_phone": "+33 1 99 00 23 61",
                 "country_code": "FR",
                 "notes": "CLT timber structure specialist",
             },
@@ -7479,7 +7508,7 @@ async def _seed_module_data(
                 "first_name": "Ahmed",
                 "last_name": "Al Nuraimi",
                 "primary_email": "a.alnuraimi@zafeer-logistics.example",
-                "primary_phone": "+971 4 222 7111",
+                "primary_phone": "+971 4 000 0024",
                 "country_code": "AE",
                 "notes": "Project sponsor",
             },
@@ -7489,7 +7518,7 @@ async def _seed_module_data(
                 "first_name": "Ravi",
                 "last_name": "Sharma",
                 "primary_email": "r.sharma@meridiem-gulf.example",
-                "primary_phone": "+971 4 338 0738",
+                "primary_phone": "+971 4 000 0025",
                 "country_code": "AE",
                 "notes": "Lead design consultant",
             },
@@ -7499,7 +7528,7 @@ async def _seed_module_data(
                 "first_name": "Khalid",
                 "last_name": "Al Marri",
                 "primary_email": "k.almarri@nakheer.example",
-                "primary_phone": "+971 2 550 7777",
+                "primary_phone": "+971 4 000 0026",
                 "country_code": "AE",
                 "notes": "Steel structure contractor",
             },
@@ -7509,7 +7538,7 @@ async def _seed_module_data(
                 "first_name": "Suresh",
                 "last_name": "Nair",
                 "primary_email": "s.nair@zafran-ac.example",
-                "primary_phone": "+971 4 371 5000",
+                "primary_phone": "+971 4 000 0027",
                 "country_code": "AE",
                 "notes": "HVAC contractor",
             },
@@ -7519,7 +7548,7 @@ async def _seed_module_data(
                 "first_name": "George",
                 "last_name": "Palmer",
                 "primary_email": "g.palmer@halvern-fyfe.example",
-                "primary_phone": "+971 4 327 7670",
+                "primary_phone": "+971 4 000 0028",
                 "country_code": "AE",
                 "notes": "Structural engineer",
             },
@@ -7529,7 +7558,7 @@ async def _seed_module_data(
                 "first_name": "Omar",
                 "last_name": "Hassan",
                 "primary_email": "o.hassan@gulfshield-fire.example",
-                "primary_phone": "+971 4 268 9090",
+                "primary_phone": "+971 4 000 0029",
                 "country_code": "AE",
                 "notes": "Fire protection systems",
             },
@@ -7550,7 +7579,7 @@ async def _seed_module_data(
                 "first_name": "Marion",
                 "last_name": "Roesler",
                 "primary_email": "m.roesler@sueddeutsche-handelsimmobilien.example",
-                "primary_phone": "+49 7131 562300",
+                "primary_phone": "+49 30 12345030",
                 "country_code": "DE",
                 "notes": "S01 Bauherr / owner (retail real-estate company), Bereichsleitung Expansion Süd",
             },
@@ -7560,7 +7589,7 @@ async def _seed_module_data(
                 "first_name": "Thomas",
                 "last_name": "Gerlach",
                 "primary_email": "t.gerlach@sueddeutsche-lebensmittelmaerkte.example",
-                "primary_phone": "+49 7131 894120",
+                "primary_phone": "+49 30 12345031",
                 "country_code": "DE",
                 "notes": "S02 Betreiber und Mieter / operator and tenant (store operations), Verkaufsleitung Region Unterland",
             },
@@ -7570,7 +7599,7 @@ async def _seed_module_data(
                 "first_name": "Jens",
                 "last_name": "Sandweg",
                 "primary_email": "j.sandweg@sandweg-partner.example",
-                "primary_phone": "+49 7131 204510",
+                "primary_phone": "+49 30 12345032",
                 "country_code": "DE",
                 "notes": "S03 Objektplanung LP 1-5, künstlerische Oberleitung, Bauüberwachung Bauherrenseite (architect)",
             },
@@ -7580,7 +7609,7 @@ async def _seed_module_data(
                 "first_name": "Katrin",
                 "last_name": "Trautmann",
                 "primary_email": "k.trautmann@trautmann-ing.example",
-                "primary_phone": "+49 7141 488120",
+                "primary_phone": "+49 30 12345033",
                 "country_code": "DE",
                 "notes": "S04 Tragwerksplanung (structural engineer), Ludwigsburg",
             },
@@ -7590,7 +7619,7 @@ async def _seed_module_data(
                 "first_name": "Carsten",
                 "last_name": "Mahler",
                 "primary_email": "kontakt@pruefingenieur-mahler.example",
-                "primary_phone": "+49 711 6339400",
+                "primary_phone": "+49 30 12345034",
                 "country_code": "DE",
                 "notes": "S05 Prüfstatiker (independent checking engineer), Stuttgart",
             },
@@ -7600,7 +7629,7 @@ async def _seed_module_data(
                 "first_name": "Stefan",
                 "last_name": "Klein",
                 "primary_email": "s.klein@klein-tga.example",
-                "primary_phone": "+49 7134 915020",
+                "primary_phone": "+49 30 12345035",
                 "country_code": "DE",
                 "notes": "S06 TGA-Planung HLSK/ELT, GEG-Nachweis, Entwässerungsgesuch (MEP design), Weinsberg",
             },
@@ -7610,7 +7639,7 @@ async def _seed_module_data(
                 "first_name": "Andreas",
                 "last_name": "Erler",
                 "primary_email": "a.erler@erler-brandschutz.example",
-                "primary_phone": "+49 7131 627340",
+                "primary_phone": "+49 30 12345036",
                 "country_code": "DE",
                 "notes": "S07 Brandschutzkonzept, Fachbauleitung Brandschutz (fire protection), Heilbronn",
             },
@@ -7620,7 +7649,7 @@ async def _seed_module_data(
                 "first_name": "Helmut",
                 "last_name": "Volz",
                 "primary_email": "h.volz@baugrund-neckartal.example",
-                "primary_phone": "+49 7133 209880",
+                "primary_phone": "+49 30 12345037",
                 "country_code": "DE",
                 "notes": "S08 Baugrundgutachter, geotechnische Prüfungen (geotechnical consultant), Lauffen am Neckar",
             },
@@ -7630,7 +7659,7 @@ async def _seed_module_data(
                 "first_name": "Peter",
                 "last_name": "Stehle",
                 "primary_email": "info@vermessung-stehle.example",
-                "primary_phone": "+49 7131 781220",
+                "primary_phone": "+49 30 12345038",
                 "country_code": "DE",
                 "notes": "S09 Amtlicher Lageplan, Absteckung, Gebäudeeinmessung (licensed surveyor), Heilbronn",
             },
@@ -7640,7 +7669,7 @@ async def _seed_module_data(
                 "first_name": "Ralf",
                 "last_name": "Wanner",
                 "primary_email": "r.wanner@wanner-sigeko.example",
-                "primary_phone": "+49 7062 915330",
+                "primary_phone": "+49 30 12345039",
                 "country_code": "DE",
                 "notes": "S10 SiGeKo nach BaustellV (health and safety coordinator), Ilsfeld",
             },
@@ -7650,7 +7679,7 @@ async def _seed_module_data(
                 "first_name": "Dieter",
                 "last_name": "Seybold",
                 "primary_email": "d.seybold@trautwein-bau.example",
-                "primary_phone": "+49 791 946100",
+                "primary_phone": "+49 30 12345040",
                 "country_code": "DE",
                 "notes": "S11 Generalunternehmer Rohbau, Ausbau, Standard-TGA, Außenanlagen-Option (general contractor), Schwäbisch Hall",
             },
@@ -7660,7 +7689,7 @@ async def _seed_module_data(
                 "first_name": "Frank",
                 "last_name": "Schenkel",
                 "primary_email": "f.schenkel@betonwerk-hohenlohe.example",
-                "primary_phone": "+49 7940 922070",
+                "primary_phone": "+49 30 12345041",
                 "country_code": "DE",
                 "notes": "S12 Nachunternehmer Stahlbeton-Fertigteile und Montage (precast subcontractor), Künzelsau",
             },
@@ -7670,7 +7699,7 @@ async def _seed_module_data(
                 "first_name": "Lukas",
                 "last_name": "Maurer",
                 "primary_email": "l.maurer@flachdach-maurer.example",
-                "primary_phone": "+49 7946 911450",
+                "primary_phone": "+49 30 12345042",
                 "country_code": "DE",
                 "notes": "S13 Nachunternehmer Dachabdichtung und Trapezblech (roofing subcontractor), Bretzfeld",
             },
@@ -7679,8 +7708,8 @@ async def _seed_module_data(
                 "company_name": "Sommerfeld Kältetechnik GmbH",
                 "first_name": "Patrick",
                 "last_name": "Sommerfeld",
-                "primary_email": "p.sommerfeld@sommerfeld-kaeltetechnik.de",
-                "primary_phone": "+49 7131 396620",
+                "primary_email": "p.sommerfeld@sommerfeld-kaeltetechnik.example",
+                "primary_phone": "+49 30 12345043",
                 "country_code": "DE",
                 "notes": "S14 Direktauftrag Kältetechnik CO2-Verbund und Kühlmöbel (owner direct award refrigeration), Heilbronn",
             },
@@ -7689,8 +7718,8 @@ async def _seed_module_data(
                 "company_name": "Ladenbau Krettner GmbH",
                 "first_name": "Eva",
                 "last_name": "Krettner",
-                "primary_email": "e.krettner@ladenbau-krettner.de",
-                "primary_phone": "+49 731 880420",
+                "primary_email": "e.krettner@ladenbau-krettner.example",
+                "primary_phone": "+49 30 12345044",
                 "country_code": "DE",
                 "notes": "S15 Bieter / voraussichtlich Direktauftrag Ladeneinrichtung (store fit-out), Ulm",
             },
@@ -7700,7 +7729,7 @@ async def _seed_module_data(
                 "first_name": "Sachgebiet",
                 "last_name": "Gewerbebauten",
                 "primary_email": "baurechtsamt@stadt-heilbronn.example",
-                "primary_phone": "+49 7131 562700",
+                "primary_phone": "+49 30 12345045",
                 "country_code": "DE",
                 "notes": "S16 Untere Baurechtsbehörde, Genehmigung und Abnahmen (building permit authority), Heilbronn",
             },
@@ -7710,7 +7739,7 @@ async def _seed_module_data(
                 "first_name": "Anschlusswesen",
                 "last_name": "Gewerbe",
                 "primary_email": "netzanschluss@neckar-netz.example",
-                "primary_phone": "+49 7131 624000",
+                "primary_phone": "+49 30 12345046",
                 "country_code": "DE",
                 "notes": "S17 Verteilnetzbetreiber Strom (fictional DSO): Netzanschluss, Trafostation, PV-Einspeisung",
             },
@@ -7719,8 +7748,8 @@ async def _seed_module_data(
                 "company_name": "Elektro Haeberlen GmbH",
                 "first_name": "Uwe",
                 "last_name": "Haeberlen",
-                "primary_email": "u.haeberlen@elektro-haeberlen.de",
-                "primary_phone": "+49 7941 920310",
+                "primary_email": "u.haeberlen@elektro-haeberlen.example",
+                "primary_phone": "+49 30 12345047",
                 "country_code": "DE",
                 "notes": "S18 Nachunternehmer Elektrotechnik unter GU (electrical subcontractor), Öhringen",
             },
@@ -12340,7 +12369,7 @@ async def _seed_requisitions(
     )
 
     base = datetime(2026, 4, 1)
-    scopes = _package_scopes(template.tender_packages, items)
+    scopes = _package_scopes(template.tender_packages, items, template.sections)
     orders = (
         (
             await session.execute(
@@ -12996,7 +13025,7 @@ async def install_demo_project(
     if template.tender_packages:
         # Multiple tender packages
         n_pkgs = len(template.tender_packages)
-        pkg_scopes = _package_scopes(template.tender_packages, items_list)
+        pkg_scopes = _package_scopes(template.tender_packages, items_list, template.sections)
         pkg_statuses = seeded_package_statuses(
             [p[2] for p in template.tender_packages],
             [bool(p[3]) for p in template.tender_packages],

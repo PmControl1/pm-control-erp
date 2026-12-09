@@ -85,19 +85,23 @@ def test_normalise_text_handles_none_and_empty() -> None:
 
 
 def test_mf_label_known_divisions() -> None:
-    """Known MasterFormat divisions get human labels."""
-    assert _mf_label("03 30 00") == "MasterFormat 03 30 00 Concrete"
-    assert _mf_label("09 21 00") == "MasterFormat 09 21 00 Finishes"
-    assert _mf_label("22 11 00") == "MasterFormat 22 11 00 Plumbing"
-    assert _mf_label("26 27 00") == "MasterFormat 26 27 00 Electrical"
+    """Known divisions get our own scope description, never the proprietary titles.
+
+    The labels were reworded in 54a2acfdbf, when the published division titles
+    came off the licensing denylist; this test was skipped in CI until AUD-063
+    and kept the old ones.
+    """
+    assert _mf_label("03 30 00") == "Division 03 30 00 Cast-in-place and precast concrete work"
+    assert _mf_label("09 21 00") == "Division 09 21 00 Interior finishing: drywall, flooring, painting"
+    assert _mf_label("22 11 00") == "Division 22 11 00 Piping systems and sanitary fixtures"
+    assert _mf_label("26 27 00") == "Division 26 27 00 Power distribution and lighting systems"
 
 
 def test_mf_label_unknown_division_falls_back_to_digits() -> None:
     """Unknown prefixes don't fabricate — just emit digits."""
     # 99 is not a standard division — still emit the digits without a label.
     out = _mf_label("99 99 99")
-    assert "99 99 99" in out
-    assert "MasterFormat" in out
+    assert out == "Division 99 99 99"
 
 
 def test_mf_label_empty_returns_empty() -> None:
@@ -141,8 +145,8 @@ def test_passage_text_concrete_wall_full_payload() -> None:
     assert "Shell" in passage
     # Unit paired with rate_unit
     assert "Volume (m3)" in passage
-    # MasterFormat with label
-    assert "MasterFormat 03 30 00 Concrete" in passage
+    # Division with our scope description
+    assert "Division 03 30 00 Cast-in-place and precast concrete work" in passage
 
 
 def test_passage_text_sparse_payload_only_what_is_present() -> None:
@@ -155,7 +159,7 @@ def test_passage_text_sparse_payload_only_what_is_present() -> None:
     }
     passage = _build_passage_text(payload)
     assert "Stucco work" in passage
-    assert "MasterFormat 09 24 00 Finishes" in passage
+    assert "Division 09 24 00 Interior finishing: drywall, flooring, painting" in passage
     # No em-dash spam, no None tokens
     assert "None" not in passage
     assert ". ." not in passage  # No empty segments
@@ -236,7 +240,7 @@ def test_passage_text_real_bench_fixture_drywall() -> None:
     From bench fixture q08 (drywall partition). The synthesised passage
     must be meaningfully comparable to the bench query
     "Drywall partition, double-side 12.5mm gypsum on metal stud" — i.e.,
-    share salient nouns like "Partitions" and "Finishes".
+    share salient nouns like "Partitions" and "drywall".
     """
     payload = {
         "rate_code": "SASA_KAME_KAKADX_KAME",
@@ -250,7 +254,7 @@ def test_passage_text_real_bench_fixture_drywall() -> None:
     }
     passage = _build_passage_text(payload)
     assert "Partitions" in passage
-    assert "Finishes" in passage  # From MasterFormat 09 label
+    assert "drywall" in passage  # from the division 09 scope description
     assert "Area (100 SF)" in passage
     # Multi-segment uniformat stripped & spaced
     assert "Special Demo" in passage

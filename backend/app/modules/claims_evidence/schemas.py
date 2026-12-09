@@ -19,6 +19,7 @@ class EvidenceEntryOut(BaseModel):
     occurred_at: str | None
     actor_id: str | None
     summary: str
+    entity_type: str = ""
 
 
 class EvidenceSectionOut(BaseModel):

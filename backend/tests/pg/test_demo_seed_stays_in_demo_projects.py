@@ -1151,6 +1151,8 @@ async def test_the_demo_endpoints_are_admin_only(boot_factory) -> None:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.delete("/api/demo/clear-all")).status_code == 403
         assert (await client.delete("/api/demo/uninstall/office-frankfurt")).status_code == 403
+        # force=true deletes and recreates the demo, an uninstall by another name (AUD-077).
+        assert (await client.post("/api/demo/install/office-frankfurt?force=true")).status_code == 403
     async with boot_factory() as s:
         assert await s.get(Project, demo) is not None
 

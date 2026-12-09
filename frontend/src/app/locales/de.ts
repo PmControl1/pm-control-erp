@@ -30118,6 +30118,7 @@ const resource = {
     "chat.cat_validation_title": "Validierung & Qualität",
     "chat.clear_chat": "Chat löschen",
     "chat.stats_time_window": "Zeitfenster",
+    "chat.stats_title": "Chat-Überwachung",
     "chat.feedback_group": "Bewertung dieser Antwort",
     "chat.thumbs_up": "Gut bewerten",
     "chat.thumbs_down": "Schlecht bewerten",

@@ -161,8 +161,12 @@ EXPOSE 8000
 VOLUME ["/data"]
 
 # curl is not installed in this image, so the check is made with the stdlib.
+# /api/health answers 200 even when it reports the database unreachable, so
+# the status code alone passed a backend that could serve nothing (AUD-065).
+# This image ships no frontend and so never reports "healthy"; what it has to
+# prove is that the database answers.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')" || exit 1
+    CMD python -c "import json, sys, urllib.request; sys.exit(json.load(urllib.request.urlopen('http://localhost:8000/api/health', timeout=4)).get('database') != 'ok')" || exit 1
 
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-keep-alive", "75"]
 
@@ -175,7 +179,7 @@ CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port
 # build it has no use for. It still has to precede the COPY --from below.
 # Use the same Node 24 major as PM CI. Pin the minor so a floating image tag
 # does not change the bundled npm without a review.
-FROM node:24.22-alpine AS frontend-build
+FROM node:26.14-alpine AS frontend-build
 
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
@@ -321,7 +325,14 @@ VOLUME ["/data"]
 # First boot loads the modules and builds the full route table before the
 # HTTP port opens. Allow that initialization without counting failed probes;
 # readiness still requires /api/health, and Compose enforces its wait timeout.
+#
+# The payload has to say "healthy" (AUD-065). /api/health answers 200 when it
+# reports "degraded" too - the database unreachable, an enabled module
+# missing, the schema behind the models, the frontend build gone - and
+# `curl -f` alone marked such a container healthy. deploy.sh and restore.sh
+# already required "healthy"; Docker, and the Caddy start that waits on it,
+# now go by the same answer.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD curl -f http://localhost:8080/api/health || exit 1
+    CMD curl -fsS --max-time 4 http://localhost:8080/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"' || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]

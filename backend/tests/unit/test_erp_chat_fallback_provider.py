@@ -569,7 +569,8 @@ async def test_the_tool_request_goes_to_openrouter_and_keeps_its_referer(
     with_tools = _tool_requests(requests)
     assert len(with_tools) == 1, "no request carried tools, so there is nothing to check the endpoint of"
     assert with_tools[0]["url"] == OPENROUTER_URL
-    assert with_tools[0]["headers"].get("HTTP-Referer") == "https://openconstructionerp.com"
+    # OpenRouter credits traffic to the referer: this product's source page (AUD-113).
+    assert with_tools[0]["headers"].get("HTTP-Referer") == "https://github.com/PmControl1/pm-control-erp"
     assert with_tools[0]["headers"].get("Authorization") == "Bearer or-test-key"
 
     assert not [r for r in requests if "api.openai.com" in r["url"]], "an OpenRouter key was sent to OpenAI"

@@ -693,7 +693,7 @@ async def main() -> None:
                 owner_id=owner_id,
                 metadata_={
                     "address": "Chausseestra\u00dfe 45, 10115 Berlin",
-                    "client": "Berliner Wohnungsbaugesellschaft mbH",
+                    "client": "Vennhof Wohnbaugesellschaft mbH",
                     "architect": "Kirchsteg Architekten",
                     "gfa_m2": 7800,
                     "units": 48,

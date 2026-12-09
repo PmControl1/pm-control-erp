@@ -315,6 +315,8 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Pipelines': 'nav.pipelines',
   'Integrations': 'nav.integrations',
   'Background Jobs': 'jobs.page_title',
+  'Chat Observability': 'chat.stats_title',
+  'Module Developer Guide': 'modules.dev_guide_title',
   'Saved Views': 'saved_views.page_title',
   'Approval Workflows': 'enterprise_workflows.title',
   'Rebar Schedule': 'rebar_schedule.title',

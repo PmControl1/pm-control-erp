@@ -243,3 +243,67 @@ describe('ResetPasswordPage', () => {
     expect(screen.getByLabelText('auth.reset_new_password')).toBeInTheDocument();
   });
 });
+
+/** A JWT-shaped reset link with these claims; the page reads them unverified. */
+function resetLink(claims: Record<string, unknown>): string {
+  const b64 = (v: unknown) => btoa(JSON.stringify(v)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return `${b64({ alg: 'HS256' })}.${b64(claims)}.synthetic-signature`;
+}
+
+const IN_AN_HOUR = Math.floor(Date.now() / 1000) + 3600;
+
+describe('ResetPasswordPage - whose password the link resets (AUD-101)', () => {
+  it('says so, and keeps the session, when the link is for another account', async () => {
+    const logout = vi.fn();
+    const before = useAuthStore.getState();
+    useAuthStore.setState({ isAuthenticated: true, userId: 'account-a', userEmail: 'a@example.test', logout });
+    try {
+      stubFetch({ status: 200, body: { message: 'ok' } });
+      renderAt(`/auth/reset?token=${resetLink({ type: 'reset', sub: 'account-b', exp: IN_AN_HOUR })}`);
+
+      expect(screen.getByTestId('reset-other-account')).toBeInTheDocument();
+      fillAndSubmit('newpass123', 'newpass123');
+
+      expect(await screen.findByText('auth.reset_success_title')).toBeInTheDocument();
+      expect(logout).not.toHaveBeenCalled();
+    } finally {
+      useAuthStore.setState({
+        isAuthenticated: before.isAuthenticated,
+        userId: before.userId,
+        userEmail: before.userEmail,
+        logout: before.logout,
+      });
+    }
+  });
+
+  it('signs out the account whose password it changed', async () => {
+    const logout = vi.fn();
+    const before = useAuthStore.getState();
+    useAuthStore.setState({ isAuthenticated: true, userId: 'account-a', userEmail: 'a@example.test', logout });
+    try {
+      stubFetch({ status: 200, body: { message: 'ok' } });
+      renderAt(`/auth/reset?token=${resetLink({ type: 'reset', sub: 'account-a', exp: IN_AN_HOUR })}`);
+
+      expect(screen.queryByTestId('reset-other-account')).toBeNull();
+      fillAndSubmit('newpass123', 'newpass123');
+
+      expect(await screen.findByText('auth.reset_success_title')).toBeInTheDocument();
+      expect(logout).toHaveBeenCalledTimes(1);
+    } finally {
+      useAuthStore.setState({
+        isAuthenticated: before.isAuthenticated,
+        userId: before.userId,
+        userEmail: before.userEmail,
+        logout: before.logout,
+      });
+    }
+  });
+
+  it.each([
+    ['an expired link', { type: 'reset', sub: 'account-a', exp: Math.floor(Date.now() / 1000) - 60 }],
+    ['a sign-in token passed off as a reset link', { type: 'access', sub: 'account-a', exp: IN_AN_HOUR }],
+  ])('opens %s on the broken-link state, before any password is typed', (_label, claims) => {
+    renderAt(`/auth/reset?token=${resetLink(claims)}`);
+    expect(screen.queryByText('auth.reset_title')).toBeNull();
+  });
+});

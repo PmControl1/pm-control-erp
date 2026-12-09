@@ -14,6 +14,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { aiApi } from '@/features/ai/api';
 import { apiPost } from '@/shared/lib/api';
 import {
   MessageSquare,
@@ -57,6 +59,11 @@ export function AIAdvisorPanel({ projectId, role }: AIAdvisorPanelProps) {
   const { t } = useTranslation();
   const [recommendation, setRecommendation] = useState<string | null>(null);
   const [aiConfigured, setAiConfigured] = useState(true);
+  // Under Workspace AI the owner holds the only key, so the "connect a
+  // provider in Settings" banner points everyone else at nothing they can
+  // change (AUD-103).
+  const aiSettingsQ = useQuery({ queryKey: ['ai-settings'], queryFn: aiApi.getSettings, staleTime: 60_000 });
+  const workspaceManaged = aiSettingsQ.data?.workspace_managed === true;
   const [loadingRec, setLoadingRec] = useState(false);
   const [recError, setRecError] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState(false);
@@ -176,6 +183,22 @@ export function AIAdvisorPanel({ projectId, role }: AIAdvisorPanelProps) {
         <div className="mx-4 mt-3 flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/40">
           <Info size={16} className="mt-0.5 shrink-0 text-blue-500" />
           <div className="flex-1 text-xs leading-relaxed text-blue-800 dark:text-blue-300">
+            {workspaceManaged ? (
+              <>
+                <p className="font-medium" data-testid="advisor-workspace-ai-unavailable">
+                  {t('project_intelligence.ai_workspace_unavailable_title', {
+                    defaultValue: 'AI recommendations unavailable right now',
+                  })}
+                </p>
+                <p className="mt-1">
+                  {t('project_intelligence.ai_workspace_unavailable_desc', {
+                    defaultValue:
+                      'The workspace AI did not answer this time. You still see the rule-based analysis below. If this keeps happening, tell your workspace administrator.',
+                  })}
+                </p>
+              </>
+            ) : (
+            <>
             <p className="font-medium">
               {t('project_intelligence.ai_not_configured_title', {
                 defaultValue: 'AI provider not connected',
@@ -196,6 +219,8 @@ export function AIAdvisorPanel({ projectId, role }: AIAdvisorPanelProps) {
                 defaultValue: 'Settings - AI Configuration',
               })}
             </Link>
+            </>
+            )}
           </div>
         </div>
       )}

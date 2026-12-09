@@ -175,6 +175,11 @@ class FirstRunResponse(BaseModel):
     this is ``False`` (production installs with ``SEED_DEMO=false`` or a
     persisted "no demo" first-run choice), so it never offers a demo sign-in
     the server would reject - and never silently creates a demo account."""
+    registration_open: bool = True
+    """Whether self-registration can succeed: ``False`` when
+    ``REGISTRATION_MODE=closed`` and the install already has its first user.
+    The sign-in page hides "Create account" then, instead of sending people to
+    a form the server will answer with 403 (AUD-081)."""
 
 
 # ── User CRUD ──────────────────────────────────────────────────────────────

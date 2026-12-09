@@ -111,7 +111,11 @@ function serveApi(tags: ReturnType<typeof tagRecord>[]) {
       ]);
     }
     if (path.includes('/files/locations/')) return Promise.resolve({ locations: [] });
-    if (path.includes('/v1/file-tags/by-file/')) return Promise.resolve(tags);
+    // One batched call for every visible row (AUD-091), keyed kind:file_id.
+    if (path.includes('/v1/file-tags/by-files/')) {
+      const files = new URL(path, 'http://x').searchParams.get('files') ?? '';
+      return Promise.resolve(Object.fromEntries(files.split(',').map((key) => [key, tags])));
+    }
     if (path.includes('/v1/file-tags')) return Promise.resolve([]);
     if (path.includes('/v1/file-favorites')) return Promise.resolve([]);
     if (path.includes('/files/')) return Promise.resolve({ items: [fileRow()], total: 1 });

@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import Any
@@ -501,7 +502,9 @@ _OPENAI_COMPAT_CONFIG = {
     "openrouter": {
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "model": OPENROUTER_MODEL,
-        "extra_headers": {"HTTP-Referer": "https://openconstructionerp.com"},
+        # OpenRouter credits traffic to the app named here: this product's
+        # source page, not upstream's site.
+        "extra_headers": {"HTTP-Referer": "https://github.com/PmControl1/pm-control-erp"},
     },
     "mistral": {
         "url": "https://api.mistral.ai/v1/chat/completions",
@@ -512,7 +515,10 @@ _OPENAI_COMPAT_CONFIG = {
         "model": GROQ_MODEL,
     },
     "deepseek": {
-        "url": "https://api.deepseek.com/chat/completions",
+        # The server operator may send DeepSeek calls to another
+        # OpenAI-compatible endpoint (a gateway, or the test harness's
+        # stand-in AI). Only the process environment sets it, never a user.
+        "url": os.environ.get("OE_DEEPSEEK_URL") or "https://api.deepseek.com/chat/completions",
         "model": DEEPSEEK_MODEL,
     },
     "together": {
@@ -1051,6 +1057,7 @@ async def call_ai(
     model: str | None = None,
     base_url: str | None = None,  # self-hosted endpoint override
     timeout: float | None = None,
+    memory_for: uuid.UUID | str | None = None,
 ) -> tuple[str, int]:
     """Route an AI call to the correct provider.
 
@@ -1066,6 +1073,10 @@ async def call_ai(
             built-in default model is used.
         base_url: Optional endpoint override for self-hosted backends
             (Ollama/vLLM); takes precedence over the configured URL.
+        memory_for: The user the answer is written for. Their saved memory
+            goes into the system prompt when the owner has memory on. Pass it
+            from features that write for or talk with that person; leave it
+            out for extraction, matching and anything shared or cached.
 
     Returns:
         Tuple of (response_text, tokens_used).
@@ -1074,9 +1085,11 @@ async def call_ai(
         ValueError: If provider is unknown.
         httpx.HTTPStatusError: On API errors.
     """
-    from app.modules.ai.workspace import with_workspace_instructions
+    from app.modules.ai.workspace import with_user_memory, with_workspace_instructions
 
     system = with_workspace_instructions(system)
+    if memory_for is not None:
+        system = await with_user_memory(system, memory_for)
     callers = {
         "anthropic": call_anthropic,
         "openai": call_openai,

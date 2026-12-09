@@ -43,8 +43,10 @@ SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
 TOOL_NAME = "PM Project Management"
-TOOL_INFORMATION_URI = "https://datadrivenconstruction.io/openconstructionerp"
-TOOL_ORG = "DataDrivenConstruction"
+# This product's own source, as /api/source serves it; upstream's site is
+# not this tool's home (docs/legal/TRADEMARK.md s. 4).
+TOOL_INFORMATION_URI = "https://github.com/PmControl1/pm-control-erp"
+TOOL_ORG = "PM Project Management"
 
 
 # ── Severity mapping ────────────────────────────────────────────────────────
@@ -303,7 +305,7 @@ def report_to_sarif(report: Any) -> dict[str, Any]:
             # Authorship pin - SARIF properties survive even when tool.driver
             # values get rebranded by a downstream consumer / fork.
             "engineSignature": "DDC-CWICR-OE-2026",
-            "engineUri": "https://datadrivenconstruction.io",
+            "engineUri": TOOL_INFORMATION_URI,
         },
     }
 

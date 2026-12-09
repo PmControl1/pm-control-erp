@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
-  Eye, EyeOff, Mail, Lock, Globe, ChevronDown, X, Github, Users, ArrowUpRight, Pencil,
+  Eye, EyeOff, Mail, Lock, Globe, ChevronDown, X, Github, Users, ArrowUpRight,
   ShieldCheck, Zap, Brain, Info,
   FileSpreadsheet, CalendarClock, TrendingUp, Boxes, Database,
   BarChart3, Upload, FileCheck,
@@ -15,7 +15,6 @@ import {
 import { Button, Input, Logo, LogoWithText, CountryFlag } from '@/shared/ui';
 import { readRememberChoice, saveRememberChoice, useAuthStore } from '@/stores/useAuthStore';
 import { useBrandingStore } from '@/stores/useBrandingStore';
-import { BrandingEditorModal } from '@/app/layout/CustomBranding';
 import { extractErrorMessageFromBody } from '@/shared/lib/api';
 import { isTauri } from '@/shared/lib/desktop';
 import { HEX_PORTRAIT_ASPECT, HEX_PORTRAIT_CLIP } from '@/shared/lib/honeycomb';
@@ -107,7 +106,6 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(readRememberChoice);
   const [langOpen, setLangOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
-  const [brandOpen, setBrandOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(true);
   const [demoHint, setDemoHint] = useState(false);
   const [demoLoading, setDemoLoading] = useState<string | null>(null);
@@ -118,6 +116,9 @@ export function LoginPage() {
   // below). This is deliberate: demo access is a headline feature of the open
   // platform, so it should always be there on a fresh install.
   const [demoEnabled, setDemoEnabled] = useState<boolean>(true);
+  // "Create account" leads to a form the server rejects when registration
+  // is closed; the same probe reports it, and only an explicit false hides it.
+  const [registrationOpen, setRegistrationOpen] = useState<boolean>(true);
   const langRef = useRef<HTMLDivElement>(null);
 
   // Desktop first-run: when running inside the Tauri shell with no stored
@@ -161,7 +162,10 @@ export function LoginPage() {
         });
         if (!res.ok) throw new Error(`first-run probe HTTP ${res.status}`);
         const status = (await res.json()) as FirstRunStatus;
-        if (!cancelled) setDemoEnabled(status.demo_enabled !== false);
+        if (!cancelled) {
+          setDemoEnabled(status.demo_enabled !== false);
+          setRegistrationOpen(status.registration_open !== false);
+        }
       } catch {
         // Transient failure (server still booting / seeding). Retry, but leave
         // the optimistic default in place so demo never vanishes on a hiccup.
@@ -791,18 +795,10 @@ export function LoginPage() {
                   </span>
                 </div>
               )}
-              {/* White-label trigger - same editor as the in-app sidebar
-                  brand control, available pre-auth so a tenant can put
-                  their own logo on the sign-in screen. */}
-              <button
-                type="button"
-                onClick={() => setBrandOpen(true)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border-light bg-surface-elevated/60 text-content-tertiary backdrop-blur-sm transition-colors hover:border-oe-blue/40 hover:bg-oe-blue/5 hover:text-oe-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
-                aria-label={t('login.brand_edit', { defaultValue: 'Customize logo' })}
-                title={t('login.brand_edit', { defaultValue: 'Customize logo' })}
-              >
-                <Pencil size={13} strokeWidth={2.25} />
-              </button>
+              {/* No logo editor here (AUD-081): signed out, it could only
+                  change this browser's copy, and offered every visitor a
+                  "customize logo" pencil. An admin sets the workspace brand
+                  from the sidebar, and the sign-in screen paints it. */}
             </div>
             <p className="mt-2 text-sm text-content-tertiary">
               {t('login.workspace_tagline', { defaultValue: 'Professional construction project workspace' })}
@@ -924,10 +920,18 @@ export function LoginPage() {
             )}
 
             <div className="mt-4 border-t border-border-light pt-3.5 animate-stagger-in" style={{ animationDelay: '460ms' }}>
-              <p className="text-center text-xs text-content-secondary">
-                {t('auth.no_account', "Don't have an account?")}{' '}
-                <Link to="/register" className="font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.create_account', 'Create account')}</Link>
-              </p>
+              {registrationOpen ? (
+                <p className="text-center text-xs text-content-secondary">
+                  {t('auth.no_account', "Don't have an account?")}{' '}
+                  <Link to="/register" className="font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.create_account', 'Create account')}</Link>
+                </p>
+              ) : (
+                <p className="text-center text-xs text-content-secondary" data-testid="login-registration-closed">
+                  {t('auth.registration_closed_ask_admin', {
+                    defaultValue: 'No account yet? Ask your administrator to create one for you.',
+                  })}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1100,7 +1104,6 @@ export function LoginPage() {
       </div>
 
       {/* ── White-label branding editor (pre-auth) ── */}
-      {brandOpen && <BrandingEditorModal onClose={() => setBrandOpen(false)} />}
 
       {/* ── About modal ── */}
       {!TEST_BUILD && showInfo && (

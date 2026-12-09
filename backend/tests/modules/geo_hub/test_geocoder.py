@@ -145,8 +145,13 @@ async def test_user_agent_header_set_correctly():
         )
     assert captured, "Nominatim was never called"
     ua = captured[0].headers.get("User-Agent") or ""
-    assert "OpenConstructionERP" in ua
-    assert "info@datadrivenconstruction.io" in ua
+    # This product identifies itself, with its source page as the contact
+    # unless an operator sets one; upstream's name and mailbox are not ours to
+    # send (AUD-113).
+    assert ua.startswith("PM-Project-Management/")
+    assert "github.com/PmControl1/pm-control-erp" in ua
+    assert "datadrivenconstruction" not in ua.lower()
+    assert "OpenConstructionERP" not in ua
 
 
 @pytest.mark.asyncio

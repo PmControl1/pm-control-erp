@@ -7,7 +7,7 @@ import { ArrowLeft, Lock, Eye, EyeOff, CheckCircle2, AlertTriangle, Globe, Chevr
 import { Button, Input, Logo, CountryFlag } from '@/shared/ui';
 import { MARKET_UI_LANGUAGES as SUPPORTED_LANGUAGES, getLanguageByCode } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { decodeTokenPayload, useAuthStore } from '@/stores/useAuthStore';
 import { AuthBackground } from './AuthBackground';
 import { meetsPasswordPolicy } from './passwordPolicy';
 
@@ -43,7 +43,27 @@ export function ResetPasswordPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [token] = useState(() => (searchParams.get('token') ?? '').trim());
-  const [view, setView] = useState<View>(() => (token ? 'form' : 'invalid'));
+  // AUD-101. What the link says about itself, read without verifying it: the
+  // server still decides. A link that is not a reset token or has expired
+  // goes straight to "invalid" instead of after the person typed a new
+  // password twice, and the account it resets is known before the reset.
+  const [claims] = useState(() => {
+    const payload = decodeTokenPayload(token);
+    return {
+      readable: payload !== null,
+      isReset: payload?.type === 'reset',
+      expired: typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now(),
+      accountId: typeof payload?.sub === 'string' ? payload.sub : null,
+    };
+  });
+  const [view, setView] = useState<View>(() =>
+    token && (!claims.readable || (claims.isReset && !claims.expired)) ? 'form' : 'invalid',
+  );
+  const signedInId = useAuthStore((s) => (s.isAuthenticated ? s.userId : null));
+  const signedInEmail = useAuthStore((s) => s.userEmail);
+  // Signed in here as someone else than the account the link resets: say so,
+  // and leave that session alone afterwards.
+  const resetsAnotherAccount = Boolean(signedInId && claims.accountId && signedInId !== claims.accountId);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -104,7 +124,11 @@ export function ResetPasswordPage() {
         // any token issued before the password changed. Drop the local one
         // too, so the next screen is a sign-in with the new password and not
         // a dashboard that logs itself out on its first request.
-        if (useAuthStore.getState().isAuthenticated) useAuthStore.getState().logout();
+        //
+        // Only when it is this account (AUD-101): a link for another account
+        // opened in a browser where someone is signed in used to sign that
+        // person out, although their password had not changed.
+        if (useAuthStore.getState().isAuthenticated && !resetsAnotherAccount) useAuthStore.getState().logout();
         setView('success');
         return;
       }
@@ -245,6 +269,19 @@ export function ResetPasswordPage() {
                 <p className="text-sm text-content-secondary mb-6">
                   {t('auth.reset_subtitle', { defaultValue: 'Choose a new password for your account.' })}
                 </p>
+                {resetsAnotherAccount && (
+                  <p
+                    role="note"
+                    data-testid="reset-other-account"
+                    className="mb-6 rounded-lg border border-semantic-warning/40 bg-semantic-warning-bg px-3 py-2 text-xs text-content-secondary"
+                  >
+                    {t('auth.reset_other_account', {
+                      defaultValue:
+                        'You are signed in here as {{email}}. This link changes the password of a different account; you stay signed in.',
+                      email: signedInEmail ?? '',
+                    })}
+                  </p>
+                )}
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>

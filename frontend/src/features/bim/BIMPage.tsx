@@ -125,6 +125,7 @@ import { useSmartViewState } from '@/features/smart_views/useSmartViewState';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { staffGeometryUrl } from '@/shared/ui/BIMViewer/geometryAuth';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import { useBIMLinkSelectionStore } from '@/stores/useBIMLinkSelectionStore';
 import { useBIMUploadStore, type BIMUploadJob } from '@/stores/useBIMUploadStore';
@@ -963,7 +964,9 @@ function UploadPanel({
             {file ? (
               <>
                 <div className="w-10 h-10 rounded-xl bg-oe-blue/10 flex items-center justify-center"><CheckCircle2 size={20} className="text-oe-blue" /></div>
-                <p className="text-sm font-medium text-content-primary">{file.name}</p>
+                {/* A file name is often one long token (Building_Model_R3_coordinated.rvt):
+                    break it anywhere rather than run past the panel edge. */}
+                <p className="text-sm font-medium text-content-primary max-w-full [overflow-wrap:anywhere]" title={file.name}>{file.name}</p>
                 <p className="text-[10px] text-content-quaternary">{formatFileSize(file.size)}</p>
                 <button type="button" onClick={(e) => { e.preventDefault(); setFile(null); setUploadError(null); if (fileInputRef.current) fileInputRef.current.value = ''; }} className="text-[10px] text-content-tertiary hover:text-red-500 underline">{t('bim.upload_remove_file')}</button>
               </>
@@ -1023,14 +1026,22 @@ function UploadPanel({
               <Database size={20} className="text-content-quaternary" />
               <span className="text-[11px] font-medium text-content-primary">{t('bim.upload_advanced_element_data')}</span>
               <span className="text-[9px] text-content-quaternary">{t('bim.upload_advanced_element_data_hint')}</span>
-              {dataFile && <Badge variant="blue" size="sm">{dataFile.name}</Badge>}
+              {dataFile && (
+                <Badge variant="blue" size="sm" className="max-w-full">
+                  <span className="truncate min-w-0" title={dataFile.name}>{dataFile.name}</span>
+                </Badge>
+              )}
               <input ref={dataInputRef} type="file" accept={DATA_ACCEPT} className="hidden" onChange={(e) => { setDataFile(e.target.files?.[0] ?? null); if (e.target.files?.[0] && !modelName) setModelName(e.target.files[0].name.replace(/\.\w+$/, '')); }} />
             </label>
             <label className="flex flex-col items-center gap-2 border-2 border-dashed border-border-medium rounded-xl p-4 text-center cursor-pointer hover:border-oe-blue/50 hover:bg-surface-secondary transition-all">
               <FileBox size={20} className="text-content-quaternary" />
               <span className="text-[11px] font-medium text-content-primary">{t('bim.upload_advanced_geometry')}</span>
               <span className="text-[9px] text-content-quaternary">{t('bim.upload_advanced_geometry_hint')}</span>
-              {geometryFile && <Badge variant="blue" size="sm">{geometryFile.name}</Badge>}
+              {geometryFile && (
+                <Badge variant="blue" size="sm" className="max-w-full">
+                  <span className="truncate min-w-0" title={geometryFile.name}>{geometryFile.name}</span>
+                </Badge>
+              )}
               <input ref={geoInputRef} type="file" accept={MESH_ACCEPT} className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
                 // .dae/.glb/.gltf are accepted raw by the backend as an
@@ -1480,8 +1491,19 @@ function NonReadyOverlay({ model, onUploadConverted, onDelete, onRetry, onInstal
         });
 
   return (
-    <div className="flex flex-col items-center justify-center h-full bg-surface-secondary" role={isProcessing ? 'status' : 'alert'}>
-      <div className="text-center max-w-md px-6 w-full">
+    // A scroll container whose content centres with auto margins: centred when
+    // it fits, and when it does not (a short window, the stage list plus the
+    // error details) it starts at the top and scrolls, instead of spilling out
+    // of both ends where the top can never be reached. The padding keeps it
+    // clear of what floats over the viewer: the PDF and rule banners at the top
+    // (top-3), the quantity warning at the bottom (bottom-6) and the app's
+    // status cards fixed bottom-right.
+    <div
+      className="h-full overflow-y-auto bg-surface-secondary flex flex-col"
+      role={isProcessing ? 'status' : 'alert'}
+      data-testid="bim-nonready-overlay"
+    >
+      <div className="m-auto text-center max-w-md px-6 pt-14 pb-16 w-full">
         <div className={`mx-auto w-20 h-20 rounded-2xl ${c.bg} border flex items-center justify-center mb-5`}>{c.icon}</div>
         <h2 className="text-lg font-bold text-content-primary mb-2">{headlineTitle}</h2>
         <p className="text-sm text-content-secondary mb-2 whitespace-pre-line">{description}</p>
@@ -1783,7 +1805,7 @@ function LandingPage({ projectId, onUploadComplete: _onUploadComplete, breadcrum
                   {file ? (
                     <>
                       <div className="w-14 h-14 rounded-2xl bg-oe-blue/10 flex items-center justify-center"><CheckCircle2 size={26} className="text-oe-blue" /></div>
-                      <p className="text-sm font-semibold text-content-primary">{file.name}</p>
+                      <p className="text-sm font-semibold text-content-primary max-w-full [overflow-wrap:anywhere]" title={file.name}>{file.name}</p>
                       <p className="text-xs text-content-quaternary">{formatFileSize(file.size)}</p>
                     </>
                   ) : (
@@ -2846,9 +2868,10 @@ export function BIMPage() {
     return savedGroups.find((g) => g.id === activeGroupId) ?? null;
   }, [activeGroupId, savedGroups]);
 
-  // Direct URL for Three.js loaders - no blob intermediary, no race conditions.
-  // The ?token= param authenticates the request (Three.js can't set headers).
-  // Cache-bust with model updated_at to ensure fresh geometry after re-upload.
+  // Direct URL for the viewer - no blob intermediary, no race conditions. The
+  // viewer sends the access token as a header (geometryAuth.ts); the URL
+  // carries nothing secret (AUD-086). Cache-bust with model updated_at to
+  // ensure fresh geometry after re-upload.
   const geometryUrl = useMemo(() => {
     const status = activeModel?.status;
     const canRenderModel = status === 'ready' || status === 'degraded';
@@ -2865,12 +2888,7 @@ export function BIMPage() {
     ) {
       return null;
     }
-    const token = useAuthStore.getState().accessToken;
-    const base = `/api/v1/bim_hub/models/${encodeURIComponent(activeModelId)}/geometry/`;
-    const params = new URLSearchParams();
-    if (token) params.set('token', token);
-    params.set('_t', activeModel?.updated_at || String(Date.now()));
-    return `${base}?${params.toString()}`;
+    return staffGeometryUrl(activeModelId, activeModel?.updated_at || String(Date.now()));
   }, [activeModelId, activeModel?.status, activeModel?.has_geometry, activeModel?.element_count, activeModel?.updated_at, elements]);
 
   const handleElementSelect = useCallback(
