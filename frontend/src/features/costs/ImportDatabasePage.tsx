@@ -2036,7 +2036,7 @@ export function VectorDatabaseSection() {
                 vectorElapsed < 3 ? 0 : vectorElapsed < 15 ? 1 : vectorElapsed < 45 ? 2 : 3;
               const phaseLabels = [
                 t('costs.vec_phase_checking', {
-                  defaultValue: 'Checking pre-built vectors on GitHub...',
+                  defaultValue: 'Checking pre-built vectors...',
                 }),
                 t('costs.vec_phase_model', {
                   defaultValue: 'Loading embedding model (first-time only)...',
@@ -2191,7 +2191,7 @@ export function VectorDatabaseSection() {
               </Button>
               <span className="text-2xs text-content-tertiary">
                 {vectorStatus?.backend === 'qdrant'
-                  ? 'Model: text-embedding-3-large (3072d) \u00b7 Qdrant snapshots from GitHub'
+                  ? 'Model: text-embedding-3-large (3072d) \u00b7 Qdrant snapshots'
                   : 'Model: all-MiniLM-L6-v2 (384d) \u00b7 Runs on your machine \u00b7 No API key'}
               </span>
             </div>

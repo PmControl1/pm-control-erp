@@ -42,6 +42,9 @@ const openLink = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/brand', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/shared/brand')>(),
   BRAND_SUPPORT_EMAIL: 'support@example.test',
+  // The GitHub channel exists only in customer builds; the internal test
+  // build leaves it out.
+  TEST_BUILD: false,
 }));
 
 // Keep the real module; observe only the call that hands the report off.

@@ -1815,7 +1815,8 @@ function MarketplaceCard({ module: mod, index, isInstalling, onInstall, isDemoIn
           <div className="mt-0.5 flex items-center gap-1.5 text-2xs text-content-tertiary">
             {/* The product's own modules need no byline; the server names
                 them after the product rather than upstream's team (AUD-082). */}
-            {mod.author && mod.author !== BRAND_NAME && (
+            {mod.author && mod.author !== BRAND_NAME
+              && !(TEST_BUILD && /openconstructionerp|datadrivenconstruction/i.test(mod.author)) && (
               <>
                 <span>{mod.author}</span>
                 <span className="text-border">|</span>

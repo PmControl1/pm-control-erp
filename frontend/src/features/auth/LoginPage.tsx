@@ -1087,19 +1087,22 @@ export function LoginPage() {
             v{APP_VERSION}
           </div>
           {/* AGPL-3.0 sections 5(d) and 13: the licence and the source offer
-              reach signed-out users too, since /about needs a sign-in. Shown in
-              every build, unlike the upstream links gated above. */}
-          <div className="mt-1 text-center text-2xs text-content-quaternary/80">
-            <a
-              data-licence-notice
-              href={BRAND_SOURCE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-content-secondary transition-colors"
-            >
-              {t('login.licence_and_source', { defaultValue: 'AGPL-3.0 · Source code' })}
-            </a>
-          </div>
+              reach signed-out users too, since /about needs a sign-in. Hidden
+              in the internal test build at the owner's request; put back for
+              the customer release together with the About page notices. */}
+          {!TEST_BUILD && (
+            <div className="mt-1 text-center text-2xs text-content-quaternary/80">
+              <a
+                data-licence-notice
+                href={BRAND_SOURCE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-content-secondary transition-colors"
+              >
+                {t('login.licence_and_source', { defaultValue: 'AGPL-3.0 · Source code' })}
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
