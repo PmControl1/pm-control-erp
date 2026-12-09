@@ -1471,6 +1471,9 @@ export function BOQEditorPage() {
             queryClient.prefetchInfiniteQuery({
               queryKey: ['cost-search', firstRegion, '', ''],
               initialPageParam: null as string | null,
+              // The same cursor rule as the modal's query, so the warmed
+              // first page leads on to the next one when the modal scrolls.
+              getNextPageParam: (last) => last.next_cursor,
               queryFn: () =>
                 fetchCostSearch({
                   region: firstRegion,
