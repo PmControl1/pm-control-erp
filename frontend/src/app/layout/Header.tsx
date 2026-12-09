@@ -829,6 +829,9 @@ export function BugReportMenu() {
       desc: t('bug.channel_github_desc', { defaultValue: 'Pre-filled with the last error and environment. Public.' }),
       onClick: handleGithub,
       requiresDescription: true,
+      // Not in the internal test build: it names GitHub, and no repository
+      // takes the reports there.
+      available: !TEST_BUILD,
     },
     {
       icon: Mail,

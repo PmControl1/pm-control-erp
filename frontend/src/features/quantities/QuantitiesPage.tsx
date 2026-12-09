@@ -451,7 +451,7 @@ function InstallProgressPanel({
   // Phase-based progress simulation
   const phase = elapsed < 5 ? 0 : elapsed < 15 ? 1 : elapsed < 30 ? 2 : 3;
   const phaseLabels = [
-    t('quantities.phase_downloading', { defaultValue: 'Downloading from GitHub...' }),
+    t('quantities.phase_downloading', { defaultValue: 'Downloading...' }),
     t('quantities.phase_extracting', { defaultValue: 'Extracting converter files...' }),
     t('quantities.phase_verifying', { defaultValue: 'Verifying executable...' }),
     t('quantities.phase_finalizing', { defaultValue: 'Finalizing...' }),

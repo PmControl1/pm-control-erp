@@ -38,6 +38,13 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
+// The GitHub channel exists only in customer builds; the internal test
+// build leaves it out.
+vi.mock('@/shared/brand', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/shared/brand')>(),
+  TEST_BUILD: false,
+}));
+
 const openLink = vi.hoisted(() => vi.fn());
 const copyToClipboard = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 const triggerDownload = vi.hoisted(() => vi.fn());

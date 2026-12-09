@@ -32,6 +32,9 @@ const copyToClipboard = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock('@/shared/brand', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/shared/brand')>(),
   BRAND_SUPPORT_EMAIL: 'support@example.test',
+  // The GitHub channel exists only in customer builds; the internal test
+  // build leaves it out.
+  TEST_BUILD: false,
 }));
 
 vi.mock('@/shared/lib/browser', async (importOriginal) => ({

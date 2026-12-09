@@ -1361,7 +1361,7 @@ function CadConverterSection({
   // Progress phase simulation
   const phase = installElapsed < 5 ? 0 : installElapsed < 15 ? 1 : installElapsed < 30 ? 2 : 3;
   const phaseLabels = [
-    t('quantities.phase_downloading', { defaultValue: 'Downloading from GitHub...' }),
+    t('quantities.phase_downloading', { defaultValue: 'Downloading...' }),
     t('quantities.phase_extracting', { defaultValue: 'Extracting converter files...' }),
     t('quantities.phase_verifying', { defaultValue: 'Verifying executable...' }),
     t('quantities.phase_finalizing', { defaultValue: 'Finalizing...' }),
