@@ -1822,8 +1822,10 @@ export default function App() {
       {/* Mobile PWA — Slice 1.  Single, discrete install nudge handled
           entirely inside <PWAInstallPrompt /> (cooldown, iOS branch,
           standalone-mode detection).  Safe to mount unauthenticated:
-          on login screen the user may also want to install the app. */}
-      <PWAInstallPrompt />
+          on login screen the user may also want to install the app.
+          Not offered in the internal test build: testers use the hosted
+          site only. */}
+      {!TEST_BUILD && <PWAInstallPrompt />}
       {!TEST_BUILD && <span aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
         {'\u200B\u200C\u200D\u200B\u200C\u200D\u200B'}
         DataDrivenConstruction·CWICR·OpenConstructionERP·2026
