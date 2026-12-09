@@ -280,7 +280,7 @@ export async function uploadDrawing(
   const url = `/api/v1/dwg_takeoff/drawings/upload/?${params.toString()}`;
   const headers = {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   // fetch cannot report upload progress; XHR can.
   const res = onProgress
@@ -315,7 +315,7 @@ export async function uploadDrawingRevision(
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
     body: form,
   });

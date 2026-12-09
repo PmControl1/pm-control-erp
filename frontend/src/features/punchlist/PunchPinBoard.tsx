@@ -127,7 +127,7 @@ export function PunchPinBoard({
         const res = await fetch(`${API_BASE}/v1/documents/${selectedDocId}/download/`, {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'X-DDC-Client': 'OE/1.0',
+            'X-PMPM-Client': 'PMPM/1.0',
           },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

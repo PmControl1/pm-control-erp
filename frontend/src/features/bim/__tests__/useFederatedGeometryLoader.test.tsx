@@ -246,6 +246,6 @@ describe('useFederatedGeometryLoader', () => {
       'Bearer test-jwt-token',
     );
     // Both also got the DDC client marker.
-    expect(seenHeaders['mod-arch']['x-ddc-client']).toBe('OE/1.0');
+    expect(seenHeaders['mod-arch']['x-pmpm-client']).toBe('PMPM/1.0');
   });
 });

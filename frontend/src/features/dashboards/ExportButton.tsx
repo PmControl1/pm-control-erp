@@ -43,7 +43,7 @@ export function ExportButton({ snapshotId, query }: ExportButtonProps) {
         const url = buildSnapshotExportUrl(snapshotId, format, query);
         const token = useAuthStore.getState().accessToken;
         const headers: Record<string, string> = {
-          'X-DDC-Client': 'OE/1.0',
+          'X-PMPM-Client': 'PMPM/1.0',
         };
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const resp = await fetch(url, { method: 'GET', headers });

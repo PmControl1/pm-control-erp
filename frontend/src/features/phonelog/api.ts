@@ -46,7 +46,7 @@ export async function transcribeRecording(
   const token = getAuthToken();
   const res = await fetch(`/api${BASE}/transcribe?${params.toString()}`, {
     method: 'POST',
-    headers: { 'X-DDC-Client': 'OE/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-PMPM-Client': 'PMPM/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: form,
   });
   if (!res.ok) {
@@ -77,7 +77,7 @@ export function deletePhoneLog(id: string): Promise<void> {
 export async function fetchRecordingBlob(id: string): Promise<Blob> {
   const token = getAuthToken();
   const res = await fetch(`/api${BASE}/${id}/audio`, {
-    headers: { 'X-DDC-Client': 'OE/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-PMPM-Client': 'PMPM/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   if (!res.ok) throw new Error(`Could not load the recording (${res.status})`);
   return res.blob();

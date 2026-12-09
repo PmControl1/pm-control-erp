@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess  # noqa: S404 - this module's whole job is to run pip
 import sys
 import sysconfig
@@ -77,7 +78,43 @@ DESKTOP_NO_EXTRA = (
 )
 
 
-def repair_hint(pip_advice: str, frozen_advice: str = DESKTOP_REPAIR) -> str:
+#: Set to 1 by deploy/docker/Dockerfile.unified. A container image is rebuilt,
+#: not repaired with pip: the package name in a pip command is upstream's, so
+#: running one inside the container would replace this distribution with it.
+CONTAINER_IMAGE_ENV = "OE_CONTAINER_IMAGE"
+
+_PIP_EXTRAS = re.compile(r"openconstructionerp\[([A-Za-z0-9_,-]+)\]")
+
+
+def is_container_image() -> bool:
+    """True inside the server image built from ``Dockerfile.unified``."""
+    return os.environ.get(CONTAINER_IMAGE_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def container_advice(pip_advice: str) -> str:
+    """The same remedy, said for the container image this server runs from.
+
+    Names the optional extra the pip command would have installed, so the
+    administrator knows what to add to the image's ``OE_EXTRAS`` build setting.
+    """
+    from app.config import get_settings  # noqa: PLC0415 - avoids an import cycle
+
+    product = get_settings().app_name
+    extras = list(dict.fromkeys(part for group in _PIP_EXTRAS.findall(pip_advice) for part in group.split(",") if part))
+    if extras:
+        names = ", ".join(f"[{e}]" for e in extras)
+        return (
+            f"This {product} server image does not include the {names} extra. "
+            "Add it to the image's OE_EXTRAS build setting, rebuild the image and restart."
+        )
+    return f"Rebuild or update the {product} server image, then restart."
+
+
+def repair_hint(
+    pip_advice: str,
+    frozen_advice: str = DESKTOP_REPAIR,
+    container: str | None = None,
+) -> str:
     """Give advice the reader can carry out where they are standing.
 
     Remedies across this codebase are written for a pip install, which is where
@@ -102,8 +139,18 @@ def repair_hint(pip_advice: str, frozen_advice: str = DESKTOP_REPAIR) -> str:
             damaged install; pass :data:`DESKTOP_NO_EXTRA` when the thing was
             never carried, because telling somebody to reinstall in that case
             sends them round a loop that changes nothing.
+        container: What to say inside the server image. Defaults to
+            :func:`container_advice` of ``pip_advice``. A caller that passes an
+            empty ``frozen_advice`` is asking for a runnable command or nothing,
+            and gets nothing here too, because a pip command is not one there.
     """
-    return frozen_advice if is_frozen_build() else pip_advice
+    if is_frozen_build():
+        return frozen_advice
+    if is_container_image():
+        if container is not None:
+            return container
+        return "" if frozen_advice == "" else container_advice(pip_advice)
+    return pip_advice
 
 
 def is_frozen_build() -> bool:
@@ -125,6 +172,19 @@ RUNTIME_UPGRADE_ENV = "ALLOW_RUNTIME_UPGRADE"
 #: Why the browser may not run an upgrade here. The UI reads the code, not the text.
 UPGRADE_DISABLED = "disabled"
 UPGRADE_DEMO_ACCOUNT = "demo_account"
+
+
+def container_refusal() -> str:
+    """The refusal inside the server image, where pip would install upstream."""
+    from app.config import get_settings  # noqa: PLC0415 - avoids an import cycle
+
+    product = get_settings().app_name
+    return (
+        f"This server runs from the {product} container image, which is updated "
+        "by pulling or rebuilding the image, not from the browser. Projects and "
+        "files stay in the database and the data volume."
+    )
+
 
 #: The refusal the route answers when the switch is off.
 DISABLED_REFUSAL = (

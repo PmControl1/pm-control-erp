@@ -398,7 +398,7 @@ def _resolve_file_list(repo_id: str) -> list[str]:
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "OpenConstructionERP-model-installer",
+            "User-Agent": "PMProjectManagement-model-installer",
         },
     )
     try:
@@ -495,7 +495,7 @@ def _download_one(url: str, dest: Path, *, on_bytes: Any = None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     have = part.stat().st_size if part.is_file() else 0
-    headers = {"User-Agent": "OpenConstructionERP-model-installer"}
+    headers = {"User-Agent": "PMProjectManagement-model-installer"}
     if have:
         headers["Range"] = f"bytes={have}-"
 

@@ -195,7 +195,7 @@ function buildHeaders(extra?: HeadersInit): Headers {
   }
 
   // DDC-CWICR-OE origin marker
-  headers.set('X-DDC-Client', 'OE/1.0');
+  headers.set('X-PMPM-Client', 'PMPM/1.0');
 
   // Forward the active i18next language so endpoints with locale-aware
   // payloads (e.g. CWICR cost-database labels, see

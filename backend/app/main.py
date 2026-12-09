@@ -99,7 +99,9 @@ from app.core.self_upgrade import (
     UPGRADE_DEMO_ACCOUNT,
     UPGRADE_DISABLED,
     claim_upgrade,
+    container_refusal,
     current_upgrade,
+    is_container_image,
     is_frozen_build,
     repair_hint,
     run_upgrade,
@@ -3838,6 +3840,10 @@ def create_app() -> FastAPI:
         # switch makes pip exist in the bundle.
         if is_frozen_build():
             raise HTTPException(status_code=409, detail=FROZEN_REFUSAL)
+        # Inside the server image pip would install upstream's package over this
+        # distribution, so the image is the only way to update it.
+        if is_container_image():
+            raise HTTPException(status_code=409, detail=container_refusal())
 
         refusal = await _upgrade_refusal(user_id)
         if refusal is not None:

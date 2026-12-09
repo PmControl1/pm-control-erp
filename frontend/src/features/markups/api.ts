@@ -219,7 +219,7 @@ export async function fetchMarkupsSummary(projectId: string): Promise<MarkupsSum
 export async function exportMarkupsCSV(projectId: string): Promise<Blob> {
   const token = useAuthStore.getState().accessToken;
   const res = await fetch(`/api/v1/markups/export/?project_id=${projectId}&format=csv`, {
-    headers: token ? { Authorization: `Bearer ${token}`, 'X-DDC-Client': 'OE/1.0' } : { 'X-DDC-Client': 'OE/1.0' },
+    headers: token ? { Authorization: `Bearer ${token}`, 'X-PMPM-Client': 'PMPM/1.0' } : { 'X-PMPM-Client': 'PMPM/1.0' },
   });
   if (!res.ok) throw new Error(`Export failed: ${res.statusText}`);
   return res.blob();

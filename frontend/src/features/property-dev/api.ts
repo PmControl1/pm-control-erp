@@ -960,7 +960,7 @@ export async function uploadSnagPhoto(id: string, file: File): Promise<Snag> {
     method: 'POST',
     headers: {
       Authorization: token ? `Bearer ${token}` : '',
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
     body: formData,
   });
@@ -3013,7 +3013,7 @@ export async function uploadCustomDocumentTemplate(opts: {
   // so we can't reuse the apiPost JSON wrapper — issue the fetch directly
   // and attach the JWT manually.
   const token = getAuthToken();
-  const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+  const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(

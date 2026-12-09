@@ -222,7 +222,7 @@ export async function uploadPhoto(
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
     body: formData,
   });
@@ -317,7 +317,7 @@ export async function uploadDocument(
       method: 'POST',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        'X-DDC-Client': 'OE/1.0',
+        'X-PMPM-Client': 'PMPM/1.0',
       },
       body: formData,
     },
@@ -405,7 +405,7 @@ export async function downloadDocumentBlob(id: string): Promise<Blob> {
   const res = await fetch(`/api/v1/documents/${id}/download`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
   });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
@@ -433,7 +433,7 @@ export async function uploadDocumentRevision(
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
     body: formData,
   });

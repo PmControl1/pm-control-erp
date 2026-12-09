@@ -684,7 +684,7 @@ def build_gltf_for_tile(
         binary.append(0)
 
     gltf: dict[str, Any] = {
-        "asset": {"version": "2.0", "generator": "openconstructionerp/geo_hub"},
+        "asset": {"version": "2.0", "generator": "pmprojectmanagement/geo_hub"},
         "extensionsUsed": [],
         "extensionsRequired": [],
         "buffers": [{"byteLength": len(binary)}],
@@ -703,12 +703,12 @@ def build_gltf_for_tile(
         gltf["extensions"] = {
             "EXT_structural_metadata": {
                 "schema": {
-                    "id": "openconstructionerp.geo_hub.v1",
+                    "id": "pmprojectmanagement.geo_hub.v1",
                     "classes": {
                         "Element": {
                             "name": "Element",
                             "description": (
-                                "Canonical BIM / CAD element exported to 3D Tiles by openconstructionerp.geo_hub"
+                                "Canonical BIM / CAD element exported to 3D Tiles by pmprojectmanagement.geo_hub"
                             ),
                             "properties": {
                                 "element_id": {"type": "STRING"},
@@ -948,7 +948,7 @@ def build_tileset_json(
             "class": "tilesetRoot",
             "properties": {
                 "generated_at": datetime.now(UTC).isoformat(),
-                "generator": "openconstructionerp/geo_hub",
+                "generator": "pmprojectmanagement/geo_hub",
             },
         },
     }
@@ -1070,7 +1070,7 @@ def build_point_cloud_tileset_json(
             "class": "tilesetRoot",
             "properties": {
                 "generated_at": datetime.now(UTC).isoformat(),
-                "generator": "openconstructionerp/geo_hub",
+                "generator": "pmprojectmanagement/geo_hub",
                 # Records that this tileset references a pre-tiled cloud
                 # (``pnts`` octree or ``copc`` keystone) rather than the
                 # box-mesh b3dm path. Consumers can branch render settings

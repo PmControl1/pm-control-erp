@@ -150,7 +150,7 @@ export async function createSnapshot(input: CreateSnapshotInput): Promise<Snapsh
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 

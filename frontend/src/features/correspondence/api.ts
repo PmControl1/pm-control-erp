@@ -217,7 +217,7 @@ export async function uploadCorrespondenceAttachment(
   const token = useAuthStore.getState().accessToken;
   const formData = new FormData();
   formData.append('file', file);
-  const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+  const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res = await fetch(
@@ -263,7 +263,7 @@ export async function downloadCorrespondenceAttachment(
     {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        'X-DDC-Client': 'OE/1.0',
+        'X-PMPM-Client': 'PMPM/1.0',
       },
     },
   );

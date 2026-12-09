@@ -109,7 +109,7 @@ async function fetchMemberGeometry(
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     Accept: 'model/gltf-binary, application/octet-stream',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   const url = `/api/v1/bim-hub/models/${encodeURIComponent(args.modelId)}/geometry/`;

@@ -762,7 +762,7 @@ export function DocumentsPage() {
           const formData = new FormData();
           formData.append('file', file);
 
-          const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+          const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
           if (token) headers['Authorization'] = `Bearer ${token}`;
 
           // Simulate progress based on file size

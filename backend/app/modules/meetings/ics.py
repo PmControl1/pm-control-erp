@@ -59,11 +59,11 @@ PRODID = "-//PM Project Management//Meetings//EN"
 # Right-hand side of the stable per-meeting UID. Kept as it was: a calendar
 # matches updates to events by UID, so changing it would duplicate every
 # meeting people already subscribed to.
-UID_DOMAIN = "openconstructionerp"
+UID_DOMAIN = "pmprojectmanagement"
 # Reserved ``.invalid`` TLD (RFC 2606) used when an attendee has no real email:
 # it keeps the CAL-ADDRESS a syntactically valid ``mailto:`` while signalling
 # the address is a placeholder, not a deliverable mailbox.
-FALLBACK_EMAIL_DOMAIN = "openconstructionerp.invalid"
+FALLBACK_EMAIL_DOMAIN = "pmprojectmanagement.invalid"
 # RFC 5545 section 3.1: content lines are folded at 75 octets (excluding CRLF).
 MAX_LINE_OCTETS = 75
 # HTTP media type of the produced document (RFC 5545 section 8.1).
@@ -266,7 +266,7 @@ class CalendarEvent:
 
 
 def _synth_email(name: str) -> str:
-    """Build a placeholder ``local@openconstructionerp.invalid`` from a name."""
+    """Build a placeholder ``local@pmprojectmanagement.invalid`` from a name."""
     slug = re.sub(r"[^a-z0-9]+", ".", (name or "").strip().lower()).strip(".")
     return f"{slug or 'attendee'}@{FALLBACK_EMAIL_DOMAIN}"
 

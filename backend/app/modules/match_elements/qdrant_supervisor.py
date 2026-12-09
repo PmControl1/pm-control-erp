@@ -486,7 +486,7 @@ def _resolve_release_asset() -> tuple[str, str]:
         _PINNED_RELEASE_URL,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "OpenConstructionERP-qdrant-installer",
+            "User-Agent": "PMProjectManagement-qdrant-installer",
         },
     )
     try:

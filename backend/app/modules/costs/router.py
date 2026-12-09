@@ -2135,7 +2135,7 @@ async def embedder_status() -> dict[str, Any]:
     install card instead of an error toast.
     """
     from app.config import get_settings  # noqa: PLC0415
-    from app.core.self_upgrade import DESKTOP_NO_EXTRA, repair_hint  # noqa: PLC0415
+    from app.core.self_upgrade import DESKTOP_NO_EXTRA, container_advice, repair_hint  # noqa: PLC0415
 
     s = get_settings()
     model_name = getattr(s, "cwicr_embedding_model", "BAAI/bge-m3")
@@ -2184,7 +2184,11 @@ async def embedder_status() -> dict[str, Any]:
         # frozen branch is the point: a copy box is only honest where the thing
         # in it can be run. DESKTOP_NO_EXTRA carries the sentence instead.
         "pip_command": repair_hint("pip install --upgrade openconstructionerp[semantic]", ""),
-        "install_hint": repair_hint("Install it with the command above, then restart the backend.", DESKTOP_NO_EXTRA),
+        "install_hint": repair_hint(
+            "Install it with the command above, then restart the backend.",
+            DESKTOP_NO_EXTRA,
+            container=container_advice("openconstructionerp[semantic]"),
+        ),
         # Which of the two cases this is, said as a value rather than left
         # for the reader to infer from the English prose above. The frontend
         # translates the sentence, and it can only do that if it is told the
@@ -2195,7 +2199,7 @@ async def embedder_status() -> dict[str, Any]:
         # open set rather than a closed one - a client that meets a value it
         # does not know falls back to install_hint, which is why that field
         # keeps being sent rather than being replaced by this one.
-        "install_hint_code": repair_hint("pip", "frozen_no_extra"),
+        "install_hint_code": repair_hint("pip", "frozen_no_extra", container="container"),
         "missing_packages": missing,
         "extra_name": "semantic",
     }

@@ -282,7 +282,7 @@ export function useFileUpload(projectId: string | null | undefined): UseFileUplo
             const formData = new FormData();
             formData.append('file', file);
 
-            const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+            const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
             if (token) headers['Authorization'] = `Bearer ${token}`;
 
             const estimatedMs = Math.max(2000, (file.size / (1024 * 1024)) * 500);

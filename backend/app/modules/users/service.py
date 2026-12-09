@@ -148,7 +148,7 @@ def create_access_token(
     """
     now = datetime.now(UTC)
     payload = {
-        "iss": "openconstructionerp",  # RFC 7519 issuer claim
+        "iss": "pmprojectmanagement",  # RFC 7519 issuer claim
         "sub": str(user.id),
         "email": user.email,
         "role": user.role,
@@ -173,7 +173,7 @@ def create_refresh_token(user: User, settings: Settings, *, sid: str | None = No
     """
     now = datetime.now(UTC)
     payload = {
-        "iss": "openconstructionerp",
+        "iss": "pmprojectmanagement",
         "sub": str(user.id),
         "iat": now,
         "exp": now + timedelta(days=settings.jwt_refresh_expire_days),
@@ -196,7 +196,7 @@ def create_reset_token(user: User, settings: Settings) -> str:
     """Create a JWT password-reset token (see RESET_TOKEN_LIFETIME_MINUTES)."""
     now = datetime.now(UTC)
     payload = {
-        "iss": "openconstructionerp",
+        "iss": "pmprojectmanagement",
         "sub": str(user.id),
         "email": user.email,
         "iat": now,
@@ -486,8 +486,8 @@ class UserService:
             logger.warning(
                 "Registration on an install with no active administrator: the new account "
                 "gets the default role, not admin. Promote an existing user with "
-                "'openconstructionerp promote-admin <email>' (or 'python -m app.cli "
-                "promote-admin <email>'), or in SQL: UPDATE oe_users_user SET role = 'admin', "
+                "'python -m app.cli promote-admin <email>' (in the container: 'docker compose "
+                "exec app python -m app.cli promote-admin <email>'), or in SQL: UPDATE oe_users_user SET role = 'admin', "
                 "is_active = true WHERE email = '<email>';"
             )
 

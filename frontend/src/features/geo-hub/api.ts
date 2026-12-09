@@ -420,7 +420,7 @@ async function multipartUpload<T>(
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`/api${path}`, {
@@ -578,7 +578,7 @@ export async function geocodeSuggest(
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`/api${url}`, {
