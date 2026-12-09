@@ -8,11 +8,26 @@
  * the endpoint reads (`file`). A stubbed `analyzeInboundEmail` would agree with
  * itself about both.
  */
-import { describe, it, expect, beforeAll, afterEach, afterAll } from 'vitest';
+import { File as NodeFile } from 'node:buffer';
+import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 import { analyzeInboundEmail } from './api';
+
+/**
+ * Here jsdom supplies FormData and File, but fetch, and the body MSW reads, are
+ * Node's (undici). A jsdom file in a jsdom form reaches undici from another
+ * realm: it used to lose its name, and with MSW 3 on Node 24 the multipart body
+ * no longer matched the length it declared, so the request failed. A browser
+ * has one realm, and so do these requests: Node's FormData and File.
+ */
+async function nodeFormData(): Promise<typeof FormData> {
+  const form = await new Response('a=1', {
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  }).formData();
+  return form.constructor as typeof FormData;
+}
 
 const ANALYSIS = {
   email: {
@@ -46,17 +61,23 @@ const server = setupServer(
   }),
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(async () => {
+  vi.stubGlobal('FormData', await nodeFormData());
+  server.listen({ onUnhandledRequest: 'error' });
+});
 afterEach(() => {
   server.resetHandlers();
   lastUrl = null;
   lastContentType = null;
   lastBody = null;
 });
-afterAll(() => server.close());
+afterAll(() => {
+  server.close();
+  vi.unstubAllGlobals();
+});
 
 function emlFile(name = 'delay.eml') {
-  return new File(['Subject: test\r\n\r\nbody'], name, { type: 'message/rfc822' });
+  return new NodeFile(['Subject: test\r\n\r\nbody'], name, { type: 'message/rfc822' });
 }
 
 describe('analyzeInboundEmail', () => {
@@ -66,10 +87,8 @@ describe('analyzeInboundEmail', () => {
     expect(lastUrl).toBe('/api/v1/inbound-email/parse');
     expect(lastContentType).toMatch(/^multipart\/form-data; boundary=/);
     // A file part, not a text field: FastAPI binds `UploadFile` only when the
-    // part carries a filename. The name itself is not asserted because jsdom's
-    // File loses it on the way through undici and arrives as "blob"; a browser
-    // sends the real one, and the endpoint reads the bytes either way.
-    expect(lastBody).toMatch(/Content-Disposition: form-data; name="file"; filename=/);
+    // part carries a filename, and it is the one the person chose.
+    expect(lastBody).toMatch(/Content-Disposition: form-data; name="file"; filename="delay\.eml"/);
     expect(lastBody).toContain('message/rfc822');
     expect(result.email.subject).toBe('Access to the east core blocked');
   });
