@@ -139,9 +139,13 @@ COPY packs/renewables-epc/src/ packs/renewables-epc/src/
 # recreate). Operators can override OE_DATA_DIR at run time.
 RUN mkdir -p /data && chown oe:oe /data
 
+# OE_CONTAINER_IMAGE: the server's repair advice says "rebuild the image"
+# here, because a pip command names upstream's package and would replace this
+# distribution with it (app/core/self_upgrade.py).
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    OE_DATA_DIR=/data
+    OE_DATA_DIR=/data \
+    OE_CONTAINER_IMAGE=1
 
 # --- Stage: api (backend only, port 8000) ----------------------------------
 # Paired with the nginx image from Dockerfile.frontend, which expects to reach

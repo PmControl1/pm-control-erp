@@ -106,7 +106,7 @@ export async function pickedProjectFileToFile(file: PickedProjectFile): Promise<
   const res = await fetch(file.download_url, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
   });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);

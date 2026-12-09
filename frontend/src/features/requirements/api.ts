@@ -249,7 +249,7 @@ export async function exportRequirementsCSV(
     const res = await fetch(`/api/v1/requirements/${setId}/export/?format=csv`, {
       headers: {
         Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}`,
-        'X-DDC-Client': 'OE/1.0',
+        'X-PMPM-Client': 'PMPM/1.0',
       },
     });
     if (res.ok) {
@@ -289,7 +289,7 @@ export async function exportRequirementsExcel(
     const res = await fetch(`/api/v1/requirements/${setId}/export.xlsx`, {
       headers: {
         Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}`,
-        'X-DDC-Client': 'OE/1.0',
+        'X-PMPM-Client': 'PMPM/1.0',
       },
     });
     if (res.ok) {
@@ -357,7 +357,7 @@ export async function importRequirementsFromFile(
     method: 'POST',
     headers: {
       Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}`,
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
     body: fd,
   });

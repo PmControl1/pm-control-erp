@@ -977,7 +977,7 @@ export interface VendorImportResult {
 }
 
 function scheduleFileHeaders(json: boolean): HeadersInit {
-  const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+  const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
   if (json) headers['Accept'] = 'application/json';
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;

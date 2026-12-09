@@ -1084,7 +1084,7 @@ export async function uploadBIMData(
   const token = useAuthStore.getState().accessToken;
   const headers: HeadersInit = {
     Accept: 'application/json',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
@@ -1797,7 +1797,7 @@ export async function uploadCADFile(
   const token = useAuthStore.getState().accessToken;
   const headers: HeadersInit = {
     Accept: 'application/json',
-    'X-DDC-Client': 'OE/1.0',
+    'X-PMPM-Client': 'PMPM/1.0',
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;

@@ -200,7 +200,7 @@ export function InlinePdfAnnotator({
         const res = await fetch(`/api/v1/documents/${documentId}/download/`, {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'X-DDC-Client': 'OE/1.0',
+            'X-PMPM-Client': 'PMPM/1.0',
           },
         });
         if (!res.ok) throw new Error(`Failed to load document: ${res.statusText}`);

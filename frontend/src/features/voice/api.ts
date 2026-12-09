@@ -27,7 +27,7 @@ export interface VoiceDraftOptions {
 export async function fetchVoiceTargets(): Promise<string[]> {
   const token = getAuthToken();
   const res = await fetch(`/api${BASE}/targets`, {
-    headers: { 'X-DDC-Client': 'OE/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-PMPM-Client': 'PMPM/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   if (!res.ok) throw new Error(`Could not load voice targets (${res.status})`);
   return (await res.json()) as string[];
@@ -57,7 +57,7 @@ export async function requestVoiceDraft(
   const token = getAuthToken();
   const res = await fetch(`/api${BASE}/draft?${params.toString()}`, {
     method: 'POST',
-    headers: { 'X-DDC-Client': 'OE/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-PMPM-Client': 'PMPM/1.0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: form,
     signal: opts.signal,
   });

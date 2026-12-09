@@ -246,7 +246,7 @@ export async function uploadMeetingDocument(
       method: 'POST',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        'X-DDC-Client': 'OE/1.0',
+        'X-PMPM-Client': 'PMPM/1.0',
       },
       body: formData,
     },
@@ -670,7 +670,7 @@ export async function fetchMinutes(meetingId: string): Promise<Minutes | null> {
     headers: {
       Accept: 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
   });
   if (res.status === 404) return null;

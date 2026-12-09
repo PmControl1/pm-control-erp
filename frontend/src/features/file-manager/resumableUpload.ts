@@ -65,7 +65,7 @@ export interface ResumableUploadResult {
 }
 
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0', ...extra };
+  const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0', ...extra };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   return headers;

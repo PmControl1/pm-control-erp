@@ -234,7 +234,7 @@ export async function exportVisit(visit: SupervisionVisit): Promise<void> {
   const res = await fetch(`/api/v1/site-supervision/visits/${encodeURIComponent(visit.id)}/export`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
   });
   if (!res.ok) throw new Error(`Export failed (${res.status})`);

@@ -375,7 +375,7 @@ def _fetch_bytes(url: str, max_bytes: int) -> bytes:
     """
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "OpenConstructionERP-manifest-verifier"},
+        headers={"User-Agent": "PMProjectManagement-manifest-verifier"},
     )
     try:
         with urllib.request.urlopen(req, timeout=_FETCH_TIMEOUT_S) as resp:

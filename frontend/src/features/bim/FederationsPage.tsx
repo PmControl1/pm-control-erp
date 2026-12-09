@@ -843,7 +843,7 @@ interface FederationDetailDrawerProps {
  */
 async function probeGeometryAvailable(modelId: string): Promise<boolean> {
   const token = useAuthStore.getState().accessToken;
-  const headers: Record<string, string> = { 'X-DDC-Client': 'OE/1.0' };
+  const headers: Record<string, string> = { 'X-PMPM-Client': 'PMPM/1.0' };
   if (token) headers.Authorization = `Bearer ${token}`;
   try {
     const resp = await fetch(

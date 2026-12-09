@@ -1831,7 +1831,7 @@ async function downloadReport(report: GeneratedReport, format: DownloadFormat): 
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(lang ? { 'Accept-Language': lang } : {}),
-      'X-DDC-Client': 'OE/1.0',
+      'X-PMPM-Client': 'PMPM/1.0',
     },
   });
   if (!res.ok) {
@@ -2222,7 +2222,7 @@ function ReportViewerModal({
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
               ...(lang ? { 'Accept-Language': lang } : {}),
               Accept: 'text/html',
-              'X-DDC-Client': 'OE/1.0',
+              'X-PMPM-Client': 'PMPM/1.0',
             },
             signal: controller.signal,
           },

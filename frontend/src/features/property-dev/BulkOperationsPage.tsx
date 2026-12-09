@@ -591,7 +591,7 @@ function LeadsImportCsvSection() {
         method: 'POST',
         headers: {
           Authorization: token ? `Bearer ${token}` : '',
-          'X-DDC-Client': 'OE/1.0',
+          'X-PMPM-Client': 'PMPM/1.0',
         },
         body: formData,
       },

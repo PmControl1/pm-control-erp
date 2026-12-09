@@ -217,7 +217,7 @@ function ReportRow({ report }: { report: ProgressReport }) {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(lang ? { 'Accept-Language': lang } : {}),
           Accept: 'text/html',
-          'X-DDC-Client': 'OE/1.0',
+          'X-PMPM-Client': 'PMPM/1.0',
         },
       },
     );
