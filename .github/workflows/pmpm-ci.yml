@@ -6,11 +6,18 @@ name: PM CI
 #   backend   ruff, then the backend unit tests in 6 shards against PostgreSQL 16
 #   frontend  ESLint and the Vitest suite
 #   typecheck full TypeScript diagnostics in memory-bounded compiler batches
-#   image     builds and smoke-tests the production image on PRs, publishes on main
+#   image     builds and smoke-tests the production image on PRs, runs the PWA
+#             tests on the frontend build inside it and the end-to-end harness
+#             against it (harness/README.md), and publishes on main
+#   harness-guard  on PRs, fails when existing harness checks lose lines, so a
+#             weakened check cannot slip through unnoticed
 #
-# On a pull request the `changes` job skips the backend or frontend half when
-# the PR does not touch it, so a frontend-only fix does not pay for six backend
-# shards. A push to main always runs everything: it is what publishes :main.
+# Every run tests both halves. A `changes` job used to skip the backend or the
+# frontend when a pull request did not touch backend|packs|data|scripts or
+# frontend|packages, but the suites read across that line in both directions
+# (backend tests parse frontend/src, Vitest reads backend/app and packs) and
+# the filter knew nothing of deploy/, modules/, services/ or the root files,
+# so a pull request could merge what the next push to main found red (AUD-062).
 
 on:
   push:
@@ -31,57 +38,8 @@ permissions:
   contents: read
 
 jobs:
-  changes:
-    name: What changed
-    runs-on: ubuntu-latest
-    outputs:
-      backend: ${{ steps.diff.outputs.backend }}
-      frontend: ${{ steps.diff.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          base=""
-          # Only a pull request may narrow the run to what it changed. A push
-          # to main tests everything: it publishes :main, and a diff against
-          # the previous push alone misses whatever earlier runs never tested.
-          if [ "$EVENT" = "pull_request" ]; then
-            base="$PR_BASE"
-          fi
-
-          backend=true
-          frontend=true
-          if [ -n "$base" ] && git rev-parse -q --verify "${base}^{commit}" >/dev/null; then
-            files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-            # Here-strings, not pipes: under pipefail, `echo | grep -q` fails
-            # whenever grep stops reading early, which reads as "no match".
-            echo "Changed files: $(wc -l <<< "$files")"
-            head -50 <<< "$files"
-            backend=false
-            frontend=false
-            if grep -qE '^(backend|packs|data|scripts)/' <<< "$files"; then backend=true; fi
-            if grep -qE '^(frontend|packages)/' <<< "$files"; then frontend=true; fi
-            # A change to this workflow runs everything, so the change proves itself.
-            if grep -qxF '.github/workflows/pmpm-ci.yml' <<< "$files"; then backend=true; frontend=true; fi
-          else
-            echo "No usable base commit (manual run or new branch): running everything."
-          fi
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
-          echo "backend=$backend frontend=$frontend"
-
   backend:
     name: Backend (shard ${{ matrix.shard }}/6)
-    needs: changes
-    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -142,6 +100,9 @@ jobs:
       # tests/known_failures.txt with their reasons (tests/_known_failures.py):
       # they run as expected failures, and one that starts passing fails the
       # run until its line is removed, so the list only shrinks.
+      # tests/_import_skips.py fails the run when a test skips only because a
+      # package is not installed (AUD-063): add it to the dev extra, or give
+      # the skip a reason naming the extra CI goes without.
       - name: Unit, module and app tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
@@ -149,7 +110,7 @@ jobs:
           DATABASE_SYNC_URL: postgresql+psycopg2://oe:oe@localhost:5432/openconstructionerp_test
         run: >-
           pytest tests/unit tests/modules app -q -ra --durations=15
-          -p tests._known_failures
+          -p tests._known_failures -p tests._import_skips
           --timeout=300 --timeout-method=signal
           --splits 6 --group ${{ matrix.shard }}
 
@@ -175,8 +136,6 @@ jobs:
     # and nothing set that in CI until AUD-011, so its 2,800 tests never ran.
     # It must run as a user other than root, which the runner is.
     name: Backend PostgreSQL lane (shard ${{ matrix.shard }}/3)
-    needs: changes
-    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -218,21 +177,15 @@ jobs:
   backend-result:
     # One check name for branch protection, whatever the shard count.
     name: Backend
-    needs: [changes, backend, backend-pg]
+    needs: [backend, backend-pg]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: |
-          if [ "${{ needs.changes.result }}" != "success" ]; then
-            echo "::error::Could not work out what changed, so nothing was tested"
-            exit 1
-          fi
           status=0
           for pair in "Backend shards=${{ needs.backend.result }}" "PostgreSQL lane=${{ needs.backend-pg.result }}"; do
             name="${pair%%=*}"; r="${pair#*=}"
-            # "skipped" passes only when the change filter chose to skip the
-            # backend, not when the shards never ran for some other reason.
-            if [ "$r" = "success" ] || { [ "$r" = "skipped" ] && [ "${{ needs.changes.outputs.backend }}" = "false" ]; }; then
+            if [ "$r" = "success" ]; then
               echo "$name: $r"
             else
               echo "::error::$name: $r"
@@ -243,8 +196,6 @@ jobs:
 
   frontend:
     name: Frontend
-    needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     defaults:
@@ -270,14 +221,12 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        # tests/pwa reads the production build, which this job does not make
-        # (the image job does).
+        # tests/pwa reads the production build, which this job does not make.
+        # The image job runs it on the build inside the image.
         run: npm run test -- --run --maxWorkers=2 --exclude "tests/pwa/**"
 
   typecheck:
     name: TypeScript
-    needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' }}
     # The locale prepass and complete-program diagnostic batches preserve
     # every strict check while fitting the private Linux runner's memory.
     runs-on: ubuntu-latest
@@ -313,9 +262,48 @@ jobs:
       - name: Maintenance failure paths
         run: python -m unittest discover -s deploy/pmpm/tests -v
 
+  harness-guard:
+    # New harness tests only add lines. A pull request that removes or rewrites
+    # lines in existing checks goes red here, so the owner reads those lines
+    # before merging: a check should only ever get weaker on purpose.
+    name: Existing harness checks unchanged
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Compare with the base branch
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changes="$(git diff --numstat "$PR_BASE" "$GITHUB_SHA" -- harness/tests harness/lib | awk '$2 > 0')"
+          if [ -z "$changes" ]; then
+            echo "No existing harness check lost a line."
+            exit 0
+          fi
+          echo "::error::This pull request removes or rewrites lines in existing harness checks. Read them before merging."
+          echo "added removed file"
+          echo "$changes"
+          {
+            echo "### Existing harness checks changed"
+            echo
+            echo "Read these before merging: a check should only get weaker on purpose."
+            echo
+            echo '```'
+            echo "added removed file"
+            echo "$changes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
   image:
     name: Docker image
-    needs: [changes, backend-result, frontend, typecheck, deployment]
+    needs: [backend-result, frontend, typecheck, deployment]
     # One publish at a time on main, so the tip check below and the push of
     # :main cannot interleave with another run's.
     concurrency:
@@ -327,14 +315,11 @@ jobs:
       ${{ !cancelled()
           && needs.backend-result.result == 'success'
           && needs.deployment.result == 'success'
-          && (needs.frontend.result == 'success'
-              || (needs.frontend.result == 'skipped' && needs.changes.outputs.frontend == 'false'))
+          && needs.frontend.result == 'success'
           && (github.event_name == 'pull_request'
-              || (github.ref == 'refs/heads/main'
-                  && (needs.typecheck.result == 'success'
-                      || (needs.typecheck.result == 'skipped' && needs.changes.outputs.frontend == 'false')))) }}
+              || (github.ref == 'refs/heads/main' && needs.typecheck.result == 'success')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
       packages: write
@@ -344,7 +329,7 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build memory headroom
         run: |
           # The image carries scientific Python dependencies; free unused
@@ -358,7 +343,7 @@ jobs:
           free -h
 
       - name: Build production image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: deploy/docker/Dockerfile.unified
@@ -379,7 +364,109 @@ jobs:
           IMAGE: ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
         run: bash deploy/pmpm/smoke.sh "$IMAGE"
 
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      # AUD-061: tests/pwa reads the build output (the web manifest and the
+      # generated service worker), and no job ever had one, so the suite was
+      # excluded everywhere and had drifted from the fork's own manifest. The
+      # build a visitor's browser downloads is the one inside this image.
+      - name: Frontend build from the image, for the PWA tests
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cid="$(docker create "$IMAGE")"
+          trap 'docker rm "$cid" > /dev/null' EXIT
+          rm -rf frontend/dist
+          docker cp "$cid:/app/backend/app/_frontend_dist" frontend/dist
+          ls frontend/dist/manifest.webmanifest frontend/dist/sw.js
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: PWA tests
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx vitest run tests/pwa
+
+      # The harness: a real browser against a throwaway copy of this image,
+      # run with the production Compose file, synthetic data, an email catcher
+      # and a stand-in AI. A failure here also stops publication on main.
+      - name: Harness - set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: harness/package-lock.json
+
+      - name: Harness - install
+        id: harness-install
+        working-directory: harness
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npx playwright install --with-deps chromium
+
+      - name: Harness - set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: harness/samples/requirements.txt
+
+      - name: Harness - cache sample files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: harness/.samples
+          key: harness-samples-pr-${{ hashFiles('harness/samples/manifest.json') }}
+
+      - name: Harness - sample files
+        # Public samples (verified against manifest.json) and the synthetic
+        # edge-case pack. The small "pr" tier; the nightly run takes them all.
+        run: |
+          node harness/samples/fetch.mjs --tier pr
+          pip install -r harness/samples/requirements.txt
+          python harness/samples/generate.py --tier pr
+
+      - name: Harness - start the test stack
+        id: harness-stack
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
+        run: bash harness/stack/stack.sh up "$IMAGE"
+
+      - name: Harness - run
+        working-directory: harness
+        run: npx playwright test
+
+      - name: Harness - report
+        if: ${{ !cancelled() && steps.harness-install.outcome == 'success' }}
+        run: |
+          if [ "${{ steps.harness-stack.outcome }}" != "skipped" ]; then
+            bash harness/stack/stack.sh logs harness/results/server-logs || true
+          fi
+          # Into the job summary and the job log both: the log is readable
+          # where the report artifact cannot be downloaded.
+          node harness/scripts/summarize.mjs harness/results | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f harness/results/server-logs/app.log ]; then
+            echo "::group::Server warnings and errors (last 150)"
+            grep -E "WARNING|ERROR|CRITICAL|Traceback|Exception" harness/results/server-logs/app.log | tail -150 || true
+            echo "::endgroup::"
+          fi
+
+      - name: Harness - upload the report
+        if: ${{ !cancelled() && steps.harness-install.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: harness-report
+          path: harness/results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Harness - stop the test stack
+        if: ${{ always() && steps.harness-stack.outcome != 'skipped' }}
+        run: bash harness/stack/stack.sh down || true
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         with:
           registry: ghcr.io

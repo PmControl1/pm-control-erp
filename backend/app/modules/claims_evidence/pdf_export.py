@@ -41,16 +41,36 @@ from app.core.register_export import (
     format_stored_date,
     short_digest,
 )
-from app.modules.claims_evidence.pdf_translations import CATALOGUE, DEFAULT_PDF_LOCALE, normalize_pdf_locale, tr
+from app.modules.claims_evidence.pdf_translations import (
+    CATALOGUE,
+    DEFAULT_PDF_LOCALE,
+    activity_label,
+    normalize_pdf_locale,
+    tr,
+)
 
 __all__ = ["evidence_pack_register"]
 
 
 def _kind_label(kind: Any, locale: str) -> str:
-    """A change-family kind by name; any other kind (an activity action) as stored."""
+    """A change-family kind by name; an activity event by the action it records.
+
+    ``boq.boq.created`` prints as "Created" (``Създадено``), not as the stored
+    event name; an action outside the ``verb`` table prints humanized.
+    """
     code = str(kind or "").strip()
+    if "." in code:
+        return activity_label("verb", code.rsplit(".", 1)[-1], locale)
     label = CATALOGUE.label("kind", code or None, locale)
     return label.replace("_", " ") if label == code else label
+
+
+def _entry_title(entry: Any, locale: str) -> str:
+    """The title as stored, or for an activity entry the entity it acted upon."""
+    title = str(getattr(entry, "title", "") or "").strip()
+    if title:
+        return title
+    return activity_label("entity", str(getattr(entry, "entity_type", "") or ""), locale)
 
 
 def _human_reference(ref_id: Any) -> str | None:
@@ -97,7 +117,7 @@ def evidence_pack_register(
                     section_label,
                     getattr(entry, "occurred_at", None),
                     _kind_label(getattr(entry, "kind", None), locale),
-                    getattr(entry, "title", ""),
+                    _entry_title(entry, locale),
                     getattr(entry, "summary", ""),
                     _human_reference(ref_id),
                     ref_id,

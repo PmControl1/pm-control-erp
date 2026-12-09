@@ -106,7 +106,11 @@ export default function AdminStatsPage() {
       .catch((err: unknown) => {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : String(err);
-        setError(msg.includes('403') ? 'Manager role required to view this page.' : msg);
+        setError(
+          msg.includes('403')
+            ? t('chat.stats_manager_required', { defaultValue: 'Manager role required to view this page.' })
+            : msg,
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -114,7 +118,7 @@ export default function AdminStatsPage() {
     return () => {
       cancelled = true;
     };
-  }, [windowDays]);
+  }, [windowDays, t]);
 
   // Pre-compute a scale for the chart bars so the tallest column fits.
   const dailyMax = useMemo(() => {
@@ -144,7 +148,7 @@ export default function AdminStatsPage() {
       >
         <div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
-            Chat observability
+            {t('chat.stats_title', { defaultValue: 'Chat observability' })}
           </h1>
           <p
             style={{
@@ -153,8 +157,9 @@ export default function AdminStatsPage() {
               fontSize: 13,
             }}
           >
-            Token spend, thumbs feedback, and prompt-cache hit rate for the AI
-            assistant.
+            {t('chat.stats_subtitle', {
+              defaultValue: 'Token spend, thumbs feedback, and prompt-cache hit rate for the AI assistant.',
+            })}
           </p>
         </div>
         <div
@@ -191,7 +196,7 @@ export default function AdminStatsPage() {
                 fontVariantNumeric: 'tabular-nums',
               }}
             >
-              {w}d
+              {t('chat.stats_days_short', { defaultValue: '{{count}}d', count: w })}
             </button>
           ))}
         </div>
@@ -222,7 +227,7 @@ export default function AdminStatsPage() {
             fontSize: 14,
           }}
         >
-          Loading metrics...
+          {t('chat.stats_loading', { defaultValue: 'Loading metrics...' })}
         </div>
       )}
 
@@ -238,42 +243,42 @@ export default function AdminStatsPage() {
             }}
           >
             <StatCard
-              label="Assistant messages"
+              label={t('chat.stats_assistant_messages', { defaultValue: 'Assistant messages' })}
               value={fmt(stats.total_messages)}
               icon={<Activity size={16} />}
-              sub={`over ${stats.window_days} days`}
+              sub={t('chat.stats_over_days', { defaultValue: 'over {{count}} days', count: stats.window_days })}
             />
             <StatCard
-              label="Thumbs up"
+              label={t('chat.stats_thumbs_up', { defaultValue: 'Thumbs up' })}
               value={fmt(stats.total_thumbs_up)}
               icon={<ThumbsUp size={16} />}
             />
             <StatCard
-              label="Thumbs down"
+              label={t('chat.stats_thumbs_down', { defaultValue: 'Thumbs down' })}
               value={fmt(stats.total_thumbs_down)}
               icon={<ThumbsDown size={16} />}
             />
             <StatCard
-              label="Feedback rate"
+              label={t('chat.stats_feedback_rate', { defaultValue: 'Feedback rate' })}
               value={fmtPercent(stats.feedback_rate_pct)}
               icon={<Activity size={16} />}
-              sub="% of messages rated"
+              sub={t('chat.stats_feedback_rate_sub', { defaultValue: '% of messages rated' })}
             />
             <StatCard
-              label="Input tokens"
+              label={t('chat.stats_input_tokens', { defaultValue: 'Input tokens' })}
               value={fmt(stats.total_tokens_input)}
               icon={<Cpu size={16} />}
             />
             <StatCard
-              label="Output tokens"
+              label={t('chat.stats_output_tokens', { defaultValue: 'Output tokens' })}
               value={fmt(stats.total_tokens_output)}
               icon={<Cpu size={16} />}
             />
             <StatCard
-              label="Cache hit rate"
+              label={t('chat.stats_cache_hit_rate', { defaultValue: 'Cache hit rate' })}
               value={fmtPercent(stats.cache_hit_rate_pct)}
               icon={<Database size={16} />}
-              sub="prompt cache reuse"
+              sub={t('chat.stats_cache_hit_rate_sub', { defaultValue: 'prompt cache reuse' })}
             />
           </div>
 
@@ -288,7 +293,7 @@ export default function AdminStatsPage() {
             }}
           >
             <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>
-              Daily breakdown
+              {t('chat.stats_daily_breakdown', { defaultValue: 'Daily breakdown' })}
             </h2>
             <div
               style={{
@@ -317,7 +322,14 @@ export default function AdminStatsPage() {
                 return (
                   <div
                     key={d.date}
-                    title={`${d.date}\n${d.messages} messages\n${d.tokens.toLocaleString(getNumberLocale())} tokens\n+${d.thumbs_up} / -${d.thumbs_down}`}
+                    title={t('chat.stats_day_tooltip', {
+                      defaultValue: '{{date}}\n{{messages}} messages\n{{tokens}} tokens\n+{{up}} / -{{down}}',
+                      date: d.date,
+                      messages: d.messages,
+                      tokens: d.tokens.toLocaleString(getNumberLocale()),
+                      up: d.thumbs_up,
+                      down: d.thumbs_down,
+                    })}
                     style={{
                       width: 12,
                       minWidth: 12,
@@ -356,7 +368,7 @@ export default function AdminStatsPage() {
             }}
           >
             <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>
-              Top thumbed-down prompts
+              {t('chat.stats_top_negative', { defaultValue: 'Top thumbed-down prompts' })}
             </h2>
             {stats.top_negative_prompts.length === 0 ? (
               <div
@@ -366,7 +378,7 @@ export default function AdminStatsPage() {
                   padding: '8px 0',
                 }}
               >
-                No negative feedback in this window.
+                {t('chat.stats_no_negative', { defaultValue: 'No negative feedback in this window.' })}
               </div>
             ) : (
               <ol style={{ margin: 0, paddingLeft: 24 }}>

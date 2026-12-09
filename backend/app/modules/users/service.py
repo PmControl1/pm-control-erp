@@ -412,6 +412,44 @@ class UserService:
                     detail="Session not found",
                 )
 
+    async def logout(self, refresh_token: str) -> None:
+        """End the session a refresh token belongs to (AUD-097).
+
+        Signing out used to end the session through ``DELETE
+        /me/sessions/{sid}``, authenticated by the access token. That token
+        lives an hour, so a person who signed out after an idle hour got a 401
+        and the refresh token kept working for its remaining thirty days. The
+        refresh token is what a sign-out has to disarm, and it names its own
+        session, so it is what authenticates this.
+
+        Answers nothing either way: a token that does not verify, is not a
+        refresh token, names no session or names one already ended leaves
+        nothing to end, and saying which would tell a caller what the token
+        was.
+        """
+        from jwt import PyJWTError
+
+        try:
+            payload = decode_jwt(refresh_token, self.settings)
+        except PyJWTError:
+            return
+        sid, sub = payload.get("sid"), payload.get("sub")
+        if payload.get("type") != "refresh" or not sid or not sub:
+            return
+        try:
+            user_id = uuid.UUID(str(sub))
+        except ValueError:
+            return
+        await self.session.execute(
+            update(UserSession)
+            .where(
+                UserSession.sid == str(sid),
+                UserSession.user_id == user_id,
+                UserSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+        )
+
     # ── Registration ───────────────────────────────────────────────────
 
     async def register(
@@ -849,6 +887,7 @@ class UserService:
             has_local_account=has_local_account,
             onboarding_completed=onboarding_completed,
             demo_enabled=seed_demo_enabled() and demo_login_enabled(),
+            registration_open=_registration_open(fresh_install=not has_real_user),
         )
 
     async def desktop_bootstrap(self) -> TokenResponse:
@@ -1633,3 +1672,16 @@ class UserService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
         await self.api_key_repo.deactivate(key_id)
         logger.info("API key revoked: %s", key.key_prefix)
+
+
+def _registration_open(*, fresh_install: bool) -> bool:
+    """Whether :meth:`UserService.register` would accept a self-registration.
+
+    Mirrors its gate: ``closed`` rejects everyone except the very first user of
+    a fresh install, who bootstraps the admin account. The other modes accept
+    the request (possibly pending verification or approval).
+    """
+    from app.config import get_settings
+
+    mode = getattr(get_settings(), "registration_mode", "open") or "open"
+    return mode != "closed" or fresh_install

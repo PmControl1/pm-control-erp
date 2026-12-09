@@ -35,7 +35,8 @@ function decodeTokenId(token: string | null): string | null {
   return typeof jti === 'string' ? jti : null;
 }
 
-function decodeTokenPayload(token: string | null): Record<string, unknown> | null {
+/** The claims of a JWT, read without verifying it: for display and routing only. */
+export function decodeTokenPayload(token: string | null): Record<string, unknown> | null {
   if (!token) return null;
   try {
     const parts = token.split('.');
@@ -526,13 +527,18 @@ export function createAuthStore(env: AuthTabEnv) {
         // End the session on the server too, so a refresh token left in any
         // copy of storage is worth nothing. Best effort: signing out locally
         // must not wait on, or fail with, the network.
-        const access = get().accessToken;
-        const sid = decodeTokenPayload(access)?.sid;
-        if (access && typeof sid === 'string') {
+        //
+        // The refresh token authenticates this, not the access token: the
+        // access token lives an hour, and a sign-out after an idle hour used
+        // to be refused with 401 while the refresh token stayed good for a
+        // month (AUD-097).
+        const refresh = env.local().getItem(KEY_REFRESH) || env.session().getItem(KEY_REFRESH);
+        if (refresh) {
           void env
-            .fetch(`/api/v1/users/me/sessions/${encodeURIComponent(sid)}/`, {
-              method: 'DELETE',
-              headers: { Authorization: `Bearer ${access}` },
+            .fetch('/api/v1/users/auth/logout/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refresh_token: refresh }),
               keepalive: true,
             })
             .catch(() => undefined);

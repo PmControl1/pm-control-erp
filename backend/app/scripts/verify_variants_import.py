@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -213,9 +214,12 @@ def section_b_real_parquet(parquet_path: Path) -> None:
 if __name__ == "__main__":
     section_a_synthetic()
 
-    parquet = Path(
-        r"C:\Users\Artem Boiko\Desktop\CodeProjects\legal-restructure-2026-04"
-        r"\OpenConstructionEstimate-DDC-CWICR\EN___DDC_CWICR"
-        r"\ENG_TORONTO_workitems_costs_resources_DDC_CWICR.parquet"
+    # A local checkout of the CWICR data; set OE_CWICR_DIR to the folder that
+    # holds OpenConstructionEstimate-DDC-CWICR.
+    parquet = (
+        Path(os.environ.get("OE_CWICR_DIR", "."))
+        / "OpenConstructionEstimate-DDC-CWICR"
+        / "EN___DDC_CWICR"
+        / "ENG_TORONTO_workitems_costs_resources_DDC_CWICR.parquet"
     )
     section_b_real_parquet(parquet)

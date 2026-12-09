@@ -1427,6 +1427,15 @@ class TemplateInfo(BaseModel):
     icon: str
     section_count: int
     position_count: int
+    avg_cost_per_m2: Decimal = Decimal("0")
+    """The template's cost per m2 of gross floor area: the sum of
+    ``qty_factor * rate`` over its positions, which is what one m2 of a BOQ
+    built from it costs. The template picker shows it as the benchmark.
+    Money, so Decimal-as-string like every other amount."""
+
+    @field_serializer("avg_cost_per_m2", when_used="json")
+    def _ser_avg_cost(self, v: Decimal) -> str | None:
+        return _serialise_money(v)
 
 
 class BOQFromTemplateRequest(BaseModel):

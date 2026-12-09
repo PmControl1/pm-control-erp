@@ -4703,12 +4703,13 @@ export function OnboardingWizard() {
   const [readyPackView, setReadyPackView] = useState(false);
   const [packInstalledSlug, setPackInstalledSlug] = useState<string | null>(null);
 
-  // Persistent escape hatch (top-right, every step): switch the whole app to
-  // English, mark the language choice as explicit so the locale auto-detect
-  // never overrides it, complete onboarding exactly like the finish path, and
-  // drop the user straight on the dashboard. No confirmation dialog.
+  // Persistent escape hatch (top-right, every step): complete onboarding
+  // exactly like the finish path and drop the user straight on the dashboard,
+  // in the language they are already reading. It used to switch the whole app
+  // to English, which sent a Bulgarian team that only wanted to skip the
+  // wizard into an English UI (AUD-081). The language in use is marked as an
+  // explicit choice so the locale auto-detect does not change it afterwards.
   const handleSkipAll = useCallback(() => {
-    void changeLanguage('en');
     try {
       localStorage.setItem('oe_lang_explicit', '1');
     } catch {
@@ -4909,16 +4910,16 @@ export function OnboardingWizard() {
                   {t('onboarding.skip_setup', { defaultValue: 'Skip setup' })}
                 </button>
               )}
-              {/* Persistent escape hatch on every step: open the app now in
-                  English. A quiet secondary pill so it never competes with the
-                  wizard's primary CTA. */}
+              {/* Persistent escape hatch on every step: open the app now, in
+                  the current language. A quiet secondary pill so it never
+                  competes with the wizard's primary CTA. */}
               <button
                 type="button"
                 onClick={handleSkipAll}
                 className="inline-flex items-center gap-1.5 rounded-full border border-border-light bg-surface-elevated/70 px-3 py-1 text-xs font-medium text-content-tertiary backdrop-blur-sm transition-colors hover:border-oe-blue/40 hover:bg-surface-elevated hover:text-content-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
               >
                 <Globe size={13} strokeWidth={2} />
-                {t('onboarding.skip_all', { defaultValue: 'Skip setup - open in English' })}
+                {t('onboarding.skip_all', { defaultValue: 'Skip setup - open the app' })}
               </button>
             </div>
           </div>

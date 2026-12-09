@@ -33,11 +33,12 @@ from app.core.demo_placeholders import materialize_placeholder
 from app.core.i18n import get_locale
 from app.core.rate_limiter import (
     client_identifier,
+    document_upload_limiter,
     share_link_limiter,
     share_link_token_limiter,
-    upload_limiter,
 )
 from app.core.storage import is_within_project_scope, is_within_safe_root, safe_data_roots
+from app.core.upload_names import display_filename
 from app.core.validation.messages import translate
 from app.dependencies import (
     CurrentUserId,
@@ -88,7 +89,6 @@ from app.modules.documents.service import (
     DocumentService,
     PhotoService,
     SheetService,
-    _sanitize_filename,
 )
 
 router = APIRouter(tags=["documents"])
@@ -228,12 +228,15 @@ async def upload_document(
     """
     await _verify_project_membership_or_404(project_id, user_id, session)
 
+    from app.modules.documents.folder_permissions_models import stored_document_category
     from app.modules.documents.folder_permissions_service import (
         can_write,
         folder_access_for,
         kind_and_path_for_document,
     )
 
+    # The folder the file will be filed in, not the one the caller named.
+    category = stored_document_category(category)
     kind, path = kind_and_path_for_document(category)
     role = await folder_access_for(
         session,
@@ -248,7 +251,7 @@ async def upload_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Not found",
         )
-    allowed, _ = upload_limiter.is_allowed(str(user_id))
+    allowed, _ = document_upload_limiter.is_allowed(str(user_id))
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -824,7 +827,10 @@ async def serve_photo_file(
     }
     media_type = media_types.get(ext, "image/jpeg")
 
-    safe_dl_name = _sanitize_filename(photo.filename or f"photo{ext}")
+    # The name it was uploaded with (AUD-125). Starlette writes a non-ASCII
+    # name as RFC 5987 filename*; display_filename has removed the control
+    # characters a header could not carry.
+    safe_dl_name = display_filename(photo.filename or f"photo{ext}")
     return FileResponse(
         path=str(file_path),
         filename=safe_dl_name,
@@ -2050,7 +2056,7 @@ async def upload_document_revision(
             detail="Not found",
         )
 
-    allowed, _ = upload_limiter.is_allowed(str(user_id))
+    allowed, _ = document_upload_limiter.is_allowed(str(user_id))
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

@@ -3672,10 +3672,17 @@ class TakeoffService:
             providers = ", ".join(sorted(VISION_PROVIDERS))
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=workspace.public_error(
-                    "Your AI provider/model does not support image analysis. Pick a "
-                    f"vision-capable provider ({providers}) in Settings > AI - for "
-                    "example Anthropic Claude, OpenAI GPT-4.1, or Gemini."
+                # Under Workspace AI the generic "could not complete" text read
+                # like an outage; say what is missing without naming the
+                # owner's provider or model (AUD-103).
+                detail=(
+                    workspace.WORKSPACE_NO_VISION
+                    if workspace.current() is not None
+                    else (
+                        "Your AI provider/model does not support image analysis. Pick a "
+                        f"vision-capable provider ({providers}) in Settings > AI - for "
+                        "example Anthropic Claude, OpenAI GPT-4.1, or Gemini."
+                    )
                 ),
             )
         return provider, api_key, model_override, effective_model

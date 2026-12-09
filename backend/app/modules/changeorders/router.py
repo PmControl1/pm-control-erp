@@ -727,4 +727,9 @@ async def ai_draft_change_order(
         currency=payload.currency,
         user_id=user_id,
     )
+    from app.modules.ai import workspace
+
+    if result.get("ai_used") and not await workspace.may_see_runtime(session, user_id):
+        # Under Workspace AI the provider is the owner's choice (AUD-102).
+        result = {**result, "provider": ""}
     return AIDraftResponse(**result)

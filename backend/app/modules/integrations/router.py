@@ -725,7 +725,7 @@ async def calendar_feed(
     lines: list[str] = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        f"PRODID:-//OpenConstructionERP//v{version}//EN",
+        f"PRODID:-//PM Project Management//v{version}//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         "X-WR-CALNAME:Project Calendar",

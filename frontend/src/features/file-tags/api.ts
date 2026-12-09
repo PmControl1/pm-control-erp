@@ -72,17 +72,48 @@ export async function unassignTag(
   );
 }
 
-export async function fetchTagsForFile(
-  projectId: string,
-  kind: FileKind,
-  fileId: string,
-): Promise<TagRecord[]> {
-  const params = new URLSearchParams({
-    project_id: projectId,
-    kind,
-    file_id: fileId,
+/** Files per `/by-files/` call; the server refuses more (BY_FILES_MAX). */
+const BY_FILES_MAX = 100;
+
+type PendingTags = {
+  key: string;
+  resolve: (tags: TagRecord[]) => void;
+  reject: (error: unknown) => void;
+};
+const pendingByProject = new Map<string, PendingTags[]>();
+
+async function flushTagsFor(projectId: string): Promise<void> {
+  const pending = pendingByProject.get(projectId) ?? [];
+  pendingByProject.delete(projectId);
+  for (let start = 0; start < pending.length; start += BY_FILES_MAX) {
+    const chunk = pending.slice(start, start + BY_FILES_MAX);
+    const files = [...new Set(chunk.map((p) => p.key))].join(',');
+    const params = new URLSearchParams({ project_id: projectId, files });
+    try {
+      const byFile = await apiGet<Record<string, TagRecord[]>>(`${BASE}/by-files/?${params.toString()}`);
+      for (const p of chunk) p.resolve(byFile[p.key] ?? []);
+    } catch (error) {
+      for (const p of chunk) p.reject(error);
+    }
+  }
+}
+
+/**
+ * The tags on one file. Calls made in the same tick are sent together, as one
+ * `/by-files/` request per hundred files (AUD-091): every visible row of the
+ * file list asks for its own tags, and a 71-file folder sent 60 requests at
+ * once. Callers and their query keys are unchanged.
+ */
+export function fetchTagsForFile(projectId: string, kind: FileKind, fileId: string): Promise<TagRecord[]> {
+  return new Promise<TagRecord[]>((resolve, reject) => {
+    let pending = pendingByProject.get(projectId);
+    if (!pending) {
+      pending = [];
+      pendingByProject.set(projectId, pending);
+      setTimeout(() => void flushTagsFor(projectId), 0);
+    }
+    pending.push({ key: `${kind}:${fileId}`, resolve, reject });
   });
-  return apiGet<TagRecord[]>(`${BASE}/by-file/?${params.toString()}`);
 }
 
 export async function seedDefaultTags(projectId: string): Promise<SeedDefaultsResult> {

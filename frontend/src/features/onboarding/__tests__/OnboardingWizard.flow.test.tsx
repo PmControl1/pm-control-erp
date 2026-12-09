@@ -378,13 +378,15 @@ describe('the ways out of the wizard', () => {
     expect(localStorage.getItem('oe_company_type')).toBe('full_enterprise');
   });
 
-  it('the English escape hatch leaves at once, marks the wizard done and saves no profile', async () => {
+  it('the escape hatch leaves at once in the current language, marks the wizard done and saves no profile', async () => {
     renderWizard();
     await heading('Welcome to PM Project Management');
-    click('Skip setup - open in English');
+    changeLanguage.mockClear();
+    click('Skip setup - open the app');
 
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/dashboard'));
-    expect(changeLanguage).toHaveBeenLastCalledWith('en');
+    // It used to switch everyone to English, a Bulgarian team included (AUD-081).
+    expect(changeLanguage).not.toHaveBeenCalled();
     expect(localStorage.getItem('oe_lang_explicit')).toBe('1');
     expect(localStorage.getItem('oe_onboarding_completed')).toBe('true');
     expect(posts('/v1/users/me/onboarding/complete/')).toHaveLength(1);

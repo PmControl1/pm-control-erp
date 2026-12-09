@@ -133,6 +133,18 @@ export const RECORDING_WHITELIST: readonly RecordingFilter[] = [
     path: /\/v1\/fx\/policies\/[0-9a-f-]+\/?(?:$|\?)/i,
     status: 404,
   },
+  // 6) The one-per-project records a module page reads before anyone has
+  // set them up (AUD-124): the delivery model, the design setup, the brief,
+  // the governance model, the handbook, the permit roadmap, the procurement
+  // and quality concepts, the mobilisation and staffing plans, the
+  // stakeholder settings and the commitment matrix. Each answers a coded
+  // "*_missing" 404 and its page shows the set-up prompt; on a fresh project
+  // that was 12 entries in a bug report about nothing. Anchored on the exact
+  // record path, so a 404 on anything under it is still captured.
+  {
+    path: /\/v1\/(?:commitment-release\/projects\/[0-9a-f-]+\/matrix|delivery-model\/projects\/[0-9a-f-]+\/model|design-management\/projects\/[0-9a-f-]+\/setup|engineering_brief\/projects\/[0-9a-f-]+\/brief|project-governance\/projects\/[0-9a-f-]+\/model|project_handbook\/projects\/[0-9a-f-]+\/handbook|permits\/projects\/[0-9a-f-]+\/roadmap|procurement-concept\/projects\/[0-9a-f-]+\/concept|quality-concept\/projects\/[0-9a-f-]+\/concept|site-prep\/projects\/[0-9a-f-]+\/plan|staffing\/projects\/[0-9a-f-]+\/plan|stakeholders\/projects\/[0-9a-f-]+\/settings)\/?(?:$|\?)/i,
+    status: 404,
+  },
 ];
 
 /**
