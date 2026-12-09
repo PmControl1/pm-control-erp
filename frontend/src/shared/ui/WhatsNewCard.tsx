@@ -33,12 +33,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Sparkles,
   X,
-  ArrowRight,
   Scale,
   Route,
   Link2,
@@ -146,7 +144,6 @@ type Mode = 'card' | 'pill';
 
 export function WhatsNewCard({ forceShow = false, versionOverride }: WhatsNewCardProps = {}) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const version = versionOverride ?? APP_VERSION;
   /** What we render in the slot: full card, just the reopen pill, or nothing. */
   const [mode, setMode] = useState<Mode | null>(null);
@@ -238,14 +235,8 @@ export function WhatsNewCard({ forceShow = false, versionOverride }: WhatsNewCar
     handleDismiss();
   }, [handleDismiss]);
 
-  const handleChangelog = useCallback(() => {
-    handleDismiss();
-    // AboutPage already exposes a `data-changelog-anchor` element that the
-    // page's own "Changelog" link scrolls to via #changelog. Use the same
-    // hash so the in-app behaviour stays consistent with the rest of the
-    // About page.
-    navigate('/about#changelog');
-  }, [navigate, handleDismiss]);
+  // The release-notes links that led to /about#changelog are gone while the
+  // About page is empty; the card's own chips carry the release highlights.
 
   const sections = useMemo(() => SECTIONS_V1870, []);
 
@@ -344,7 +335,6 @@ export function WhatsNewCard({ forceShow = false, versionOverride }: WhatsNewCar
                 section={s}
                 expanded={expanded}
                 onToggle={() => setOpenChipId(expanded ? null : s.id)}
-                onReadMore={handleChangelog}
                 Icon={Icon}
                 t={t}
               />
@@ -352,7 +342,7 @@ export function WhatsNewCard({ forceShow = false, versionOverride }: WhatsNewCar
           })}
         </div>
 
-        {/* Trailing actions: tour CTA, changelog link, close */}
+        {/* Trailing actions: tour CTA, close */}
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
@@ -366,16 +356,6 @@ export function WhatsNewCard({ forceShow = false, versionOverride }: WhatsNewCar
             <span className="sm:hidden">
               {t('whatsnew.tour_cta_short', { defaultValue: 'Tour' })}
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={handleChangelog}
-            className="hidden sm:inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 dark:text-sky-300 dark:hover:text-sky-200 hover:bg-sky-500/10 dark:hover:bg-sky-400/10 transition-colors"
-          >
-            {t('whatsnew.changelog_link', {
-              defaultValue: 'Full release notes',
-            })}
-            <ArrowRight size={11} />
           </button>
           <button
             type="button"
@@ -411,7 +391,6 @@ interface ChipWithPopoverProps {
   section: Section;
   expanded: boolean;
   onToggle: () => void;
-  onReadMore: () => void;
   Icon: LucideIcon;
   t: (key: string, options?: { defaultValue: string }) => string;
 }
@@ -420,7 +399,6 @@ function ChipWithPopover({
   section: s,
   expanded,
   onToggle,
-  onReadMore,
   Icon,
   t,
 }: ChipWithPopoverProps) {
@@ -531,14 +509,6 @@ function ChipWithPopover({
                   </li>
                 ))}
               </ul>
-              <button
-                type="button"
-                onClick={onReadMore}
-                className="mt-2 inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:text-blue-800 dark:text-sky-300 dark:hover:text-sky-100 transition-colors"
-              >
-                {t('whatsnew.read_more', { defaultValue: 'Read more' })}
-                <ArrowRight size={11} />
-              </button>
             </div>,
             document.body,
           )
