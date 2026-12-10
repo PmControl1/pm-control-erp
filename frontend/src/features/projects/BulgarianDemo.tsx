@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Building2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
+import { navGroups, type NavItem } from '@/app/layout/navCatalog';
 import { apiPost } from '@/shared/lib/api';
 import { Button } from '@/shared/ui/Button';
 import { WideModal } from '@/shared/ui/WideModal';
@@ -16,7 +17,25 @@ export const BULGARIAN_DEMOS = [
   { templateId: 'residential', demoId: BULGARIAN_DEMO_ID, labelKey: 'bg_demo.residential', descriptionKey: 'bg_demo.residential_description' },
   { templateId: 'office-renovation', demoId: 'pm-bg-office-v1', labelKey: 'bg_demo.office', descriptionKey: 'bg_demo.office_description' },
   { templateId: 'logistics-warehouse', demoId: 'pm-bg-warehouse-v1', labelKey: 'bg_demo.warehouse', descriptionKey: 'bg_demo.warehouse_description' },
+  { templateId: 'complete', demoId: 'pm-bg-complete-v1', labelKey: 'bg_demo.complete', descriptionKey: 'bg_demo.complete_description' },
 ] as const;
+export const COMPLETE_DEMO_ID = 'pm-bg-complete-v1';
+
+/** The screens the complete example fills, grouped the way a project team
+ *  works through them. Every route is a sidebar route from the nav catalogue,
+ *  so each link carries the same label and icon as the menu entry it opens. */
+export const COMPLETE_DEMO_AREAS = [
+  { key: 'plan', routes: ['/schedule', '/schedule-advanced', '/tasks', '/5d', '/cost-control', '/progress', '/full-evm', '/cvr', '/risks'] },
+  { key: 'estimate', routes: ['/rom-estimate', '/estimate-basis', '/preliminaries', '/allowances', '/design-options', '/assemblies', '/validation'] },
+  { key: 'commercial', routes: ['/contracts', '/tendering', '/bid-management', '/rfq-bidding', '/procurement', '/variations', '/changeorders', '/moc', '/finance', '/property-dev'] },
+  { key: 'quality', routes: ['/inspections', '/construction-control', '/ncr', '/punchlist', '/qms', '/review-authority', '/forms', '/commissioning', '/closeout', '/defects-liability'] },
+  { key: 'safety', routes: ['/safety', '/hse-advanced', '/temporary-works', '/carbon', '/esg'] },
+  { key: 'site', routes: ['/daily-diary', '/field-reports', '/field-time', '/site-prep', '/site-logistics', '/site-inventory', '/site-supervision', '/prefab', '/photos', '/geo'] },
+  { key: 'communication', routes: ['/meetings', '/rfi', '/interface-management', '/correspondence', '/phone-log', '/submittals', '/transmittals', '/cde', '/source-data', '/requirements/matrix', '/bim/rules?mode=requirements', '/bcf'] },
+  { key: 'people', routes: ['/teams', '/resources', '/credentials', '/payroll', '/reports'] },
+] as const;
+
+const NAV_BY_ROUTE = new Map<string, NavItem>(navGroups.flatMap((group) => group.items.map((item) => [item.to, item] as const)));
 type DemoTemplateId = typeof BULGARIAN_DEMOS[number]['templateId'];
 
 interface InstallResult {
@@ -153,7 +172,7 @@ export function BulgarianDemoGuide({ project }: { project: Project }) {
     <section className="rounded-xl border border-oe-blue/20 bg-oe-blue-subtle p-4" aria-labelledby="bg-demo-guide-title">
       <h2 id="bg-demo-guide-title" className="text-sm font-semibold text-content-primary">{t('bg_demo.guide_title')}</h2>
       <p className="mt-1 text-sm text-content-secondary">{t('bg_demo.guide_description')}</p>
-      <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="bulgarian-demo-steps">
         {steps.map(([key, to], index) => (
           <li key={key}>
             <Link to={to} onClick={() => setActiveProject(project.id, project.name)} className="block h-full rounded-lg border border-border bg-surface-primary p-3 hover:border-oe-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue">
@@ -163,7 +182,45 @@ export function BulgarianDemoGuide({ project }: { project: Project }) {
           </li>
         ))}
       </ol>
+      {project.metadata?.demo_id === COMPLETE_DEMO_ID && <CompleteDemoModules project={project} />}
       <p className="mt-3 text-xs text-content-secondary">{t('bg_demo.share')}</p>
     </section>
+  );
+}
+
+function CompleteDemoModules({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const setActiveProject = useProjectContextStore((s) => s.setActiveProject);
+  return (
+    <div className="mt-5" data-testid="bulgarian-demo-all-modules">
+      <h3 className="text-sm font-semibold text-content-primary">{t('bg_demo.all_modules_title')}</h3>
+      <p className="mt-1 text-xs text-content-secondary">{t('bg_demo.all_modules_description')}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {COMPLETE_DEMO_AREAS.map((area) => (
+          <div key={area.key} className="rounded-lg border border-border bg-surface-primary p-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-content-secondary">{t(`bg_demo.area_${area.key}`)}</h4>
+            <ul className="mt-2 space-y-0.5">
+              {area.routes.map((route) => {
+                const item = NAV_BY_ROUTE.get(route);
+                if (!item) return null;
+                const Icon = item.icon;
+                return (
+                  <li key={route}>
+                    <Link
+                      to={route}
+                      onClick={() => setActiveProject(project.id, project.name)}
+                      className="flex items-center gap-2 rounded px-1.5 py-1 text-sm text-content-primary hover:bg-oe-blue-subtle hover:text-oe-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+                    >
+                      <Icon size={14} aria-hidden="true" className="shrink-0 text-content-tertiary" />
+                      <span className="truncate">{t(item.labelKey, { defaultValue: item.defaultLabel ?? route })}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

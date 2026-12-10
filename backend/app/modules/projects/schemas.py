@@ -505,7 +505,7 @@ class BulgarianDemoInstallRequest(BaseModel):
     """Choose one of the curated Bulgarian examples; omission keeps the original."""
 
     model_config = ConfigDict(extra="forbid")
-    template_id: Literal["residential", "office-renovation", "logistics-warehouse"] = "residential"
+    template_id: Literal["residential", "office-renovation", "logistics-warehouse", "complete"] = "residential"
 
 
 class BulgariaProjectCreate(ProjectCreate):

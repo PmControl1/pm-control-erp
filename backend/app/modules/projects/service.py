@@ -233,6 +233,19 @@ async def purge_project_children_without_cascade(
         await session.execute(sa_delete(Instance).where(Instance.route_id.in_(routes)))
     except ImportError:
         logger.debug("approval_routes models unavailable - skipping approval instance purge")
+    try:
+        from app.modules.schedule_advanced.models import Constraint, LookAheadPlan, MasterSchedule
+
+        # A make-ready constraint survives a regenerated look-ahead (SET NULL)
+        # and carries no project column, so the sweep below would orphan it.
+        look_aheads = sa_select(LookAheadPlan.id).where(
+            LookAheadPlan.master_schedule_id.in_(
+                sa_select(MasterSchedule.id).where(MasterSchedule.project_id.in_(project_ids))
+            )
+        )
+        await session.execute(sa_delete(Constraint).where(Constraint.look_ahead_id.in_(look_aheads)))
+    except ImportError:
+        logger.debug("schedule_advanced models unavailable - skipping constraint purge")
     for table in reversed(Base.metadata.sorted_tables):
         if table.name == Project.__tablename__:
             continue
@@ -300,6 +313,9 @@ async def purge_demo_tagged_global_rows(
         # and on the contacts register, so a purged demo must take them along;
         # the rows that point at a contact do so with SET NULL or no key.
         ("app.modules.contacts.models", "Contact"),
+        # Sales leads keep their row when a development goes (SET NULL), so a
+        # demo's leads are found by their tag rather than by the project.
+        ("app.modules.property_dev.models", "Lead"),
     )
     for module_path, attr in _targets:
         try:

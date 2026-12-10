@@ -1,16 +1,16 @@
 # Bulgarian demo projects
 
-Three Bulgarian demos let colleagues explore PM-ERP through connected construction scenarios. Each contains a КСС, schedule, contractor bids, payments, quality observations, design questions, risks, tasks and downloadable sample files.
+Four Bulgarian demos let colleagues explore PM-ERP through connected construction scenarios. Each contains a КСС, schedule, contractor bids, payments, quality observations, design questions, risks, tasks and downloadable sample files. The fourth, the complete demonstration, also fills more than 60 other modules so every screen of the sidebar can be seen with data (see [The complete demonstration](#the-complete-demonstration)).
 
 ## Open the demo
 
 1. Deploy the updated PM-ERP version containing this feature. A repository update does not update the running installation.
 2. Sign in with any active PM-ERP account, including a viewer account.
 3. Open the app's project selector and choose **Explore demo project** (**Разгледай демо проект**). The option is available even with an empty project list. On a phone, use the **Демо** action in the header. It is also available in the chat project selector and on the Projects page.
-4. In **Choose a demo project** (**Изберете демо проект**), select the residential building, office renovation or logistics warehouse.
+4. In **Choose a demo project** (**Изберете демо проект**), select the residential building, office renovation, logistics warehouse or the complete demonstration.
 5. The first selection of each template creates your own sample project and opens its walkthrough. Selecting that template again reopens the same active copy and preserves your changes.
 
-No administrator setup, manual team membership, `SEED_DEMO` setting or demo-login switch is required. Each account can have its own copy of each of the three templates, so people can explore without changing one another's examples. Ordinary account permissions still govern actions inside the demos. Opening the app or the chooser does not create projects; creation happens only when someone selects a template.
+No administrator setup, manual team membership, `SEED_DEMO` setting or demo-login switch is required. Each account can have its own copy of each template, so people can explore without changing one another's examples. Ordinary account permissions still govern actions inside the demos. Opening the app or the chooser does not create projects; creation happens only when someone selects a template.
 
 This is an authenticated in-app demonstration, not an anonymous public website. Existing project privacy remains unchanged. You may still deliberately share your own copy through the normal Team controls, but colleagues do not need this to explore their own demos.
 
@@ -21,6 +21,7 @@ This is an authenticated in-app demonstration, not an anonymous public website. 
 | **Жилищна сграда „Марица“, Пловдив** | 24 apartments; 2,400 m² above ground and 600 m² basement. Structure is 70% complete in the initial snapshot. | 22 priced positions in 7 sections | Façade and windows; offers with 60, 45 and 90 day delivery periods. |
 | **Обновяване на офис „Сердика“, София** | 900 m² office floor with 60 workplaces. Partition systems are 55% complete. | 21 priced positions in 7 sections | Office furniture; offers with 21, 14 and 35 day delivery periods. |
 | **Логистичен склад „Тракия“, Пловдив** | 1,800 m² warehouse, 200 m² administrative area and four loading docks. Foundations are 65% complete. | 21 priced positions in 7 sections | Roof and façade panels plus industrial doors; offers with 45, 35 and 60 day delivery periods. |
+| **Жилищен комплекс „Витоша“, София (всички модули)** | Two blocks with 48 apartments, 5,200 m² above ground and a 40-space underground car park. Structure is 70% complete. | 26 priced positions in 8 sections | Façade and windows; offers with 75, 60 and 105 day delivery periods. |
 
 ## Suggested walkthrough
 
@@ -58,6 +59,29 @@ The interim invoice covers 40% of the second КСС section: the residential str
 
 All participants, quantities, prices, payments and records are fictional training examples. Prices are not market quotations; records are not official construction, accounting or signed acceptance documents. Do not replace the sample content with information that must be retained as real project records.
 
+## The complete demonstration
+
+The complete demonstration (`complete`) is built like the other three and then adds a small, connected set of records to the project modules, so a walk through the sidebar never lands on an empty screen. Its walkthrough on the project page lists every filled module, grouped by area, with the same names and icons as the menu. The links also reach modules that the menu shows only in advanced mode.
+
+| Area | Modules with sample records |
+| --- | --- |
+| Schedule and cost control | 4D schedule, advanced schedule (master schedule, look-ahead, constraints, weekly plans, calendar, delay analysis), tasks, 5D cost model, cost control, progress, earned value, cost-value reconciliation, risk register |
+| Estimating | Concept (ROM) estimate, basis of estimate, preliminaries, allowances, design options, assemblies, validation |
+| Contracts, procurement and sales | Contracts (construction, supervision and a draft façade contract with parties, milestones and a performance bond), tendering, bid management, RFQ, purchase orders, requisitions and goods receipts, variations, change orders, management of change, finance, sales of the 48 apartments (plots, buyers, reservations, sales contracts and instalments) |
+| Quality and handover | Inspections, construction control (criteria, materials, tests, hold points, as-built, handover), non-conformances, punch list, QMS, authority review, forms, commissioning, closeout, defects liability |
+| Safety and environment | Incidents and observations, HSE (JSA, permits to work, toolbox talks, audits, corrective actions), temporary works, carbon, ESG |
+| Site | Site diary, field reports, timesheets, site mobilisation, site logistics, site inventory, site supervision, prefabrication, project photos, geo hub |
+| Communication and documents | Meetings, RFIs, interfaces, correspondence, phone log, submittals, transmittals, CDE, source data, requirements, BIM requirements, model issues (BCF) |
+| Team, resources and reporting | Project roster, resource requests, credentials, payroll (visible to roles with payroll access), reports and KPI history |
+
+The project photos are drawn illustrations of the two blocks at different stages, and each picture says on its face that it is not a photograph of a real site.
+
+Some things are left out on purpose. Firm-wide registers (contacts, the equipment fleet, the subcontractor and supplier directories, cost catalogues and the resource pool) are shared by everyone in the firm, so a demo never writes to them. Modules that need a real drawing, BIM model or point cloud (takeoff, clash detection, the BIM viewer) and the AI modules stay empty until someone uploads a file or runs the assistant.
+
+Each module group is written in its own savepoint. If a later change to a module ever breaks its group, the demonstration still opens and the project's `metadata.demo_showcase.skipped` lists what was left out; `tests/pg/test_bulgarian_demo_complete.py` fails in CI as soon as anything is skipped, if any screen's API returns no records, or if **Remove sample data** leaves a row behind.
+
+Financial checkpoints for the complete demonstration: КСС excluding VAT €4,995,880.00; façade tender scope €816,500.00; interim invoice `DEMO-0001` (50% of the structure) €734,000.00 excluding VAT, with €440,400.00 paid. The owner's budget in cost control is €5,114,840.00: the КСС plus €85,000.00 for site supervision and €33,960.00 of owner-procured security and lighting.
+
 ## API and compatibility
 
 Authenticated clients can install or reopen a template with `POST /api/v1/projects/demo/bulgaria`:
@@ -71,6 +95,7 @@ Authenticated clients can install or reopen a template with `POST /api/v1/projec
 | `residential` | `pm-bg-plovdiv-v1` |
 | `office-renovation` | `pm-bg-office-v1` |
 | `logistics-warehouse` | `pm-bg-warehouse-v1` |
+| `complete` | `pm-bg-complete-v1` |
 
 An omitted request body or `{}` selects `residential`, preserving compatibility with the original single-demo launcher. The residential demo keeps its original identifier, so an existing active copy is reused rather than replaced. Unsupported template identifiers are rejected.
 

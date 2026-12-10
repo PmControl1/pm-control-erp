@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { createInstance } from 'i18next';
 import { apiPost } from '@/shared/lib/api';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useToastStore } from '@/stores/useToastStore';
-import { BulgarianDemoCard, BulgarianDemoLauncher, BulgarianDemoGuide, BULGARIAN_DEMO_ID, BULGARIAN_DEMOS } from './BulgarianDemo';
+import { navGroups } from '@/app/layout/navCatalog';
+import { BulgarianDemoCard, BulgarianDemoLauncher, BulgarianDemoGuide, BULGARIAN_DEMO_ID, BULGARIAN_DEMOS, COMPLETE_DEMO_AREAS, COMPLETE_DEMO_ID } from './BulgarianDemo';
 import { bulgarianDemoTranslations } from './bulgarianDemoTranslations';
 import type { Project } from './api';
 
@@ -86,7 +87,7 @@ describe('Bulgarian project demo', () => {
 
   it.each(BULGARIAN_DEMOS)('shows the walkthrough and selects the $templateId demo before opening a module', (template) => {
     render(<MemoryRouter><BulgarianDemoGuide project={{ ...demo, metadata: { demo_id: template.demoId } }} /><Location /></MemoryRouter>);
-    expect(screen.getAllByRole('link')).toHaveLength(9);
+    expect(within(screen.getByTestId('bulgarian-demo-steps')).getAllByRole('link')).toHaveLength(9);
     fireEvent.click(screen.getByRole('link', { name: /3\. bg_demo\.tender/ }));
     expect(screen.getByTestId('location')).toHaveTextContent('/tendering');
     expect(useProjectContextStore.getState().activeProjectId).toBe(demo.id);
@@ -123,6 +124,26 @@ describe('Bulgarian project demo', () => {
     expect(apiPost).toHaveBeenCalledOnce();
     finish({ project_id: 'office', project_name: 'Office', already_installed: false });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/projects/office'));
+  });
+
+  it('lists every filled module only for the complete demo, each with its menu label', () => {
+    const routes = COMPLETE_DEMO_AREAS.flatMap((area) => [...area.routes]);
+    const menuRoutes = new Set(navGroups.flatMap((group) => group.items.map((item) => item.to)));
+    expect(routes.filter((route) => !menuRoutes.has(route))).toEqual([]);
+    expect(new Set(routes).size).toBe(routes.length);
+
+    const { unmount } = render(<MemoryRouter><BulgarianDemoGuide project={{ ...demo, metadata: { demo_id: BULGARIAN_DEMO_ID } }} /></MemoryRouter>);
+    expect(screen.queryByTestId('bulgarian-demo-all-modules')).toBeNull();
+    unmount();
+
+    render(<MemoryRouter><BulgarianDemoGuide project={{ ...demo, metadata: { demo_id: COMPLETE_DEMO_ID } }} /><Location /></MemoryRouter>);
+    const modules = screen.getByTestId('bulgarian-demo-all-modules');
+    expect(within(modules).getAllByRole('link')).toHaveLength(routes.length);
+    const [firstRoute] = routes;
+    const [firstLink] = within(modules).getAllByRole('link');
+    fireEvent.click(firstLink!);
+    expect(screen.getByTestId('location')).toHaveTextContent(firstRoute!);
+    expect(useProjectContextStore.getState().activeProjectId).toBe(demo.id);
   });
 
   it('keeps the walkthrough off real projects', () => {

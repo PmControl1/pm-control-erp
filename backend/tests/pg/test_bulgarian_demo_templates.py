@@ -52,10 +52,15 @@ class Expected:
     payment: str
     actual: str
     committed: str
+    sections: int = 7
 
 
 # Independent financial checkpoints, not values copied from the implementation
 # at test time. A misplaced section or a residential constant must fail here.
+# The complete example also signs its contracts and owner orders: committed is
+# the main contract's open part (4 995 880 less the 642 500 settled on the two
+# invoices billing it), the supervision contract (85 000) and the two owner
+# orders (24 600 + 9 360).
 EXPECTED = {
     "residential": Expected(
         "pm-bg-plovdiv-v1", "Марица", "Пловдив", 22, "1801140", "303400", "198600", "120000", "182000", "98600"
@@ -65,6 +70,9 @@ EXPECTED = {
     ),
     "logistics-warehouse": Expected(
         "pm-bg-warehouse-v1", "Тракия", "Пловдив", 21, "1180730", "244700", "51484", "30890.40", "119642", "25742"
+    ),
+    "complete": Expected(
+        "pm-bg-complete-v1", "Витоша", "София", 26, "4995880", "816500", "734000", "440400", "642500", "4472340", 8
     ),
 }
 
@@ -97,7 +105,7 @@ async def test_each_template_has_coherent_exports_tender_payment_and_documents(p
     assert all(row.metadata_["demo_id"] == expected.demo_id for row in positions)
     service = BOQService(pg_session)
     structured = await service.get_boq_structured_for_export(boq.id)
-    assert len(structured.sections) == 7
+    assert len(structured.sections) == expected.sections
     assert sum(Decimal(str(section.subtotal)) for section in structured.sections) == Decimal(expected.net)
     gross = Decimal(expected.net) * Decimal("1.20")
     assert Decimal(str(structured.grand_total)) == gross
@@ -171,7 +179,7 @@ async def test_each_template_has_coherent_exports_tender_payment_and_documents(p
 
     schedule = await pg_session.scalar(select(Schedule).where(Schedule.project_id == project.id))
     activities = (await pg_session.scalars(select(Activity).where(Activity.schedule_id == schedule.id))).all()
-    assert len(activities) == 7
+    assert len(activities) == expected.sections
     assert all(row.metadata_["demo_id"] == expected.demo_id for row in activities)
     assert set().union(*(set(row.boq_position_ids) for row in activities)) == {str(row.id) for row in leaves}
     docs = (await pg_session.scalars(select(Document).where(Document.project_id == project.id))).all()
@@ -192,7 +200,7 @@ async def test_each_template_has_coherent_exports_tender_payment_and_documents(p
                 assert "118320" not in normalized
 
 
-async def test_two_users_have_three_independent_idempotent_examples(pg_session, tmp_path, monkeypatch):
+async def test_two_users_have_independent_idempotent_examples(pg_session, tmp_path, monkeypatch):
     from app.dependencies import get_current_user_payload, get_session
     from app.modules.documents import service as documents
     from app.modules.projects.router import router
@@ -220,7 +228,7 @@ async def test_two_users_have_three_independent_idempotent_examples(pg_session, 
                 assert response.status_code == 200, response.text
                 assert response.json()["template_id"] == template_id
                 projects[owner.id, template_id] = uuid.UUID(response.json()["project_id"])
-        assert len(set(projects.values())) == 6
+        assert len(set(projects.values())) == 2 * len(EXPECTED)
         for (owner_id, template_id), project_id in projects.items():
             current_user = first if owner_id == first.id else second
             project = await pg_session.get(Project, project_id)
@@ -240,8 +248,8 @@ async def test_two_users_have_three_independent_idempotent_examples(pg_session, 
         assert default.status_code == 200, default.text
         assert default.json()["project_id"] == str(projects[first.id, "residential"])
         assert default.json()["template_id"] == "residential"
-    assert await pg_session.scalar(select(func.count()).select_from(Project)) == 6
-    assert len(list(tmp_path.rglob("*.csv"))) == 6
+    assert await pg_session.scalar(select(func.count()).select_from(Project)) == 2 * len(EXPECTED)
+    assert len(list(tmp_path.rglob("*.csv"))) == 2 * len(EXPECTED)
 
 
 @pytest.mark.parametrize("template_id", ["", "unknown", "residential-sofia"])
@@ -303,8 +311,8 @@ async def test_concurrent_templates_do_not_share_data_or_mutate_default(pg_engin
 
     try:
         ids = await asyncio.gather(*(install(owner_id, template) for owner_id in owner_ids for template in EXPECTED))
-        assert len(set(ids)) == 6
-        assert len(list(tmp_path.rglob("*.csv"))) == 6
+        assert len(set(ids)) == 2 * len(EXPECTED)
+        assert len(list(tmp_path.rglob("*.csv"))) == 2 * len(EXPECTED)
     finally:
         async with factory() as session:
             ids = list((await session.scalars(select(Project.id).where(Project.owner_id.in_(owner_ids)))).all())
