@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight, Building2, Table2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
+import { navGroups, type NavItem } from '@/app/layout/navCatalog';
 import { apiPost } from '@/shared/lib/api';
 import { Button } from '@/shared/ui/Button';
 import { WideModal } from '@/shared/ui/WideModal';
@@ -16,7 +17,35 @@ export const BULGARIAN_DEMOS = [
   { templateId: 'residential', demoId: BULGARIAN_DEMO_ID, labelKey: 'bg_demo.residential', descriptionKey: 'bg_demo.residential_description' },
   { templateId: 'office-renovation', demoId: 'pm-bg-office-v1', labelKey: 'bg_demo.office', descriptionKey: 'bg_demo.office_description' },
   { templateId: 'logistics-warehouse', demoId: 'pm-bg-warehouse-v1', labelKey: 'bg_demo.warehouse', descriptionKey: 'bg_demo.warehouse_description' },
+  { templateId: 'complete', demoId: 'pm-bg-complete-v1', labelKey: 'bg_demo.complete', descriptionKey: 'bg_demo.complete_description' },
 ] as const;
+export const COMPLETE_DEMO_ID = 'pm-bg-complete-v1';
+
+/** The screens the complete example fills, grouped the way a project team
+ *  works through them. Every route is a sidebar route from the nav catalogue,
+ *  so each link carries the same label and icon as the menu entry it opens. */
+export const COMPLETE_DEMO_AREAS = [
+  { key: 'plan', routes: ['/schedule', '/schedule-advanced', '/tasks', '/5d', '/cost-control', '/progress', '/full-evm', '/cvr', '/risks'] },
+  { key: 'estimate', routes: ['/rom-estimate', '/estimate-basis', '/preliminaries', '/allowances', '/design-options', '/assemblies', '/validation'] },
+  { key: 'commercial', routes: ['/contracts', '/tendering', '/bid-management', '/rfq-bidding', '/procurement', '/variations', '/changeorders', '/moc', '/finance', '/property-dev'] },
+  { key: 'quality', routes: ['/inspections', '/construction-control', '/ncr', '/punchlist', '/qms', '/review-authority', '/forms', '/commissioning', '/closeout', '/defects-liability'] },
+  { key: 'safety', routes: ['/safety', '/hse-advanced', '/temporary-works', '/carbon', '/esg'] },
+  { key: 'site', routes: ['/daily-diary', '/field-reports', '/field-time', '/site-prep', '/site-logistics', '/site-inventory', '/site-supervision', '/prefab', '/photos', '/geo'] },
+  { key: 'communication', routes: ['/meetings', '/rfi', '/interface-management', '/correspondence', '/phone-log', '/submittals', '/transmittals', '/cde', '/source-data', '/requirements/matrix', '/bim/rules?mode=requirements', '/bcf'] },
+  { key: 'people', routes: ['/teams', '/resources', '/credentials', '/payroll', '/reports'] },
+] as const;
+
+/** From the drawing to the bill: the complete example ships one floor of
+ *  block A as PDF, DXF and IFC, with quantities taken off each into a
+ *  quantity survey (КС). The last step opens that bill when its id is known. */
+export const DRAWING_STEPS = [
+  { key: 'pdf', route: '/takeoff?tab=measurements' },
+  { key: 'dwg', route: '/dwg-takeoff' },
+  { key: 'bim', route: '/bim' },
+  { key: 'rules', route: '/bim/rules' },
+] as const;
+
+const NAV_BY_ROUTE = new Map<string, NavItem>(navGroups.flatMap((group) => group.items.map((item) => [item.to, item] as const)));
 type DemoTemplateId = typeof BULGARIAN_DEMOS[number]['templateId'];
 
 interface InstallResult {
@@ -153,7 +182,7 @@ export function BulgarianDemoGuide({ project }: { project: Project }) {
     <section className="rounded-xl border border-oe-blue/20 bg-oe-blue-subtle p-4" aria-labelledby="bg-demo-guide-title">
       <h2 id="bg-demo-guide-title" className="text-sm font-semibold text-content-primary">{t('bg_demo.guide_title')}</h2>
       <p className="mt-1 text-sm text-content-secondary">{t('bg_demo.guide_description')}</p>
-      <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="bulgarian-demo-steps">
         {steps.map(([key, to], index) => (
           <li key={key}>
             <Link to={to} onClick={() => setActiveProject(project.id, project.name)} className="block h-full rounded-lg border border-border bg-surface-primary p-3 hover:border-oe-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue">
@@ -163,7 +192,90 @@ export function BulgarianDemoGuide({ project }: { project: Project }) {
           </li>
         ))}
       </ol>
+      {project.metadata?.demo_id === COMPLETE_DEMO_ID && <DrawingsToBill project={project} />}
+      {project.metadata?.demo_id === COMPLETE_DEMO_ID && <CompleteDemoModules project={project} />}
       <p className="mt-3 text-xs text-content-secondary">{t('bg_demo.share')}</p>
     </section>
+  );
+}
+
+function DrawingsToBill({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const setActiveProject = useProjectContextStore((s) => s.setActiveProject);
+  const drawings = project.metadata?.demo_drawings as { boq_id?: unknown } | undefined;
+  const surveyRoute = typeof drawings?.boq_id === 'string' ? `/boq/${drawings.boq_id}` : '/boq';
+  const linkClass =
+    'flex h-full flex-col rounded-lg border border-border bg-surface-primary p-3 hover:border-oe-blue hover:bg-oe-blue-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue';
+  return (
+    <div className="mt-5" data-testid="bulgarian-demo-drawings">
+      <h3 className="text-sm font-semibold text-content-primary">{t('bg_demo.drawings_title')}</h3>
+      <p className="mt-1 text-xs text-content-secondary">{t('bg_demo.drawings_description')}</p>
+      <ol className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {DRAWING_STEPS.map(({ key, route }, index) => {
+          const item = NAV_BY_ROUTE.get(route);
+          if (!item) return null;
+          const Icon = item.icon;
+          return (
+            <li key={key}>
+              <Link to={route} onClick={() => setActiveProject(project.id, project.name)} className={linkClass}>
+                <span className="flex items-start gap-2 text-sm font-medium leading-snug text-content-primary">
+                  <span className="shrink-0 text-xs leading-5 text-content-tertiary">{index + 1}.</span>
+                  <Icon size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-content-tertiary" />
+                  <span className="min-w-0">{t(item.labelKey, { defaultValue: item.defaultLabel ?? route })}</span>
+                </span>
+                <span className="mt-1 block text-xs text-content-secondary">{t(`bg_demo.drawings_${key}_hint`)}</span>
+              </Link>
+            </li>
+          );
+        })}
+        <li>
+          <Link to={surveyRoute} onClick={() => setActiveProject(project.id, project.name)} className={linkClass}>
+            <span className="flex items-start gap-2 text-sm font-medium leading-snug text-content-primary">
+              <span className="shrink-0 text-xs leading-5 text-content-tertiary">{DRAWING_STEPS.length + 1}.</span>
+              <Table2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-content-tertiary" />
+              <span className="min-w-0">{t('bg_demo.drawings_survey')}</span>
+            </span>
+            <span className="mt-1 block text-xs text-content-secondary">{t('bg_demo.drawings_survey_hint')}</span>
+          </Link>
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+function CompleteDemoModules({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const setActiveProject = useProjectContextStore((s) => s.setActiveProject);
+  return (
+    <div className="mt-5" data-testid="bulgarian-demo-all-modules">
+      <h3 className="text-sm font-semibold text-content-primary">{t('bg_demo.all_modules_title')}</h3>
+      <p className="mt-1 text-xs text-content-secondary">{t('bg_demo.all_modules_description')}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {COMPLETE_DEMO_AREAS.map((area) => (
+          <div key={area.key} className="rounded-lg border border-border bg-surface-primary p-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-content-secondary">{t(`bg_demo.area_${area.key}`)}</h4>
+            <ul className="mt-2 space-y-0.5">
+              {area.routes.map((route) => {
+                const item = NAV_BY_ROUTE.get(route);
+                if (!item) return null;
+                const Icon = item.icon;
+                return (
+                  <li key={route}>
+                    <Link
+                      to={route}
+                      onClick={() => setActiveProject(project.id, project.name)}
+                      className="flex items-center gap-2 rounded px-1.5 py-1 text-sm text-content-primary hover:bg-oe-blue-subtle hover:text-oe-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+                    >
+                      <Icon size={14} aria-hidden="true" className="shrink-0 text-content-tertiary" />
+                      <span className="truncate">{t(item.labelKey, { defaultValue: item.defaultLabel ?? route })}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

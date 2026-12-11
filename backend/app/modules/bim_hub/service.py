@@ -517,6 +517,22 @@ def normalize_unit_token(raw: Any) -> str:
     return text
 
 
+# Cyrillic spellings of the geometric units, read as the ASCII unit whose
+# quantity key they take. A Bulgarian bill writes м³/м²/м/кг/т (and л.м. for a
+# running metre); ``normalize_unit_token`` folds the superscripts and the
+# trailing period but leaves the letters, so "м³" arrives as "м3". Only the
+# quantity lookup reads this: a unit written to a position stays as typed.
+CYRILLIC_UNIT_TOKENS: dict[str, str] = {
+    "м3": "m3",
+    "м2": "m2",
+    "м": "m",
+    "л.м": "m",
+    "лм": "m",
+    "кг": "kg",
+    "т": "t",
+}
+
+
 # Units that denote a *count of discrete items* (not a geometric
 # dimension). Linking BIM geometry to a count position must NOT
 # overwrite the estimator's hand-entered piece count with a volume /
@@ -597,6 +613,16 @@ _COUNT_UNITS: frozenset[str] = frozenset(
         # pcs only picks a dimension family and converts no quantity.
         "件",
         "棵",
+        # Bulgarian count units: бр. (брой/броя) is how a КСС counts windows,
+        # doors and fittings, and компл./комплект/к-т a set, on the same
+        # footing as "set"/"kpl" above. ``normalize_unit_token`` strips the
+        # trailing period, so "бр." arrives here as "бр".
+        "бр",
+        "брой",
+        "броя",
+        "компл",
+        "комплект",
+        "к-т",
     }
 )
 
@@ -2931,6 +2957,7 @@ class BIMHubService:
             "t": ["weight_kg", "Weight", "weight"],
             "to": ["weight_kg", "Weight", "weight"],
         }
+        unit = CYRILLIC_UNIT_TOKENS.get(unit, unit)
         preferred_keys = _UNIT_TO_QKEY.get(unit, [])
         if not preferred_keys:
             # D-TKC-028 - unknown / non-geometric unit and not a known

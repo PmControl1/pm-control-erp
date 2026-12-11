@@ -494,6 +494,27 @@ async def install_bulgarian_demo(
         from app.modules.documents.service import UPLOAD_BASE
 
         upload_base = UPLOAD_BASE
+    if template.module_showcase:
+        from app.core.bulgarian_demo_showcase import ShowcaseContext, install_module_showcase
+
+        showcase = ShowcaseContext(
+            session=session,
+            project=project,
+            owner_id=owner_id,
+            today=today,
+            template=template,
+            boq=boq,
+            positions=positions,
+            schedule=schedule,
+            activities=activities,
+            upload_base=upload_base,
+        )
+        report = await install_module_showcase(showcase)
+        project.metadata_ = {**project.metadata_, "demo_showcase": report}
+        if "drawings" in showcase.refs:
+            # The walkthrough links straight to the quantity survey.
+            project.metadata_ = {**project.metadata_, "demo_drawings": showcase.refs["drawings"]}
+        await session.flush()
     _add_documents(session, project, boq, positions, today, upload_base, template, partial_payment)
     await session.flush()
     return BulgarianDemoResponse(
@@ -698,7 +719,14 @@ def _add_documents(
         ),
     ]
     directory = upload_base / "bulgarian-demo" / str(project.id)
-    directory.mkdir(parents=True, exist_ok=False)
+    # The complete walkthrough has already filed its drawings in a subfolder.
+    directory.mkdir(parents=True, exist_ok=True)
+    photos: list = []
+    if template.module_showcase:
+        from app.core.bulgarian_demo_showcase import render_demo_photos
+
+        photos = render_demo_photos(today)
+    photo_directory = directory / "photos"
     # Files belong to the same transaction as the register rows. In particular,
     # a failure during the final flush/commit must not leave orphaned downloads.
     sync_session = session.sync_session
@@ -709,7 +737,12 @@ def _add_documents(
     def cleanup() -> None:
         for filename, *_ in files:
             (directory / filename).unlink(missing_ok=True)
-        if directory.exists():
+        for filename, *_ in photos:
+            (photo_directory / filename).unlink(missing_ok=True)
+            (photo_directory / f"thumb-{filename}").unlink(missing_ok=True)
+        if photo_directory.exists():
+            photo_directory.rmdir()
+        if directory.exists() and not any(directory.iterdir()):
             directory.rmdir()
 
     @event.listens_for(sync_session, "after_commit")
@@ -741,6 +774,31 @@ def _add_documents(
                     uploaded_by=str(project.owner_id),
                     tags=["ДЕМО", "България"],
                     metadata_=_meta(template, boq_id=str(boq.id)),
+                )
+            )
+        if photos:
+            from app.modules.documents.models import ProjectPhoto
+
+            photo_directory.mkdir()
+        for filename, content, thumbnail, caption, category, taken_at in photos:
+            path = photo_directory / filename
+            thumb_path = photo_directory / f"thumb-{filename}"
+            path.write_bytes(content)
+            thumb_path.write_bytes(thumbnail)
+            session.add(
+                ProjectPhoto(
+                    project_id=project.id,
+                    filename=filename,
+                    file_path=str(path.resolve()),
+                    thumbnail_path=str(thumb_path.resolve()),
+                    caption=f"ДЕМО илюстрация — {caption}",
+                    gps_lat=42.656,
+                    gps_lon=23.283,
+                    tags=["ДЕМО", "илюстрация"],
+                    taken_at=taken_at,
+                    category=category,
+                    created_by=str(project.owner_id),
+                    metadata_=_meta(template, illustration=True),
                 )
             )
     except Exception:

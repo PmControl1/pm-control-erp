@@ -60,6 +60,19 @@ def test_tonnes_divide_kilograms_by_a_thousand():
     assert unit_method_quantity("kg", elems) == Decimal("4500.0000")
 
 
+def test_bulgarian_units_read_like_their_latin_spellings():
+    """A КСС writes м³, м², м, т and бр.; each takes the same quantity as m3, m2, m, t, pcs."""
+    elems = [
+        _e("a", {"Volume": 1.5, "Area": 10, "Length": 4, "weight_kg": 4000}),
+        _e("b", {"Volume": 2.25, "Area": 2.5, "Length": 1, "weight_kg": 500}),
+    ]
+    assert unit_method_quantity("м³", elems) == unit_method_quantity("m3", elems) == Decimal("3.7500")
+    assert unit_method_quantity("м2", elems) == Decimal("12.5000")
+    assert unit_method_quantity("м", elems) == unit_method_quantity("л.м.", elems) == Decimal("5.0000")
+    assert unit_method_quantity("т", elems) == Decimal("4.5000")
+    assert unit_method_quantity("бр.", elems) == unit_method_quantity("броя", elems) == Decimal("2")
+
+
 def test_missing_wrong_or_non_finite_values_add_nothing():
     elems = [
         _e("a", {"area_m2": 10}),

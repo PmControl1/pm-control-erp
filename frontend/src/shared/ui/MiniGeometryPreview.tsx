@@ -220,15 +220,24 @@ export function MiniGeometryPreview({
       const matchSet = new Set(elementIds); // start with raw IDs
       try {
         const token = useAuthStore.getState().accessToken;
-        const resp = await fetch(`/api/v1/bim_hub/models/${encodeURIComponent(modelId)}/elements/by-ids/`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ element_ids: elementIds }),
-        });
-        if (resp.ok) {
+        // The endpoint answers at most a hundred ids per request (more come
+        // back as an empty list), so a large selection is asked for in batches.
+        const batches: string[][] = [];
+        for (let i = 0; i < elementIds.length; i += 100) batches.push(elementIds.slice(i, i + 100));
+        const responses = await Promise.all(
+          batches.map((ids) =>
+            fetch(`/api/v1/bim_hub/models/${encodeURIComponent(modelId)}/elements/by-ids/`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ element_ids: ids }),
+            }),
+          ),
+        );
+        for (const resp of responses) {
+          if (!resp.ok) continue;
           const data = await resp.json();
           for (const el of data.items ?? []) {
             if (el.mesh_ref) matchSet.add(String(el.mesh_ref));
