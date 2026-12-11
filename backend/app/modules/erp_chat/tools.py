@@ -891,7 +891,10 @@ async def handle_get_validation_results(session: AsyncSession, args: dict[str, A
         except ToolAuthError as _te:
             return _auth_error(str(_te))
         repo = ValidationReportRepository(session)
-        reports, total = await repo.list_for_project(pid, limit=10)
+        # The repository returns the reports alone, not (reports, total):
+        # unpacking it failed for every project with exactly one report.
+        reports = await repo.list_for_project(pid, limit=10)
+        total = len(reports)
         if not reports:
             return {
                 "renderer": "validation_dashboard",
@@ -981,7 +984,10 @@ async def handle_search_cwicr_database(session: AsyncSession, args: dict[str, An
         query = args.get("query", "")
         region = args.get("region")
         repo = CostItemRepository(session)
-        items, total = await repo.search(q=query, region=region, limit=20)
+        # search() returns (items, total or None, has_more); it never fit two names.
+        items, total, _has_more = await repo.search(q=query, region=region, limit=20)
+        if total is None:
+            total = len(items)
 
         results = []
         for item in items:
@@ -1140,8 +1146,9 @@ async def handle_run_validation(session: AsyncSession, args: dict[str, Any], use
         except ToolAuthError as _te:
             return _auth_error(str(_te))
         repo = ValidationReportRepository(session)
-        # Return the most recent validation reports
-        reports, total = await repo.list_for_project(pid, limit=5)
+        # Return the most recent validation reports (a plain list).
+        reports = await repo.list_for_project(pid, limit=5)
+        total = len(reports)
 
         if not reports:
             return {
