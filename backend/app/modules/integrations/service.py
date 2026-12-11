@@ -7,11 +7,16 @@ with JSON payloads, records delivery logs, and auto-disables endpoints after
 10 consecutive failures.
 """
 
+import dataclasses
+import enum
 import hashlib
 import hmac
+import json
 import logging
+import math
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from datetime import time as clock_time
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +32,48 @@ logger = logging.getLogger(__name__)
 
 _MAX_CONSECUTIVE_FAILURES = 10
 _HTTP_TIMEOUT = 10.0  # seconds
+
+
+def _json_default(value: Any) -> Any:
+    """The types orjson wrote natively, written the same way."""
+    if isinstance(value, datetime | date | clock_time):
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, enum.Enum):
+        return value.value
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    raise TypeError(f"Type is not JSON serializable: {type(value).__name__}")
+
+
+def _finite(value: Any) -> Any:
+    """NaN and infinities become null, as orjson wrote them."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_finite(item) for item in value]
+    return value
+
+
+def encode_webhook_body(payload: dict[str, Any]) -> bytes:
+    """Compact UTF-8 JSON for a webhook body: the bytes that get signed.
+
+    Written with the standard library. orjson did this until it had
+    unfixed memory-safety advisories (a heap overflow in ``dumps`` among
+    them), and an event's data carries text users typed. The output keeps
+    orjson's shape: no spaces, non-ASCII as UTF-8, ISO 8601 datetimes,
+    UUIDs as strings, NaN and infinities as null.
+    """
+    return json.dumps(
+        _finite(payload),
+        default=_json_default,
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
 
 
 def _sign_payload(payload_bytes: bytes, secret: str) -> str:
@@ -155,9 +202,7 @@ class WebhookService:
         payload: dict[str, Any],
     ) -> WebhookDelivery:
         """POST *payload* to *hook.url*, log delivery, handle failures."""
-        import orjson
-
-        body = orjson.dumps(payload)
+        body = encode_webhook_body(payload)
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if hook.secret:
             headers["X-Webhook-Signature"] = _sign_payload(body, hook.secret)

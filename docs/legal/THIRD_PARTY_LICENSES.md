@@ -97,13 +97,16 @@ The section above reasons from what packages declare. The paragraph below
 reasons from a resolution, which is a different instrument and disagrees
 with the declared list in one place that matters.
 
-Resolving the base dependencies with no extras gives 79 packages on Linux
-and macOS and 78 on Windows. Three of them declare something other than a
-permissive licence: `certifi` (MPL-2.0), `orjson` (MPL-2.0 AND (Apache-2.0
-OR MIT)) and `psycopg2-binary` (LGPL with exceptions). So copyleft, LGPL
+Resolving the base dependencies with no extras gives 77 packages on Linux
+and macOS and 76 on Windows. Three of them declare something other than a
+permissive licence: `certifi` (MPL-2.0), `psycopg2-binary` (LGPL with
+exceptions) and `python-bidi` (LGPL-3.0-or-later). So copyleft, LGPL
 included, reaches a default install with no extra selected. Nothing else in
 the base closure declares copyleft, and nothing in it is AGPL: `pymupdf`
-(AGPL-3.0) was a fourth until it was replaced by `pypdfium2` after 18.7.0.
+(AGPL-3.0) was another until it was replaced by `pypdfium2` after 18.7.0.
+`orjson` (MPL-2.0 AND (Apache-2.0 OR MIT)) was one too until it was dropped
+because every release carries unfixed memory-safety advisories; the standard
+library's `json` does its two jobs.
 
 Every optional group was then resolved and subtracted from that base. The
 only copyleft package any group adds is `tqdm`, MPL-2.0 AND MIT, and six
