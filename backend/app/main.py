@@ -2076,8 +2076,8 @@ def create_app() -> FastAPI:
         # orjson rejects NaN/Infinity floats by default - DDC cad2data
         # BIM elements occasionally emit NaN bbox coordinates for
         # degenerate geometry, which would 500 the response. Stick with
-        # FastAPI's default Pydantic-direct path; orjson is still used
-        # by handlers that explicitly opt in.
+        # FastAPI's default Pydantic-direct path. (orjson is no longer a
+        # dependency at all: it has unfixed memory-safety advisories.)
     )
     # redirect_slashes stays off (a 307 behind the proxy loses the token);
     # an unmatched /api/ path is served under its other spelling instead
@@ -2474,12 +2474,15 @@ def create_app() -> FastAPI:
     # arithmetic downstream and raise ``decimal.InvalidOperation`` → 500.
     # We refuse them up-front with 422 so clients get a deterministic error
     # and Pydantic validators still see finite numbers.
+    import json as _json
     import re as _re
 
-    import orjson as _orjson
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
     _NONFINITE_TOKEN_RE = _re.compile(rb"\b(NaN|-?Infinity)\b")
+
+    def _refuse_nonfinite(token: str) -> float:
+        raise ValueError(f"non-finite number {token}")
 
     class _RejectNonFiniteJSONMiddleware:
         """Pure-ASGI middleware so we can rewrite the receive() stream."""
@@ -2514,12 +2517,13 @@ def create_app() -> FastAPI:
 
             if _NONFINITE_TOKEN_RE.search(bytes(body)):
                 # Extra safety: confirm the tokens occur outside a string literal
-                # before rejecting. ``orjson`` rejects non-finite floats by
-                # default, so parsing failure with the token present = real
-                # non-finite number.
+                # before rejecting. The decoder hands NaN/Infinity literals to
+                # ``parse_constant``, which refuses them; inside a string they
+                # are just text. A body that does not parse at all is refused
+                # the same way, as it was when orjson did this check.
                 try:
-                    _orjson.loads(bytes(body))
-                except _orjson.JSONDecodeError:
+                    _json.loads(bytes(body), parse_constant=_refuse_nonfinite)
+                except ValueError:
                     from starlette.responses import JSONResponse
 
                     resp = JSONResponse(

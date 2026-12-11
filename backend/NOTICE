@@ -55,7 +55,6 @@ Backend (base install via `pip install openconstructionerp`):
   * pypdf ............................... BSD-3-Clause
   * httpx ............................... BSD-3-Clause
   * certifi ............................. MPL-2.0
-  * orjson .............................. MPL-2.0 AND (Apache-2.0 OR MIT)
   * structlog ........................... Apache-2.0 / MIT
   * PyJWT ............................... MIT
   * bcrypt .............................. Apache-2.0
@@ -254,8 +253,6 @@ read off this file's own lists:
   * certifi -- MPL-2.0. Reached through httpx and httpcore, so it is in
     every artefact. MPL-2.0 is file-level copyleft and attaches to that
     package's own files, which we do not modify.
-  * orjson -- the package is offered under Apache-2.0 or MIT and its wheel
-    also carries an MPL-2.0 text for code it vendors. A base dependency.
   * tqdm -- MPL-2.0 and MIT. Reached only through an optional group, and
     through every one of them that adds a model or a vector store.
   * Qt 5 -- LGPL-3.0. Not a package and not in any inventory: it is
