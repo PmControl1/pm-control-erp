@@ -9,8 +9,11 @@ is written to firm-wide registers, and two users can each open their own copy.
 
 from __future__ import annotations
 
+import json
+import struct
 import uuid
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pytest
@@ -130,6 +133,12 @@ ENDPOINTS = (
     ("bcf", "/api/v1/bcf/projects/{pid}/topics/"),
     ("validation", "/api/v1/validation/reports/"),
     ("documents", "/api/v1/documents/photos/"),
+    ("takeoff", "/api/v1/takeoff/documents/"),
+    ("takeoff", "/api/v1/takeoff/measurements/"),
+    ("dwg_takeoff", "/api/v1/dwg-takeoff/drawings/"),
+    ("bim_hub", "/api/v1/bim-hub/"),
+    ("bim_hub", "/api/v1/bim-hub/quantity-maps/"),
+    ("documents", "/api/v1/documents/"),
 )
 
 
@@ -143,6 +152,17 @@ def _count(body: object) -> int:
                 return len(body[key])
         return 1 if body else 0
     return 0
+
+
+@pytest.fixture(autouse=True)
+def _isolated_data_dir(monkeypatch, tmp_path):
+    """Takeoff PDFs, DXF files and BIM blobs land in the test's tmp dir too."""
+    from app.core.storage import reset_storage_backend_cache
+
+    monkeypatch.setenv("OE_DATA_DIR", str(tmp_path / "data"))
+    reset_storage_backend_cache()
+    yield
+    reset_storage_backend_cache()
 
 
 async def _install(session, owner, tmp_path):
@@ -197,16 +217,31 @@ async def test_two_users_each_open_a_complete_copy(pg_session, tmp_path):
     assert again.already_installed and again.project_id == one.id
 
 
-async def test_photos_roll_back_together_with_rows(pg_session, tmp_path):
+async def test_photos_and_drawings_roll_back_together_with_rows(pg_session, tmp_path):
+    from app.modules.bim_hub.models import BIMModel
+    from app.modules.dwg_takeoff.models import DwgDrawing
+    from app.modules.takeoff.models import TakeoffDocument
+
     owner = await _owner(pg_session)
     with pytest.raises(RuntimeError, match="after install"):  # noqa: PT012 - exercise a transaction rollback
         async with pg_session.begin_nested():
             await _install(pg_session, owner, tmp_path)
             assert list(tmp_path.rglob("*.jpg"))
+            for pattern in (
+                "*.pdf",
+                "*.dxf",
+                "*.ifc",
+                "geometry.dae",
+                "geometry.glb",
+                "entities.json",
+                "thumbnail.svg",
+            ):
+                assert list(tmp_path.rglob(pattern)), pattern
             raise RuntimeError("after install")
-    assert not list(tmp_path.rglob("*.jpg"))
+    assert not [path for path in tmp_path.rglob("*") if path.is_file()]
     assert not list(tmp_path.rglob("photos"))
-    assert await pg_session.scalar(select(func.count()).select_from(ProjectPhoto)) == 0
+    for model in (ProjectPhoto, TakeoffDocument, DwgDrawing, BIMModel):
+        assert await pg_session.scalar(select(func.count()).select_from(model)) == 0
 
 
 async def test_a_failing_group_is_skipped_without_losing_the_rest(pg_session, tmp_path, monkeypatch):
@@ -313,3 +348,179 @@ async def test_remove_sample_data_leaves_nothing_behind(pg_session, tmp_path):
         if after[name] != before[name] and name not in bookkeeping and "audit" not in name and "activity" not in name
     }
     assert left == {}
+
+
+# ══ Drawings, BIM model and quantity survey ═══════════════════════════════
+
+
+async def _survey(session, project):
+    """The quantity survey's lines, by section ordinal."""
+    from app.modules.boq.models import BOQ, Position
+
+    survey = await session.scalar(
+        select(BOQ).where(BOQ.project_id == project.id, BOQ.name.like("%Количествена сметка%"))
+    )
+    rows = (await session.scalars(select(Position).where(Position.boq_id == survey.id))).all()
+    lines = sorted((row for row in rows if row.unit), key=lambda row: row.sort_order)
+    return survey, {
+        section: [row for row in lines if row.ordinal.startswith(section + ".")] for section in ("01", "02", "03")
+    }
+
+
+async def test_the_priced_bill_stays_the_newest_one(pg_session, tmp_path):
+    """Screens that open "the latest bill" must keep opening the priced КСС."""
+    from app.modules.boq.models import BOQ
+    from app.modules.boq.repository import _BILL_REGISTER_ORDER
+
+    owner = await _owner(pg_session)
+    _, project = await _install(pg_session, owner, tmp_path)
+    bills = (
+        await pg_session.scalars(select(BOQ).where(BOQ.project_id == project.id).order_by(*_BILL_REGISTER_ORDER))
+    ).all()
+    assert [bill.name for bill in bills] == [
+        "ДЕМО — КСС за строителството",
+        "ДЕМО — Количествена сметка от чертежи и BIM модел, блок А",
+    ]
+    survey = bills[1]
+    from app.modules.boq.models import Position
+
+    totals = (await pg_session.scalars(select(Position.total).where(Position.boq_id == survey.id))).all()
+    assert {str(total) for total in totals} <= {"0", "0.00"}
+
+
+async def test_the_three_files_are_one_plan(pg_session, tmp_path):
+    """The PDF, the DXF and the IFC carry the same floor: counts and areas agree."""
+    from app.core import bulgarian_demo_drawings as drawings
+    from app.modules.bim_hub.models import BIMElement, BIMModel
+    from app.modules.documents.models import Document
+    from app.modules.dwg_takeoff.dxf_processor import parse_dxf
+    from app.modules.dwg_takeoff.models import DwgDrawing
+    from app.modules.takeoff.models import TakeoffDocument
+
+    owner = await _owner(pg_session)
+    _, project = await _install(pg_session, owner, tmp_path)
+
+    takeoff = await pg_session.scalar(select(TakeoffDocument).where(TakeoffDocument.project_id == project.id))
+    assert Path(takeoff.file_path).read_bytes()[:5] == b"%PDF-"
+    assert "Блок А" in (takeoff.extracted_text or "")
+
+    drawing = await pg_session.scalar(select(DwgDrawing).where(DwgDrawing.project_id == project.id))
+    parsed = parse_dxf(drawing.file_path)
+    assert parsed["units"] == "mm"
+    inserts = [e for e in parsed["entities"] if e["entity_type"] == "INSERT" and "block" not in e]
+    windows = [e for e in inserts if e["layer"] == "А-ПРОЗОРЦИ"]
+    doors = [e for e in inserts if e["layer"] == "А-ВРАТИ"]
+
+    model = await pg_session.scalar(select(BIMModel).where(BIMModel.project_id == project.id))
+    elements = (await pg_session.scalars(select(BIMElement).where(BIMElement.model_id == model.id))).all()
+    per_floor = [e for e in elements if e.storey == "Етаж 3"]
+    assert model.element_count == len(elements) and model.storey_count == 7
+    assert len(windows) == sum(e.element_type == "IfcWindow" for e in per_floor) == 18
+    assert len(doors) == sum(e.element_type == "IfcDoor" for e in per_floor) == 12
+
+    from app.core.storage import get_storage_backend
+    from app.modules.bim_hub import file_storage
+
+    backend = get_storage_backend()
+    found = await file_storage.find_geometry_key(project.id, model.id)
+    assert found == (model.canonical_file_path, ".glb")
+    glb = await backend.get(found[0])
+    assert glb[:4] == b"glTF"
+    (length,) = struct.unpack("<I", glb[12:16])
+    gltf = json.loads(glb[20 : 20 + length])
+    assert sorted(node["name"] for node in gltf["nodes"]) == sorted(e.mesh_ref for e in elements)
+    dae = (await backend.get(file_storage.geometry_key(project.id, model.id, ".dae"))).decode("utf-8")
+    assert all(f'name="{e.mesh_ref}"' in dae for e in elements)
+    ifc = (await backend.get(file_storage.original_cad_key(project.id, model.id, ".ifc"))).decode("utf-8")
+    assert ifc.startswith("ISO-10303-21;") and "FILE_SCHEMA(('IFC2X3'));" in ifc
+    assert ifc.count("IFCWINDOW(") == 108 and ifc.count("IFCRELVOIDSELEMENT(") == 180
+
+    documents = (
+        await pg_session.scalars(
+            select(Document).where(Document.project_id == project.id, Document.category == "drawing")
+        )
+    ).all()
+    assert sorted(d.name for d in documents) == sorted((drawings.PDF_NAME, drawings.DXF_NAME, drawings.IFC_NAME))
+    for document in documents:
+        assert Path(document.file_path).stat().st_size == document.file_size
+
+
+async def test_every_survey_line_leads_back_to_its_source(pg_session, tmp_path):
+    from app.modules.bim_hub.models import BIMElement, BIMQuantityMap, BOQElementLink
+    from app.modules.bim_hub.service import BIMHubService
+    from app.modules.dwg_takeoff.models import DwgAnnotation
+    from app.modules.takeoff.models import TakeoffMeasurement
+
+    owner = await _owner(pg_session)
+    _, project = await _install(pg_session, owner, tmp_path)
+    survey, sections = await _survey(pg_session, project)
+    assert [len(sections[s]) for s in ("01", "02", "03")] == [8, 5, 9]
+
+    # PDF takeoff: one measurement per line, linked both ways.
+    for line in sections["01"]:
+        assert line.source == "takeoff"
+        measurement = await pg_session.get(TakeoffMeasurement, uuid.UUID(line.metadata_["pdf_measurement_id"]))
+        assert measurement.linked_boq_position_id == str(line.id)
+        assert measurement.metadata_["linked_boq_id"] == str(survey.id)
+        value = measurement.volume if measurement.volume is not None else measurement.measurement_value
+        assert Decimal(line.quantity) == Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    by_text = {line.description: Decimal(line.quantity) for line in sections["01"]}
+    # The sheet labels each room with its area; the measured line agrees with it.
+    from app.modules.takeoff.models import TakeoffDocument
+
+    sheet = await pg_session.scalar(
+        select(TakeoffDocument.extracted_text).where(TakeoffDocument.project_id == project.id)
+    )
+    for line in sections["01"][:5]:
+        assert f"{Decimal(line.quantity):.2f}".replace(".", ",") + " м²" in sheet, line.description
+    assert by_text["Ламиниран паркет — ап. 1 (типов етаж)"] == Decimal("86.74")
+    assert by_text["Ламиниран паркет — ап. 4 (типов етаж)"] == Decimal("98.35")
+    assert by_text["Фасадна топлоизолация EPS 10 cm — брутна площ на етажа"] == Decimal("257.40")
+    assert by_text["PVC прозорци с троен стъклопакет — доставка и монтаж"] == 18
+
+    # DWG takeoff: the line names its annotation; counts link every marker.
+    for line in sections["02"]:
+        annotation = await pg_session.get(DwgAnnotation, uuid.UUID(line.metadata_["dwg_annotation_id"]))
+        assert annotation.linked_boq_position_id == str(line.id)
+        markers = (
+            await pg_session.scalars(select(DwgAnnotation).where(DwgAnnotation.linked_boq_position_id == str(line.id)))
+        ).all()
+        if annotation.annotation_type == "count":
+            assert len(markers) == Decimal(line.quantity)
+        else:
+            factor = Decimal("0.000001") if annotation.annotation_type == "area" else Decimal("0.001")
+            assert Decimal(line.quantity) == (annotation.measurement_value * factor).quantize(
+                Decimal("0.01"), ROUND_HALF_UP
+            )
+    dwg = {line.description: Decimal(line.quantity) for line in sections["02"]}
+    assert dwg["Хидроизолация на плосък покрив — площ по външния контур"] == Decimal("434.60")
+    assert dwg["Стоманобетонен пояс по външните стени — дължина по оста, типов етаж"] == Decimal("84.60")
+    assert dwg["Алуминиеви подпрозоречни поли — по брой прозорци"] == 18
+    assert dwg["Интериорни врати 80/205 — доставка и монтаж"] == 7
+
+    # BIM: element links, the rule that selects them, and the quantity the
+    # hub's own sync computes from the links for the line's (Cyrillic) unit.
+    service = BIMHubService(pg_session)
+    for line in sections["03"]:
+        links = (
+            await pg_session.scalars(select(BOQElementLink).where(BOQElementLink.boq_position_id == line.id))
+        ).all()
+        assert sorted(str(link.bim_element_id) for link in links) == sorted(line.cad_element_ids)
+        assert line.cad_model_id is not None
+        rule = await pg_session.get(BIMQuantityMap, uuid.UUID(line.metadata_["quantity_map_rule_id"]))
+        assert rule.boq_target == {"position_id": str(line.id)}
+        for link in links:
+            element = await pg_session.get(BIMElement, link.bim_element_id)
+            assert BIMHubService._rule_matches_element(rule, element), (rule.name, element.name)
+        expected = Decimal(line.quantity)
+        line.quantity = "0"
+        await service._sync_boq_quantity_from_links(line.id)
+        assert Decimal(line.quantity) == expected, line.description
+    bim = {line.description: Decimal(line.quantity) for line in sections["03"]}
+    assert (
+        bim["PVC прозорци с троен стъклопакет — всички етажи"]
+        == 108
+        == 6 * dwg["Алуминиеви подпрозоречни поли — по брой прозорци"]
+    )
+    assert bim["Бетон C25/30 за плочи — 6 етажни плочи и покривна плоча"] == Decimal("630.17")
+    assert bim["Стоманобетонни стени на ядрото C25/30, 25 cm"] == Decimal("59.22")

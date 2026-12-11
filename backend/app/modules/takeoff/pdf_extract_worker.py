@@ -327,7 +327,12 @@ def extract_pdf_data(pdf_path: str, max_pages: int | None = None, *, filename: s
                             page_tables.append(cleaned)
                             for row in cleaned:
                                 page_text += "\t".join(row) + "\n"
-                    else:
+                    # A drawing's ruled boxes (walls, a title block's frame)
+                    # read as tables with nothing in their cells. Text cut
+                    # down to those empty cells is no text at all, and the
+                    # sheet would be flagged as a scan needing OCR, so the
+                    # page's own text is kept instead.
+                    if not page_text.strip():
                         text = page.extract_text()
                         if text:
                             page_text = text

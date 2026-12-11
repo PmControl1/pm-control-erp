@@ -76,7 +76,21 @@ The complete demonstration (`complete`) is built like the other three and then a
 
 The project photos are drawn illustrations of the two blocks at different stages, and each picture says on its face that it is not a photograph of a real site.
 
-Some things are left out on purpose. Firm-wide registers (contacts, the equipment fleet, the subcontractor and supplier directories, cost catalogues and the resource pool) are shared by everyone in the firm, so a demo never writes to them. Modules that need a real drawing, BIM model or point cloud (takeoff, clash detection, the BIM viewer) and the AI modules stay empty until someone uploads a file or runs the assistant.
+Some things are left out on purpose. Firm-wide registers (contacts, the equipment fleet, the subcontractor and supplier directories, cost catalogues and the resource pool) are shared by everyone in the firm, so a demo never writes to them. Clash detection, point clouds and the AI modules stay empty until someone uploads a file or runs the assistant.
+
+### From the drawing to the КСС
+
+The complete demonstration also shows engineers how quantities travel from a drawing into a bill. One typical floor of block A is defined once, in metres, and generated three ways:
+
+| File | Where it opens | What is taken off |
+| --- | --- | --- |
+| `А-101_Блок_А_типов_етаж.pdf`, an A3 sheet at 1:100 | **PDF measurements** | The floor areas of the four apartments and the corridor, the façade perimeter × storey height (with depth), and counts of the 18 windows and 4 entrance doors |
+| `А-101_Блок_А_типов_етаж.dxf`, the same plan in millimetres with Bulgarian layers (`А-СТЕНИ-ВЪНШНИ`, `А-ПРОЗОРЦИ` …) and window and door blocks | **DWG takeoff** | The roof area along `А-КОНТУР`, the ring beam along the wall axis `А-ОСИ-СТЕНИ`, the ceiling of apartment 4, and counts of the window and interior-door blocks |
+| `Блок_А.ifc`, an IFC2X3 model of the six storeys and the roof: 283 elements with extruded geometry, wall openings, base quantities, property sets and materials | **BIM viewer** and **Quantity rules** | Slab and core-wall concrete (m³), masonry by wall type (m², net of openings), windows and doors by type (pcs) |
+
+Each takeoff record is linked to a line of a separate, unpriced quantity survey, **ДЕМО — Количествена сметка от чертежи и BIM модел, блок А**, in the same way the takeoff tools link one. The line carries the PDF, DWG or BIM badge, and the badge leads back to the measurement, annotation or elements. The nine quantity rules select the model's elements by type and by their `Pset_*Common.Reference` (ВС-30, СБ-25, ВТ-20, ПР-12, В1–В3), and their target is the survey line they fill. The numbers agree across sources: 18 windows on the PDF, 18 window blocks in the DXF and 108 windows (6 × 18) in the model. Every room area measured on the PDF equals the area printed on the sheet.
+
+The survey is dated before the priced КСС, so every screen that opens "the latest bill" still opens the КСС, and the КСС totals and the finance figures do not change. The three files are also in the project's documents (category *drawing*) for download. The model's 3D mesh is written from its own geometry, as a GLB and a COLLADA file, so the viewer shows the "generated geometry" note. Uploading the IFC again runs it through the converter like any other model.
 
 Each module group is written in its own savepoint. If a later change to a module ever breaks its group, the demonstration still opens and the project's `metadata.demo_showcase.skipped` lists what was left out; `tests/pg/test_bulgarian_demo_complete.py` fails in CI as soon as anything is skipped, if any screen's API returns no records, or if **Remove sample data** leaves a row behind.
 

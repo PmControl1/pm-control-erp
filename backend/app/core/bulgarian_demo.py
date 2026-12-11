@@ -490,28 +490,31 @@ async def install_bulgarian_demo(
     from app.modules.finance.service import FinanceService
 
     await FinanceService(session).sync_project_budget(project.id)
-    if template.module_showcase:
-        from app.core.bulgarian_demo_showcase import ShowcaseContext, install_module_showcase
-
-        report = await install_module_showcase(
-            ShowcaseContext(
-                session=session,
-                project=project,
-                owner_id=owner_id,
-                today=today,
-                template=template,
-                boq=boq,
-                positions=positions,
-                schedule=schedule,
-                activities=activities,
-            )
-        )
-        project.metadata_ = {**project.metadata_, "demo_showcase": report}
-        await session.flush()
     if upload_base is None:
         from app.modules.documents.service import UPLOAD_BASE
 
         upload_base = UPLOAD_BASE
+    if template.module_showcase:
+        from app.core.bulgarian_demo_showcase import ShowcaseContext, install_module_showcase
+
+        showcase = ShowcaseContext(
+            session=session,
+            project=project,
+            owner_id=owner_id,
+            today=today,
+            template=template,
+            boq=boq,
+            positions=positions,
+            schedule=schedule,
+            activities=activities,
+            upload_base=upload_base,
+        )
+        report = await install_module_showcase(showcase)
+        project.metadata_ = {**project.metadata_, "demo_showcase": report}
+        if "drawings" in showcase.refs:
+            # The walkthrough links straight to the quantity survey.
+            project.metadata_ = {**project.metadata_, "demo_drawings": showcase.refs["drawings"]}
+        await session.flush()
     _add_documents(session, project, boq, positions, today, upload_base, template, partial_payment)
     await session.flush()
     return BulgarianDemoResponse(
@@ -716,7 +719,8 @@ def _add_documents(
         ),
     ]
     directory = upload_base / "bulgarian-demo" / str(project.id)
-    directory.mkdir(parents=True, exist_ok=False)
+    # The complete walkthrough has already filed its drawings in a subfolder.
+    directory.mkdir(parents=True, exist_ok=True)
     photos: list = []
     if template.module_showcase:
         from app.core.bulgarian_demo_showcase import render_demo_photos
@@ -738,7 +742,7 @@ def _add_documents(
             (photo_directory / f"thumb-{filename}").unlink(missing_ok=True)
         if photo_directory.exists():
             photo_directory.rmdir()
-        if directory.exists():
+        if directory.exists() and not any(directory.iterdir()):
             directory.rmdir()
 
     @event.listens_for(sync_session, "after_commit")

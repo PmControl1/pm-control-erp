@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Date, DateTime, Numeric, String, Text
@@ -53,6 +54,7 @@ class ShowcaseContext:
     positions: list[list[Any]]
     schedule: Any
     activities: list[Any]
+    upload_base: Path | None = None
     refs: dict[str, Any] = field(default_factory=dict)
 
     # ── dates ────────────────────────────────────────────────────────────
@@ -3827,6 +3829,16 @@ def render_demo_photos(today: date) -> list[tuple[str, bytes, bytes, str, str, d
     return photos
 
 
+# ══ Drawings, BIM model and quantity bill ═════════════════════════════════
+
+
+async def _drawings(ctx: ShowcaseContext) -> None:
+    """PDF, DXF and IFC of block A, with quantities taken off into a КС."""
+    from app.core.bulgarian_demo_drawings import install_drawings
+
+    ctx.refs["drawings"] = await install_drawings(ctx)
+
+
 # ══ Registry ══════════════════════════════════════════════════════════════
 
 Seeder = Callable[[ShowcaseContext], Awaitable[None]]
@@ -3897,6 +3909,7 @@ SHOWCASE: tuple[tuple[str, Seeder], ...] = (
     ("bim_requirements", _bim_requirements),
     ("bcf", _bcf),
     ("validation", _validation),
+    ("drawings", _drawings),
 )
 
 

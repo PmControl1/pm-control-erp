@@ -40,6 +40,17 @@ from .test_bulgarian_demo import _owner
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+def _isolated_data_dir(monkeypatch, tmp_path):
+    """The complete walkthrough's takeoff, DWG and BIM files stay in tmp."""
+    from app.core.storage import reset_storage_backend_cache
+
+    monkeypatch.setenv("OE_DATA_DIR", str(tmp_path / "data"))
+    reset_storage_backend_cache()
+    yield
+    reset_storage_backend_cache()
+
+
 @dataclass(frozen=True)
 class Expected:
     demo_id: str
@@ -96,7 +107,10 @@ async def test_each_template_has_coherent_exports_tender_payment_and_documents(p
     assert Decimal(project.budget_estimate) == Decimal(expected.net)
     assert (project.country_code, project.currency, project.locale) == ("BG", "EUR", "bg")
 
-    boq = await pg_session.scalar(select(BOQ).where(BOQ.project_id == project.id))
+    # The newest bill is the priced КСС; the complete walkthrough also has an older quantity survey.
+    boq = await pg_session.scalar(
+        select(BOQ).where(BOQ.project_id == project.id).order_by(BOQ.created_at.desc()).limit(1)
+    )
     positions = (await pg_session.scalars(select(Position).where(Position.boq_id == boq.id))).all()
     leaves = [position for position in positions if position.unit]
     assert len(leaves) == expected.rows
@@ -182,7 +196,11 @@ async def test_each_template_has_coherent_exports_tender_payment_and_documents(p
     assert len(activities) == expected.sections
     assert all(row.metadata_["demo_id"] == expected.demo_id for row in activities)
     assert set().union(*(set(row.boq_position_ids) for row in activities)) == {str(row.id) for row in leaves}
-    docs = (await pg_session.scalars(select(Document).where(Document.project_id == project.id))).all()
+    all_docs = (await pg_session.scalars(select(Document).where(Document.project_id == project.id))).all()
+    # The complete walkthrough also files its plan as PDF, DXF and IFC.
+    drawings = [doc for doc in all_docs if doc.category == "drawing"]
+    assert len(drawings) == (3 if template_id == "complete" else 0)
+    docs = [doc for doc in all_docs if doc.category != "drawing"]
     assert len(docs) == 3
     assert all(doc.metadata_["demo_id"] == expected.demo_id for doc in docs)
     documents = {doc.name: Path(doc.file_path).read_text(encoding="utf-8-sig") for doc in docs}

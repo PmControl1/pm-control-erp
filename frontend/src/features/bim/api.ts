@@ -748,14 +748,35 @@ export async function fetchBIMElements(
 
 /** Fetch specific elements by their IDs (DB UUID or stable_id).
  *  Used by the BIM Quantity Picker to load only linked elements. */
+/** The most ids ``POST /elements/by-ids/`` answers in one request: above it
+ *  the endpoint returns no elements at all, not the first hundred. */
+export const ELEMENTS_BY_IDS_LIMIT = 100;
+
+/** Split ``ids`` into requests the by-ids endpoint answers. */
+export function chunkElementIds(ids: string[], size = ELEMENTS_BY_IDS_LIMIT): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) chunks.push(ids.slice(i, i + size));
+  return chunks;
+}
+
 export async function fetchBIMElementsByIds(
   modelId: string,
   elementIds: string[],
 ): Promise<BIMElementsResponse> {
-  return apiPost<BIMElementsResponse, { element_ids: string[] }>(
-    `/v1/bim_hub/models/${encodeURIComponent(modelId)}/elements/by-ids/`,
-    { element_ids: elementIds },
+  // A BOQ line linked to more than a hundred elements (every window of a
+  // building, say) used to come back empty, so its preview showed neither
+  // geometry nor quantities. Ask in batches and merge.
+  const pages = await Promise.all(
+    chunkElementIds(elementIds).map((ids) =>
+      apiPost<BIMElementsResponse, { element_ids: string[] }>(
+        `/v1/bim_hub/models/${encodeURIComponent(modelId)}/elements/by-ids/`,
+        { element_ids: ids },
+      ),
+    ),
   );
+  if (pages.length === 1) return pages[0]!;
+  const items = pages.flatMap((page) => page.items);
+  return { ...(pages[0] ?? {}), items, total: items.length, offset: 0, limit: items.length } as BIMElementsResponse;
 }
 
 export interface BIMModelBOQLinkAggregate {

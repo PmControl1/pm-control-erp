@@ -7,7 +7,7 @@ import { apiPost } from '@/shared/lib/api';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { navGroups } from '@/app/layout/navCatalog';
-import { BulgarianDemoCard, BulgarianDemoLauncher, BulgarianDemoGuide, BULGARIAN_DEMO_ID, BULGARIAN_DEMOS, COMPLETE_DEMO_AREAS, COMPLETE_DEMO_ID } from './BulgarianDemo';
+import { BulgarianDemoCard, BulgarianDemoLauncher, BulgarianDemoGuide, BULGARIAN_DEMO_ID, BULGARIAN_DEMOS, COMPLETE_DEMO_AREAS, COMPLETE_DEMO_ID, DRAWING_STEPS } from './BulgarianDemo';
 import { bulgarianDemoTranslations } from './bulgarianDemoTranslations';
 import type { Project } from './api';
 
@@ -143,6 +143,27 @@ describe('Bulgarian project demo', () => {
     const [firstLink] = within(modules).getAllByRole('link');
     fireEvent.click(firstLink!);
     expect(screen.getByTestId('location')).toHaveTextContent(firstRoute!);
+    expect(useProjectContextStore.getState().activeProjectId).toBe(demo.id);
+  });
+
+  it('walks from the drawings to the quantity survey only in the complete demo', () => {
+    const menuRoutes = new Set(navGroups.flatMap((group) => group.items.map((item) => item.to)));
+    expect(DRAWING_STEPS.filter(({ route }) => !menuRoutes.has(route))).toEqual([]);
+
+    const { unmount } = render(<MemoryRouter><BulgarianDemoGuide project={{ ...demo, metadata: { demo_id: BULGARIAN_DEMO_ID } }} /></MemoryRouter>);
+    expect(screen.queryByTestId('bulgarian-demo-drawings')).toBeNull();
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <BulgarianDemoGuide project={{ ...demo, metadata: { demo_id: COMPLETE_DEMO_ID, demo_drawings: { boq_id: 'survey-1' } } }} />
+        <Location />
+      </MemoryRouter>,
+    );
+    const links = within(screen.getByTestId('bulgarian-demo-drawings')).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([...DRAWING_STEPS.map(({ route }) => route), '/boq/survey-1']);
+    fireEvent.click(links[links.length - 1]!);
+    expect(screen.getByTestId('location')).toHaveTextContent('/boq/survey-1');
     expect(useProjectContextStore.getState().activeProjectId).toBe(demo.id);
   });
 

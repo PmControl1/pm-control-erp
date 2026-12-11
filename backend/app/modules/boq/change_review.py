@@ -392,11 +392,12 @@ def unit_method_quantity(unit: str, elements: Sequence[_Elem]) -> Decimal | None
     nothing, and a unit with no known dimension returns ``None``: there is no
     figure to propose, exactly as the BIM Hub leaves such a position alone.
     """
-    from app.modules.bim_hub.service import _COUNT_UNITS, normalize_unit_token
+    from app.modules.bim_hub.service import _COUNT_UNITS, CYRILLIC_UNIT_TOKENS, normalize_unit_token
 
     token = normalize_unit_token(unit)
     if token in _COUNT_UNITS:
         return Decimal(len(elements))
+    token = CYRILLIC_UNIT_TOKENS.get(token, token)
     keys = _UNIT_TO_QUANTITY_KEYS.get(token)
     if not keys:
         return None

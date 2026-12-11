@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight, Building2, Table2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { navGroups, type NavItem } from '@/app/layout/navCatalog';
@@ -33,6 +33,16 @@ export const COMPLETE_DEMO_AREAS = [
   { key: 'site', routes: ['/daily-diary', '/field-reports', '/field-time', '/site-prep', '/site-logistics', '/site-inventory', '/site-supervision', '/prefab', '/photos', '/geo'] },
   { key: 'communication', routes: ['/meetings', '/rfi', '/interface-management', '/correspondence', '/phone-log', '/submittals', '/transmittals', '/cde', '/source-data', '/requirements/matrix', '/bim/rules?mode=requirements', '/bcf'] },
   { key: 'people', routes: ['/teams', '/resources', '/credentials', '/payroll', '/reports'] },
+] as const;
+
+/** From the drawing to the bill: the complete example ships one floor of
+ *  block A as PDF, DXF and IFC, with quantities taken off each into a
+ *  quantity survey (КС). The last step opens that bill when its id is known. */
+export const DRAWING_STEPS = [
+  { key: 'pdf', route: '/takeoff?tab=measurements' },
+  { key: 'dwg', route: '/dwg-takeoff' },
+  { key: 'bim', route: '/bim' },
+  { key: 'rules', route: '/bim/rules' },
 ] as const;
 
 const NAV_BY_ROUTE = new Map<string, NavItem>(navGroups.flatMap((group) => group.items.map((item) => [item.to, item] as const)));
@@ -182,9 +192,54 @@ export function BulgarianDemoGuide({ project }: { project: Project }) {
           </li>
         ))}
       </ol>
+      {project.metadata?.demo_id === COMPLETE_DEMO_ID && <DrawingsToBill project={project} />}
       {project.metadata?.demo_id === COMPLETE_DEMO_ID && <CompleteDemoModules project={project} />}
       <p className="mt-3 text-xs text-content-secondary">{t('bg_demo.share')}</p>
     </section>
+  );
+}
+
+function DrawingsToBill({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const setActiveProject = useProjectContextStore((s) => s.setActiveProject);
+  const drawings = project.metadata?.demo_drawings as { boq_id?: unknown } | undefined;
+  const surveyRoute = typeof drawings?.boq_id === 'string' ? `/boq/${drawings.boq_id}` : '/boq';
+  const linkClass =
+    'flex h-full flex-col rounded-lg border border-border bg-surface-primary p-3 hover:border-oe-blue hover:bg-oe-blue-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue';
+  return (
+    <div className="mt-5" data-testid="bulgarian-demo-drawings">
+      <h3 className="text-sm font-semibold text-content-primary">{t('bg_demo.drawings_title')}</h3>
+      <p className="mt-1 text-xs text-content-secondary">{t('bg_demo.drawings_description')}</p>
+      <ol className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {DRAWING_STEPS.map(({ key, route }, index) => {
+          const item = NAV_BY_ROUTE.get(route);
+          if (!item) return null;
+          const Icon = item.icon;
+          return (
+            <li key={key}>
+              <Link to={route} onClick={() => setActiveProject(project.id, project.name)} className={linkClass}>
+                <span className="flex items-start gap-2 text-sm font-medium leading-snug text-content-primary">
+                  <span className="shrink-0 text-xs leading-5 text-content-tertiary">{index + 1}.</span>
+                  <Icon size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-content-tertiary" />
+                  <span className="min-w-0">{t(item.labelKey, { defaultValue: item.defaultLabel ?? route })}</span>
+                </span>
+                <span className="mt-1 block text-xs text-content-secondary">{t(`bg_demo.drawings_${key}_hint`)}</span>
+              </Link>
+            </li>
+          );
+        })}
+        <li>
+          <Link to={surveyRoute} onClick={() => setActiveProject(project.id, project.name)} className={linkClass}>
+            <span className="flex items-start gap-2 text-sm font-medium leading-snug text-content-primary">
+              <span className="shrink-0 text-xs leading-5 text-content-tertiary">{DRAWING_STEPS.length + 1}.</span>
+              <Table2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-content-tertiary" />
+              <span className="min-w-0">{t('bg_demo.drawings_survey')}</span>
+            </span>
+            <span className="mt-1 block text-xs text-content-secondary">{t('bg_demo.drawings_survey_hint')}</span>
+          </Link>
+        </li>
+      </ol>
+    </div>
   );
 }
 
