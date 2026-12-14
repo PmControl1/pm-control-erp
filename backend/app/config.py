@@ -727,6 +727,21 @@ class Settings(BaseSettings):
     # an explicit setting.
     frontend_url: str = ""
 
+    # ── Outbound switches ────────────────────────────────────────────────
+    # A staging copy runs on a copy of the office's data, saved provider keys
+    # and connector sources included, so it must not act on them outside the
+    # server (deploy/pmpm/STAGING.md). Both default to on; the staging Compose
+    # override turns them off. ``app.core.outbound`` enforces them.
+    #
+    # False refuses every call to a language or speech model provider before
+    # a request is built: the AI features answer with an error that says so.
+    # Binds MODEL_CALLS_ENABLED / OE_MODEL_CALLS_ENABLED.
+    model_calls_enabled: bool = True
+    # False refuses a connector source sync before the source is read, so no
+    # file is imported and nothing at the source is touched. Binds
+    # CONNECTOR_SYNC_ENABLED / OE_CONNECTOR_SYNC_ENABLED.
+    connector_sync_enabled: bool = True
+
     # ── External Services ────────────────────────────────────────────────
     # Note: CAD/CV conversion runs in-process via the bundled DDC converters
     # (invoked as a subprocess), not via a separate HTTP microservice, so no

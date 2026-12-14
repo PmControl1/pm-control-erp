@@ -241,6 +241,9 @@ docker compose exec app python -m app.cli promote-admin someone@firm.bg
 
 ## Running the same stack on your PC
 
+A staging copy beside the office deployment, which cannot reach it, is
+described in [STAGING.md](STAGING.md).
+
 With Docker Desktop, set `PMPM_DOMAIN=localhost` in `.env` and run
 the same private administrator bootstrap, then set `PMPM_PLATFORM_OWNER_USER_IDS`
 before starting Caddy. Caddy serves

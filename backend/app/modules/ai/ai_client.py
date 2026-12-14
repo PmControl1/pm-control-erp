@@ -21,6 +21,8 @@ from typing import Any
 
 import httpx
 
+from app.core.outbound import ensure_model_calls_enabled
+
 logger = logging.getLogger(__name__)
 
 # ── Model defaults ───────────────────────────────────────────────────────────
@@ -242,7 +244,9 @@ async def call_anthropic(
 
     Raises:
         httpx.HTTPStatusError: On API errors.
+        ModelCallsDisabledError: When MODEL_CALLS_ENABLED is false.
     """
+    ensure_model_calls_enabled()
     headers = {
         "x-api-key": api_key,
         "anthropic-version": "2023-06-01",
@@ -387,7 +391,11 @@ async def call_openai(
 
     Returns:
         Tuple of (response_text, tokens_used).
+
+    Raises:
+        ModelCallsDisabledError: When MODEL_CALLS_ENABLED is false.
     """
+    ensure_model_calls_enabled()
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -454,7 +462,11 @@ async def call_gemini(
 
     Returns:
         Tuple of (response_text, tokens_used).
+
+    Raises:
+        ModelCallsDisabledError: When MODEL_CALLS_ENABLED is false.
     """
+    ensure_model_calls_enabled()
     model = model or GEMINI_MODEL
     # The key goes in a header, never the query string: a URL ends up in
     # httpx's request log and in the text of any HTTP error raised for it.
@@ -779,7 +791,10 @@ async def _post_openai_compat(
     Raises:
         ValueError: If the provider is unknown.
         httpx.HTTPStatusError: On a non-2xx response.
+        ModelCallsDisabledError: When MODEL_CALLS_ENABLED is false, self-hosted
+            runtimes included: a staging copy holds the office's endpoints too.
     """
+    ensure_model_calls_enabled()
     config = _OPENAI_COMPAT_CONFIG.get(provider)
     if not config:
         msg = f"Unknown OpenAI-compatible provider: {provider}"

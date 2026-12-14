@@ -1,0 +1,69 @@
+# PM Project Management - staging stack: an override for docker-compose.yml.
+#
+# A staging copy that cannot affect the office deployment. It is switched on
+# by these lines in the staging folder's .env (STAGING.md is the runbook):
+#
+#   COMPOSE_PROJECT_NAME=pmpmlab
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.staging.yml
+#   COMPOSE_PATH_SEPARATOR=:
+#
+# What it changes:
+#   - the project is pmpmlab, so containers, network and volumes are its own;
+#   - no proxy: caddy is left out of the stack, so nothing listens on 80
+#     or 443;
+#   - the app answers on the loopback address only, 127.0.0.1:8081 unless
+#     PMPM_STAGING_PORT names another free port;
+#   - the app runs one image pinned by digest, never a tag that moves;
+#   - PostgreSQL is pgvector/pgvector:pg16, on a volume of its own;
+#   - no email, model call or connector sync leaves the stack.
+#
+# backup.sh and restore.sh run Compose with the same .env, so they act on this
+# project, its database and its pmpmlab_app_data volume (STAGING.md, Backups).
+name: pmpmlab
+
+services:
+  postgres:
+    # PostgreSQL 16 with the vector extension (T14b needs it).
+    image: pgvector/pgvector:pg16
+    volumes:
+      # Its own volume, never pg_data. postgres:16-alpine initialized pg_data
+      # with collation en_US.utf8 under musl; this image is Debian, whose glibc
+      # sorts en_US.utf8 differently, so every text index in that directory
+      # would be silently out of order here. Data comes across by dump and
+      # restore (restore.sh), which rebuilds the indexes (STAGING.md).
+      - pgvector_data:/var/lib/postgresql/data
+
+  app:
+    # Pinned: a digest names one build for good. PMPM_IMAGE_TAG is not read
+    # here, so a tag that moves (:lab, :main) cannot change staging under you.
+    image: ${PMPM_IMAGE:-ghcr.io/pmcontrol1/pm-control-erp}@${PMPM_IMAGE_DIGEST:?Set PMPM_IMAGE_DIGEST in .env to the sha256 digest of the image staging runs (STAGING.md)}
+    environment:
+      # The only addresses staging answers on; the site's own domain is not
+      # one of them.
+      ALLOWED_ORIGINS: http://localhost:${PMPM_STAGING_PORT:-8081},http://127.0.0.1:${PMPM_STAGING_PORT:-8081}
+      FRONTEND_URL: http://localhost:${PMPM_STAGING_PORT:-8081}
+      # Outbound switches (STAGING.md lists them). Fixed here rather than read
+      # from .env, so a .env copied from the office cannot turn them back on.
+      # Email is written to the app log instead of sent.
+      EMAIL_BACKEND: console
+      SMTP_HOST: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      # No call to a language or speech model provider, whatever keys the
+      # copied database holds.
+      MODEL_CALLS_ENABLED: "false"
+      # No connector source is read or imported from.
+      CONNECTOR_SYNC_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${PMPM_STAGING_PORT:-8081}:8080"
+
+  caddy:
+    # The public proxy belongs to the office deployment. The profile keeps it
+    # out of `docker compose up`, `config` and every script here; only a
+    # command that names the profile on purpose would start it. Its ports are
+    # not emptied with Compose's !reset tag: the repository's YAML check reads
+    # every tracked file with a plain YAML parser, which refuses that tag.
+    profiles: ["office-only"]
+
+volumes:
+  pgvector_data:
