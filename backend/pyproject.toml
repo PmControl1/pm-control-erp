@@ -227,7 +227,12 @@ Changelog = "https://github.com/datadrivenconstruction/OpenConstructionERP/blob/
 # base dependencies in v6.0.0, so this extra is now just Celery + boto3.
 server = [
     "celery[redis]>=5.4.0,<6",
+    # Also the AWS SDK of the Bedrock provider (app/modules/ai/bedrock.py),
+    # whose Converse calls need botocore 1.35 or later.
     "boto3>=1.35.0,<2",
+    # Validates the forms the Bedrock provider gets back through a forced
+    # tool against their JSON schema before anything uses them.
+    "jsonschema>=4.23,<5",
 ]
 # Embedded vector search (LanceDB)
 # pyarrow is now in base deps (was here before v1.3.13).
@@ -434,6 +439,10 @@ dev = [
     # [semantic-clients] extra declares.
     "jsonschema>=4.23,<5",
     "qdrant-client>=1.12.0,<2",
+    # The Bedrock provider's tests check every request against the real
+    # Converse API model with botocore's Stubber, which answers locally and
+    # sends nothing over the network (R10).
+    "boto3>=1.35.0,<2",
     # Pinned exactly: the CI "ruff format --check" gate compares against the
     # formatter's output, which can shift between ruff releases. A floating
     # spec let CI pick a newer ruff than contributors ran locally, so formatted
