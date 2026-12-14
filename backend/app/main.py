@@ -2428,6 +2428,14 @@ def create_app() -> FastAPI:
                 include_in_schema=False,
             )
 
+    # ── Deployment workspace outer API gate ─────────────────────────────
+    # Registered BEFORE CORSMiddleware (innermost) so 403 refusals under the
+    # ``pm_supervision`` deployment profile still carry CORS, request-id and
+    # security headers. Zero overhead when no ``pm_supervision`` setting is stored.
+    from app.middleware.deployment_workspace_gate import DeploymentWorkspaceGateMiddleware
+
+    app.add_middleware(DeploymentWorkspaceGateMiddleware)
+
     # ── Middleware ───────────────────────────────────────────────────────
     cors_origins = settings.cors_origins
     # Security: block wildcard origins in production
@@ -2787,6 +2795,11 @@ def create_app() -> FastAPI:
     from app.core.branding_router import router as branding_router
 
     app.include_router(branding_router, prefix="/api/v1")
+
+    # Deployment-wide workspace profile and hidden-screen toggles (T03a).
+    from app.core.deployment_workspace_router import router as deployment_workspace_router
+
+    app.include_router(deployment_workspace_router, prefix="/api/v1")
 
     # The company profile printed as the letterhead on generated documents.
     # Unlike branding it is never public: it carries the registered address and
@@ -4577,6 +4590,9 @@ def create_app() -> FastAPI:
             # written to stop having.
             from app.core import data_repairs as _data_repairs_core  # noqa: F401
 
+            # ``oe_deployment_workspace_config`` lives in app.core as well.
+            from app.core import deployment_workspace as _deployment_workspace_core  # noqa: F401
+
             # ``oe_process_settings`` lives in app.core as well.
             from app.core.processes import store as _process_store_core  # noqa: F401
 
@@ -5081,6 +5097,11 @@ def create_app() -> FastAPI:
             logger.exception("Built module code refresh failed; installed modules keep their code")
         await module_loader.load_all(app)
 
+        # Load the deployment-wide workspace profile and start its periodic refresher.
+        from app.core import deployment_workspace
+
+        await deployment_workspace.start()
+
         # Mount OpenCDE API at the spec-compliant prefix /api/v1/opencde
         # (module loader auto-mounts at /api/v1/opencde_api)
         try:
@@ -5555,6 +5576,13 @@ def create_app() -> FastAPI:
             await workspace.stop()
         except Exception:
             logger.debug("workspace AI refresh shutdown failed", exc_info=True)
+
+        try:
+            from app.core import deployment_workspace
+
+            await deployment_workspace.stop()
+        except Exception:
+            logger.debug("deployment workspace refresh shutdown failed", exc_info=True)
 
         await engine.dispose()
 

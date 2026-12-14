@@ -36,6 +36,50 @@ export interface MeOnboarding {
   company_size?: string | null;
 }
 
+/** Deployment-wide workspace setting returned by `GET /v1/deployment-workspace/`. */
+export interface DeploymentWorkspaceSetting {
+  configured: boolean;
+  active_profile: string | null;
+  enabled_extra_screens: string[];
+  overrides_user_profile: boolean;
+  updated_at?: string | null;
+}
+
+/** React Query key for the deployment-wide workspace profile setting. */
+export const DEPLOYMENT_WORKSPACE_QUERY_KEY = ['deployment-workspace'] as const;
+
+function parseDeploymentWorkspace(raw: unknown): DeploymentWorkspaceSetting | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const activeProfile = typeof record.active_profile === 'string' ? record.active_profile : null;
+  const extraScreens = Array.isArray(record.enabled_extra_screens)
+    ? record.enabled_extra_screens.filter((s): s is string => typeof s === 'string')
+    : [];
+  return {
+    configured: Boolean(record.configured),
+    active_profile: activeProfile,
+    enabled_extra_screens: extraScreens,
+    overrides_user_profile: Boolean(record.overrides_user_profile),
+    updated_at: typeof record.updated_at === 'string' ? record.updated_at : null,
+  };
+}
+
+/** Deployment-wide workspace setting (active profile + admin-enabled extra screens). */
+export function useDeploymentWorkspace() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery<DeploymentWorkspaceSetting | null>({
+    queryKey: DEPLOYMENT_WORKSPACE_QUERY_KEY,
+    queryFn: () =>
+      apiGet<unknown>('/v1/deployment-workspace/')
+        .then(parseDeploymentWorkspace)
+        .catch(() => null),
+    enabled: isAuthenticated,
+    retry: false,
+    staleTime: 60_000,
+    refetchOnMount: 'always',
+  });
+}
+
 function readCachedCompanyType(): string | null {
   try {
     return localStorage.getItem(COMPANY_TYPE_STORAGE_KEY);
@@ -90,8 +134,11 @@ export function useCompanyPresetKey(): string | null {
   const { data: pack } = usePartnerPack();
   const packDefault = pack?.active ? (pack.manifest?.default_company_profile ?? null) : null;
 
+  const { data: deploymentWorkspace } = useDeploymentWorkspace();
+  const deploymentProfile = deploymentWorkspace?.active_profile ?? null;
+
   const ownKey = serverKey !== undefined ? serverKey : readCachedCompanyType();
-  return effectiveCompanyPresetKey(ownKey, packDefault);
+  return effectiveCompanyPresetKey(ownKey, packDefault, deploymentProfile);
 }
 
 /** The workspace the user's company profile brings, or null when it has none. */

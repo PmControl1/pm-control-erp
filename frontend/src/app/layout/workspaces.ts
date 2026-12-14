@@ -315,20 +315,24 @@ export const PRESET_WORKSPACES: Readonly<Record<string, Workspace>> = {
   site_records: SITE_RECORDS,
 };
 
-/** The profile whose menu a user sees: their own choice, and until they have
- *  made one, the profile the installation's pack names
- *  (`default_company_profile` in the pack manifest).
+/** Preset key for the PM Control deployment-wide supervision workspace. */
+export const PM_SUPERVISION_PROFILE = 'pm_supervision';
+
+/** The profile whose menu a user sees: a deployment-wide ``pm_supervision``
+ *  override when set, otherwise their own choice, and until they have made
+ *  one, the profile the installation's pack names
+ *  (``default_company_profile`` in the pack manifest).
  *
- *  That second half is how a company's choice reaches the people who never
- *  run a setup wizard. The admin installs one pack, and everybody who signs
- *  in afterwards opens on its profile's workspace without anything being
- *  written to their account, so the day they pick a profile of their own it
- *  simply wins. A pack default the menu has no workspace for is still
- *  returned: the caller decides what a profile without a workspace means. */
+ *  When no deployment setting is stored (``deploymentProfile`` is null or
+ *  undefined), behaviour is unchanged: the user's own profile wins over the
+ *  pack default. When the deployment runs ``pm_supervision``, it overrides
+ *  both the user's personal profile and any pack default. */
 export function effectiveCompanyPresetKey(
   ownKey: string | null | undefined,
   packDefault: string | null | undefined,
+  deploymentProfile?: string | null,
 ): string | null {
+  if (deploymentProfile === PM_SUPERVISION_PROFILE) return deploymentProfile;
   return ownKey || packDefault || null;
 }
 
