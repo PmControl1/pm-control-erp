@@ -34,7 +34,26 @@
 // from `backend/app/core/onboarding_presets.py`. Nothing else changes.
 
 import type { LucideIcon } from 'lucide-react';
-import { Banknote, Clock, FileText, Lock, PiggyBank, Receipt } from 'lucide-react';
+import {
+  Banknote,
+  CalendarDays,
+  CalendarRange,
+  Camera,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileSignature,
+  FileText,
+  FolderOpen,
+  HardDrive,
+  Layers,
+  Lock,
+  PiggyBank,
+  Receipt,
+  Search,
+  Table2,
+  Users,
+} from 'lucide-react';
 import { CONTRACTS_TABS, DEFAULT_CONTRACTS_TAB } from '@/features/contracts/contractsTabs';
 import { DEFAULT_FINANCE_TAB, FINANCE_TABS } from '@/features/finance/financeTabs';
 import {
@@ -42,6 +61,16 @@ import {
   VARIATIONS_EOT_TAB,
   VARIATIONS_TABS,
 } from '@/features/variations/variationsTabs';
+import {
+  DEFAULT_DRAWINGS_TAB,
+  DEFAULT_PLANNING_TAB,
+  DEFAULT_SITE_DIARY_TAB,
+  DEFAULT_SUPERVISION_TAB,
+  DRAWINGS_TABS,
+  PLANNING_TABS,
+  SITE_DIARY_TABS,
+  SUPERVISION_TABS,
+} from '@/features/pm_workspace/pmTabs';
 import { navGroups, type NavItem } from './navCatalog';
 
 export interface WorkspaceRow {
@@ -318,6 +347,168 @@ export const PRESET_WORKSPACES: Readonly<Record<string, Workspace>> = {
 /** Preset key for the PM Control deployment-wide supervision workspace. */
 export const PM_SUPERVISION_PROFILE = 'pm_supervision';
 
+/** Dedicated PM Control screens not in the generic OCE Simple/Advanced catalogue. */
+export const PM_SUPERVISION_NAV_ITEMS: ReadonlyMap<string, NavItem> = new Map<string, NavItem>([
+  ['/pm-search', { to: '/pm-search', labelKey: 'pm.nav.search', defaultLabel: 'Search', icon: Search }],
+  ['/pm-budget', { to: '/pm-budget', labelKey: 'pm.nav.budget', defaultLabel: 'Budget', icon: PiggyBank }],
+  [
+    '/pm-contracts',
+    { to: '/pm-contracts', labelKey: 'pm.nav.contracts', defaultLabel: 'Contracts & payments', icon: FileSignature },
+  ],
+  [
+    '/drawings',
+    { to: '/drawings', labelKey: 'pm.nav.drawings', defaultLabel: 'Drawings & models', icon: Layers },
+  ],
+  [
+    '/supervision',
+    { to: '/supervision', labelKey: 'pm.nav.supervision', defaultLabel: 'Supervision', icon: ClipboardCheck },
+  ],
+  [
+    '/planning',
+    { to: '/planning', labelKey: 'pm.nav.schedule', defaultLabel: 'Schedule', icon: CalendarDays },
+  ],
+  [
+    '/site-diary',
+    { to: '/site-diary', labelKey: 'pm.nav.site_diary', defaultLabel: 'Photos & diary', icon: Camera },
+  ],
+  ['/pm-review', { to: '/pm-review', labelKey: 'pm.nav.review', defaultLabel: 'To check', icon: CheckCircle2 }],
+]);
+
+/** The 13-item PM Control supervision sidebar, in exact task T03b order.
+ *  Kept outside `PRESET_WORKSPACES` because `pm_supervision` intentionally
+ *  omits `WORKSPACE_BASICS` (`/` and `/inbox`) and uses deployment-level
+ *  enforcement rather than per-user Simple-mode profiles. */
+export const PM_SUPERVISION_WORKSPACE: Workspace = {
+  labelKey: 'onboarding.company_pm_supervision',
+  defaultLabel: 'Client-side project management and supervision',
+  presetKey: PM_SUPERVISION_PROFILE,
+  rows: [
+    { to: '/pm-search', labelKey: 'pm.nav.search', defaultLabel: 'Search', icon: Search },
+    { to: '/projects', labelKey: 'pm.nav.projects', defaultLabel: 'Projects', icon: FolderOpen },
+    { to: '/files', labelKey: 'pm.nav.documents', defaultLabel: 'Documents', icon: HardDrive },
+    { to: '/pm-budget', labelKey: 'pm.nav.budget', defaultLabel: 'Budget', icon: PiggyBank },
+    { to: '/pm-contracts', labelKey: 'pm.nav.contracts', defaultLabel: 'Contracts & payments', icon: FileSignature },
+    { to: '/contacts', labelKey: 'pm.nav.counterparties', defaultLabel: 'Counterparties', icon: Users },
+    { to: '/drawings', labelKey: 'pm.nav.drawings', defaultLabel: 'Drawings & models', icon: Layers },
+    { to: '/boq', labelKey: 'pm.nav.boq', defaultLabel: 'BOQ', icon: Table2 },
+    { to: '/supervision', labelKey: 'pm.nav.supervision', defaultLabel: 'Supervision', icon: ClipboardCheck },
+    { to: '/planning', labelKey: 'pm.nav.schedule', defaultLabel: 'Schedule', icon: CalendarDays },
+    { to: '/site-diary', labelKey: 'pm.nav.site_diary', defaultLabel: 'Photos & diary', icon: Camera },
+    { to: '/meetings', labelKey: 'pm.nav.meetings', defaultLabel: 'Meetings', icon: CalendarRange },
+    { to: '/pm-review', labelKey: 'pm.nav.review', defaultLabel: 'To check', icon: CheckCircle2 },
+  ],
+};
+
+/** Routes already represented directly or inside one of the four tabbed PM Control screens. */
+export const PM_SUPERVISION_COVERED_ROUTES: ReadonlySet<string> = new Set([
+  '/pm-search',
+  '/projects',
+  '/files',
+  '/pm-budget',
+  '/pm-contracts',
+  '/contacts',
+  '/drawings',
+  '/bim',
+  '/dwg-takeoff',
+  '/takeoff',
+  '/takeoff?tab=measurements',
+  '/sheets',
+  '/boq',
+  '/supervision',
+  '/issues',
+  '/inspections',
+  '/punchlist',
+  '/ncr',
+  '/site-supervision',
+  '/planning',
+  '/schedule',
+  '/tasks',
+  '/deadlines',
+  '/site-diary',
+  '/photos',
+  '/daily-diary',
+  '/meetings',
+  '/pm-review',
+]);
+
+/** Explicit screen-key overrides where the frontend route slug differs from the backend module key. */
+const ROUTE_SCREEN_KEY_OVERRIDES: Readonly<Record<string, string>> = {
+  '/architecture': 'architecture_map',
+  '/project-intelligence': 'project_intelligence',
+  '/cost-explorer': 'cost_explorer',
+  '/field-reports': 'fieldreports',
+  '/field-diary': 'field_diary',
+  '/5d': 'costmodel',
+  '/cost-control': 'costmodel',
+  '/risks': 'risk',
+  '/reports': 'reporting',
+  '/takt': 'schedule_advanced',
+  '/geo': 'geo_hub',
+  '/advisor': 'ai',
+  '/chat': 'erp_chat',
+  '/data-explorer': 'cad',
+  '/quantities': 'takeoff',
+};
+
+/** Resolve the backend T03a `screen_key` for a sidebar catalogue item, or null if not toggleable. */
+export function screenKeyForNavItem(
+  item: Pick<NavItem, 'to' | 'moduleKey'>,
+  routeBackendModule: Readonly<Record<string, string | readonly string[]>>,
+): string | null {
+  const path = item.to.split('?')[0]!;
+  if (path === '/' || path === '/cases' || path === '/packs') return null;
+
+  const owner = routeBackendModule[item.to] ?? routeBackendModule[path];
+  if (typeof owner === 'string') return owner.replace(/^oe_/, '');
+  if (Array.isArray(owner) && owner.length > 0) return owner[0]!.replace(/^oe_/, '');
+
+  const override = ROUTE_SCREEN_KEY_OVERRIDES[path];
+  if (override) return override;
+
+  if (item.moduleKey) {
+    return item.moduleKey.trim().toLowerCase().replace(/-/g, '_').replace(/^oe_/, '');
+  }
+
+  const seg = path.replace(/^\/+/, '').split('/')[0]?.toLowerCase().replace(/-/g, '_') ?? '';
+  return /^[a-z][a-z0-9_]{0,63}$/.test(seg) ? seg : null;
+}
+
+/** Resolve admin-enabled extra screen keys (`deployment.enabled_extra_screens`)
+ *  into sidebar `NavItem`s, in the order stored on the deployment setting. */
+export function resolveExtraDeploymentItems(
+  extraScreens: readonly string[],
+  routeBackendModule: Readonly<Record<string, string | readonly string[]>>,
+): NavItem[] {
+  if (!extraScreens || extraScreens.length === 0) return [];
+  const wanted = new Set(
+    extraScreens.map((s) => s.trim().toLowerCase().replace(/-/g, '_').replace(/^oe_/, '')),
+  );
+  const byKey = new Map<string, NavItem>();
+  for (const group of navGroups) {
+    for (const item of group.items) {
+      if (PM_SUPERVISION_COVERED_ROUTES.has(item.to)) continue;
+      const key = screenKeyForNavItem(item, routeBackendModule);
+      if (!key || !wanted.has(key)) continue;
+      // Prefer the primary non-query route for a module when multiple rows share a screen key.
+      const existing = byKey.get(key);
+      if (!existing || (existing.to.includes('?') && !item.to.includes('?'))) {
+        byKey.set(key, item);
+      }
+    }
+  }
+  const out: NavItem[] = [];
+  const seenRoutes = new Set<string>();
+  for (const raw of extraScreens) {
+    const key = raw.trim().toLowerCase().replace(/-/g, '_').replace(/^oe_/, '');
+    const found = byKey.get(key);
+    if (found && !seenRoutes.has(found.to)) {
+      seenRoutes.add(found.to);
+      out.push(found);
+    }
+  }
+  return out;
+}
+
 /** The profile whose menu a user sees: a deployment-wide ``pm_supervision``
  *  override when set, otherwise their own choice, and until they have made
  *  one, the profile the installation's pack names
@@ -351,6 +542,7 @@ export function workspaceSectionByRoute(workspace: Workspace): ReadonlyMap<strin
  *  mode then behaves as it always has). */
 export function workspaceFor(presetKey: string | null | undefined): Workspace | null {
   if (!presetKey) return null;
+  if (presetKey === PM_SUPERVISION_PROFILE) return PM_SUPERVISION_WORKSPACE;
   return Object.prototype.hasOwnProperty.call(PRESET_WORKSPACES, presetKey)
     ? PRESET_WORKSPACES[presetKey]!
     : null;
@@ -368,7 +560,7 @@ export const NAV_ITEM_BY_ROUTE: ReadonlyMap<string, NavItem> = new Map(
  *  hook still apply. A tab row inherits only the gates of the screen it opens:
  *  switching Finance off hides Budgets, Payments and Retention with it. */
 export function resolveWorkspaceRow(row: WorkspaceRow): NavItem | null {
-  const exact = NAV_ITEM_BY_ROUTE.get(row.to);
+  const exact = NAV_ITEM_BY_ROUTE.get(row.to) ?? PM_SUPERVISION_NAV_ITEMS.get(row.to);
   if (exact) {
     return {
       ...exact,
@@ -403,6 +595,10 @@ export const PAGE_TABS: ReadonlyMap<string, { tabs: readonly string[]; defaultTa
   ['/contracts', { tabs: CONTRACTS_TABS, defaultTab: DEFAULT_CONTRACTS_TAB }],
   ['/finance', { tabs: FINANCE_TABS, defaultTab: DEFAULT_FINANCE_TAB }],
   ['/variations', { tabs: VARIATIONS_TABS, defaultTab: DEFAULT_VARIATIONS_TAB }],
+  ['/drawings', { tabs: DRAWINGS_TABS, defaultTab: DEFAULT_DRAWINGS_TAB }],
+  ['/supervision', { tabs: SUPERVISION_TABS, defaultTab: DEFAULT_SUPERVISION_TAB }],
+  ['/planning', { tabs: PLANNING_TABS, defaultTab: DEFAULT_PLANNING_TAB }],
+  ['/site-diary', { tabs: SITE_DIARY_TABS, defaultTab: DEFAULT_SITE_DIARY_TAB }],
 ]);
 
 /** The tab a page shows for this address, which is what the sidebar should

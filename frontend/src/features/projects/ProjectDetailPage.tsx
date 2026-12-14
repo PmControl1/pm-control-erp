@@ -93,6 +93,9 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useModuleStore } from '@/stores/useModuleStore';
 import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
 import { isFrameworkPackActive } from '@/app/layout/packMenu';
+import { useDeploymentWorkspace } from '@/app/layout/useCompanyWorkspace';
+import { PM_SUPERVISION_PROFILE } from '@/app/layout/workspaces';
+import { PMProjectView } from '@/features/pm_workspace/PMProjectView';
 import { fmtList, fmtPercent, fmtFixed, formatDateValue } from '@/shared/lib/formatters';
 import { formatCurrency as formatMoney, toNum } from '@/shared/lib/money';
 
@@ -1477,6 +1480,8 @@ export function ProjectDetailPage() {
   // pack. Without it the hub does not offer them; their routes stay live for deep links.
   const { data: partnerPack } = usePartnerPack();
   const frameworkPackActive = isFrameworkPackActive(partnerPack);
+  const { data: deployment } = useDeploymentWorkspace();
+  const isPmSupervision = deployment?.active_profile === PM_SUPERVISION_PROFILE;
 
   const [importTarget, setImportTarget] = useState<{
     boqId: string;
@@ -1625,7 +1630,7 @@ export function ProjectDetailPage() {
   const { data: boqs, isLoading: boqsLoading, isError: boqsFailed } = useQuery({
     queryKey: ['boqs', projectId],
     queryFn: () => fetchBoqs(projectId!),
-    enabled: !!projectId,
+    enabled: !!projectId && !isPmSupervision,
   });
 
   // Fetch details for each BOQ (positions count, grand total).
@@ -1733,26 +1738,26 @@ export function ProjectDetailPage() {
       apiGet<Page<ScheduleItem>>(`/v1/schedule/schedules/?project_id=${projectId}`).then(
         (page) => page.items,
       ),
-    enabled: !!projectId && activeTab === 'schedule',
+    enabled: !!projectId && !isPmSupervision && activeTab === 'schedule',
   });
 
   const { data: budgetDashboard, isLoading: budgetLoading } = useQuery({
     queryKey: ['budget', projectId],
     queryFn: () => apiGet<BudgetDashboard>(`/v1/costmodel/projects/${projectId}/5d/dashboard/`),
-    enabled: !!projectId && activeTab === 'budget',
+    enabled: !!projectId && !isPmSupervision && activeTab === 'budget',
   });
 
   const { data: tenderPackages, isLoading: tenderingLoading } = useQuery({
     queryKey: ['tenderPackages', projectId],
     queryFn: () => apiGet<TenderPackage[]>(`/v1/tendering/packages/?project_id=${projectId}`),
-    enabled: !!projectId && activeTab === 'tendering',
+    enabled: !!projectId && !isPmSupervision && activeTab === 'tendering',
   });
 
   // Unified dashboard data
   const { data: dashboardData, isLoading: dashboardLoading } = useQuery({
     queryKey: ['project-dashboard', projectId],
     queryFn: () => projectsApi.dashboard(projectId!),
-    enabled: !!projectId && activeTab === 'dashboard',
+    enabled: !!projectId && !isPmSupervision && activeTab === 'dashboard',
     staleTime: 30_000,
   });
 
@@ -1846,6 +1851,10 @@ export function ProjectDetailPage() {
       return false;
     }
   })();
+
+  if (isPmSupervision) {
+    return <PMProjectView project={project} />;
+  }
 
   return (
     <div className="space-y-5 animate-fade-in">

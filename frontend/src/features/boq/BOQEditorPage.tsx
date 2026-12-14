@@ -6,7 +6,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 // lucide-react icons used by sub-components (BOQToolbar, BOQGrid, etc.) — none needed directly here
 import { Database, Download, ExternalLink, X, Sparkles, AlertTriangle as WarnTriangle, Lock, Copy, Wallet, Keyboard, GitCompare, RefreshCw, ShieldCheck, FlaskConical, Send, Percent, CheckCircle, ArrowLeft, LayoutList, SlidersHorizontal } from 'lucide-react';
-import { Button, Badge, Breadcrumb, ModuleHelpButton, ModuleGuideButton, ConfirmDialog, DismissibleInfo, IntroRichText } from '@/shared/ui';
+import { Button, Badge, Breadcrumb, ModuleHelpButton, ModuleGuideButton, ConfirmDialog, DismissibleInfo, IntroRichText, RecoveryCard } from '@/shared/ui';
+import { isForbiddenError } from '@/shared/ui/RecoveryCard';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useProgressStore } from '@/shared/ui/GlobalProgress';
 import { activeLanguageTag, apiGet, apiPost, apiPatch, triggerDownload, extractErrorMessageFromBody } from '@/shared/lib/api';
@@ -233,7 +234,7 @@ export function BOQEditorPage() {
   /** Lines deleted on this page, pending or sent, which no refetch may bring back. */
   const deletedIdsRef = useRef<Set<string>>(new Set());
 
-  const { data: boq, isLoading, isError } = useQuery({
+  const { data: boq, isLoading, isError, error: boqError } = useQuery({
     queryKey: ['boq', boqId],
     queryFn: async () => withoutDeletedRows(await boqApi.get(boqId!), deletedIdsRef.current),
     enabled: !!boqId,
@@ -245,7 +246,7 @@ export function BOQEditorPage() {
     // Don't spin forever when the network drops — offlineStore (shared/lib/api.ts)
     // serves cached responses; bail out fast if we're offline and there's no cache.
     networkMode: 'offlineFirst',
-    retry: (count) => navigator.onLine && count < 2,
+    retry: (count, err) => !isForbiddenError(err) && navigator.onLine && count < 2,
     select: selectNormalizedBoq,
   });
 
@@ -5091,6 +5092,17 @@ export function BOQEditorPage() {
   }
 
   if (isError) {
+    if (isForbiddenError(boqError)) {
+      return (
+        <RecoveryCard
+          error={boqError}
+          forbiddenTitle={t('pm.no_access.title', { defaultValue: 'No access' })}
+          forbiddenDescription={t('pm.no_access.boq_desc', {
+            defaultValue: 'You do not have permission to view BOQ and financial data for this project.',
+          })}
+        />
+      );
+    }
     return (
       <div className="w-full py-16 text-center">
         <p className="text-content-secondary">{t('boq.load_error', { defaultValue: 'Failed to load BOQ. Please try again.' })}</p>

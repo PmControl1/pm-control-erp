@@ -10,6 +10,7 @@ import {
   CalendarDays, LayoutGrid, List,
 } from 'lucide-react';
 import { Card, Badge, EmptyState, Skeleton, Button, Breadcrumb, FileTypeChips, DismissibleInfo, IntroRichText, RecoveryCard } from '@/shared/ui';
+import { isForbiddenError } from '@/shared/ui/RecoveryCard';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { apiGet } from '@/shared/lib/api';
@@ -874,6 +875,7 @@ export function BOQListPage() {
   }
 
   const isLoading = projLoading || boqLoading;
+  const isBoqForbidden = boqError && isForbiddenError(boqErrorValue);
   const uniqueProjects = projectFilterOptions(projects ?? []);
   const uniqueStatuses = [...new Set((allBoqs ?? []).map((b) => b.status))];
 
@@ -917,6 +919,7 @@ export function BOQListPage() {
                 })
         }
         actions={
+          isBoqForbidden ? undefined : (
           <>
             {compareMode ? (
               <Button
@@ -941,9 +944,11 @@ export function BOQListPage() {
               {t('boq.new_estimate', { defaultValue: 'New Estimate' })}
             </Button>
           </>
+          )
         }
       />
 
+      {!isBoqForbidden && (
       <DismissibleInfo
         storageKey="boq"
         title={t('boq.intro_title', { defaultValue: 'Every work item priced and totalled' })}
@@ -987,6 +992,7 @@ export function BOQListPage() {
             'List the work items, quantities and unit rates for a project and watch them roll up to a live total. Rates come from the cost database and quantities from BIM or PDF takeoff, and the finished estimate feeds validation, the budget and tender packages.',
         })}
       </DismissibleInfo>
+      )}
 
       {/* Projects the register left out because they were archived or
           unshared after the project list loaded. Named above the totals, so

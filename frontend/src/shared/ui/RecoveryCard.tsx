@@ -33,6 +33,10 @@ export interface RecoveryCardProps {
   onRetry?: () => void;
   /** Optional override of the page-level redirect on sign-in (defaults to the current pathname). */
   redirectTo?: string;
+  /** Optional tailored title when `error` is an HTTP 403. */
+  forbiddenTitle?: string;
+  /** Optional tailored description when `error` is an HTTP 403. */
+  forbiddenDescription?: string;
 }
 
 function extractStatus(error: unknown): number | undefined {
@@ -43,7 +47,18 @@ function extractStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-export function RecoveryCard({ error, onRetry, redirectTo }: RecoveryCardProps) {
+/** True when an error carries HTTP 403 Forbidden. */
+export function isForbiddenError(error: unknown): boolean {
+  return extractStatus(error) === 403;
+}
+
+export function RecoveryCard({
+  error,
+  onRetry,
+  redirectTo,
+  forbiddenTitle,
+  forbiddenDescription,
+}: RecoveryCardProps) {
   const { t } = useTranslation();
   const location = useLocation();
   const status = useMemo(() => extractStatus(error), [error]);
@@ -75,22 +90,27 @@ export function RecoveryCard({ error, onRetry, redirectTo }: RecoveryCardProps) 
     // This distribution's own support address, not upstream's (AUD-056).
     const contact = TEST_BUILD || !UPSTREAM_PROMPTS_ENABLED ? BRAND_SUPPORT_EMAIL : 'info@datadrivenconstruction.io';
     return (
-      <EmptyState
-        icon={<Lock size={28} strokeWidth={1.5} />}
-        title={t('recovery.no_access_title', { defaultValue: 'You don’t have access here' })}
-        description={t('recovery.no_access_desc', {
-          defaultValue:
-            'Your role is missing the permission needed to view this. Ask a project administrator to grant you access.',
-        })}
-        action={contact && (
-          <a
-            href={`mailto:${contact}?subject=Access%20request`}
-            className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-surface-primary px-4 text-sm font-medium text-content-primary hover:bg-surface-secondary transition-colors"
-          >
-            {t('recovery.request_access', { defaultValue: 'Request access' })}
-          </a>
-        )}
-      />
+      <div data-testid="no-access-message">
+        <EmptyState
+          icon={<Lock size={28} strokeWidth={1.5} />}
+          title={forbiddenTitle ?? t('recovery.no_access_title', { defaultValue: 'You don’t have access here' })}
+          description={
+            forbiddenDescription ??
+            t('recovery.no_access_desc', {
+              defaultValue:
+                'Your role is missing the permission needed to view this. Ask a project administrator to grant you access.',
+            })
+          }
+          action={contact && (
+            <a
+              href={`mailto:${contact}?subject=Access%20request`}
+              className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-surface-primary px-4 text-sm font-medium text-content-primary hover:bg-surface-secondary transition-colors"
+            >
+              {t('recovery.request_access', { defaultValue: 'Request access' })}
+            </a>
+          )}
+        />
+      </div>
     );
   }
 
