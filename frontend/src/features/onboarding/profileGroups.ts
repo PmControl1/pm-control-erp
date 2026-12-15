@@ -18,8 +18,14 @@
  * what a profile is. A key the backend adds later and nobody files here lands
  * in the company group, after the ordered ones: shown in the wrong place is a
  * cosmetic bug, hidden would be a missing profile. `profileGroups.test.ts`
- * reads the Python file and fails when a key is in neither list, so that
+ * reads the Python file and fails when a key is in none of the lists, so that
  * fallback is a safety net rather than the plan.
+ *
+ * A third kind is not an answer for anyone to pick: a deployment profile, which
+ * an admin switches on for the whole firm through the deployment workspace
+ * (`backend/app/core/deployment_workspace.py`) and which then overrides each
+ * user's own choice. Those keys are listed in `DEPLOYMENT_PROFILE_KEYS` and
+ * kept out of every picker, here and on the Modules page.
  */
 
 import { ALL_MODULES, CORE_MODULE_KEYS } from './modules';
@@ -57,6 +63,19 @@ export const ROLE_PROFILE_KEYS: ReadonlySet<string> = new Set([
 /** The catch-all profile, drawn as its own wide card under the businesses. */
 export const EVERYTHING_PROFILE_KEY = 'full_enterprise';
 
+/**
+ * Admin-only profiles: switched on for the whole deployment by an admin, never
+ * picked by a user for themselves. `pm_supervision` is the client-side project
+ * management and supervision profile; while the deployment runs it, a user's
+ * own choice changes nothing, so offering it as a choice would only mislead.
+ */
+export const DEPLOYMENT_PROFILE_KEYS: ReadonlySet<string> = new Set(['pm_supervision']);
+
+/** The presets a user may pick for themselves: all but the deployment profiles. */
+export function pickableProfiles<T extends { key: string }>(presets: readonly T[]): T[] {
+  return presets.filter((preset) => !DEPLOYMENT_PROFILE_KEYS.has(preset.key));
+}
+
 export interface ProfileGroups<T extends { key: string }> {
   companies: T[];
   roles: T[];
@@ -70,7 +89,7 @@ export function groupProfilePresets<T extends { key: string }>(presets: readonly
   const roles: T[] = [];
   let everything: T | null = null;
 
-  for (const preset of presets) {
+  for (const preset of pickableProfiles(presets)) {
     if (preset.key === EVERYTHING_PROFILE_KEY) everything = preset;
     else if (ROLE_PROFILE_KEYS.has(preset.key)) roles.push(preset);
     else companies.push(preset);

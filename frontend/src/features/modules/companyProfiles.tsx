@@ -36,6 +36,7 @@ import { useModuleStore } from '@/stores/useModuleStore';
 import { type MeOnboarding } from '@/app/layout/useCompanyWorkspace';
 import { useMeOnboardingQueryKey } from '@/app/layout/meOnboardingQuery';
 import { getModulesByCategory } from '@/modules/_registry';
+import { pickableProfiles } from '@/features/onboarding/profileGroups';
 import { resolveModuleDisplayName } from './moduleDisplayName';
 import { profileDelta, profileShapes, type ProfileShape } from './profileDifference';
 
@@ -126,7 +127,12 @@ export function useCompanyProfiles() {
     queryKey: ['onboarding-presets'],
     queryFn: () => apiGet<CompanyPresetAPI[]>('/v1/users/onboarding-presets/'),
   });
-  const presets = presetsQuery.data;
+  // Every preset the server serves, and the ones a user may switch to: the
+  // deployment profiles (`DEPLOYMENT_PROFILE_KEYS`) are an admin's firm-wide
+  // setting, so they are never offered here. The full list still names the
+  // profile in force when the deployment runs one.
+  const allPresets = presetsQuery.data;
+  const presets = useMemo(() => (allPresets ? pickableProfiles(allPresets) : undefined), [allPresets]);
 
   // The modules no profile governs. Asked for rather than copied, because a
   // copy here and the list in `onboarding_presets.py` would drift, and the
@@ -221,7 +227,7 @@ export function useCompanyProfiles() {
     }
   }, [switchingTo, syncFromServer, addToast, t, queryClient, onboardingQueryKey]);
 
-  const activePreset = presets?.find((p) => p.key === activeProfileKey);
+  const activePreset = allPresets?.find((p) => p.key === activeProfileKey);
 
   // What the pending switch would actually do. Computed against the profile in
   // force, so an account that has never picked one gets "everything gained,

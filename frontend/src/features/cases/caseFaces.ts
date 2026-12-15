@@ -171,6 +171,11 @@ const COMPANY_THUMB_ALIASES: Record<string, string> = {
   // registers. No photo was shot for it, and the site office is where that
   // person sits, so it shares the site supervisor's.
   'site-records': 'site-supervisor',
+  // The deployment profile for client-side project management and
+  // supervision. An admin switches it on for the firm, and the "My company"
+  // selector then names it. The firm manages projects for the client, so it
+  // shares the project manager's photo.
+  'pm-supervision': 'construction-manager',
 };
 
 /** Positive modulo, so a caller passing a negative index still lands inside

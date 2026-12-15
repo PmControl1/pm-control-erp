@@ -121,6 +121,7 @@ import {
   companyTypeToSave,
   groupProfilePresets,
   packProfileToSave,
+  pickableProfiles,
 } from './profileGroups';
 import { usePartnerPack, type PartnerPackResponse } from '@/shared/hooks/usePartnerPack';
 import { profileShapes } from '@/features/modules/profileDifference';
@@ -2201,9 +2202,10 @@ function StepCompanyProfile({
 
   // What each card names: the modules few other profiles carry, the same
   // signature the Modules page prints, so the two screens describe a profile
-  // alike. A profile with no such module names its first few instead.
+  // alike. A profile with no such module names its first few instead. Counted
+  // over the profiles a user can pick, as the Modules page counts them.
   const shapes = useMemo(
-    () => profileShapes(presets, Array.from(CORE_MODULE_KEYS)),
+    () => profileShapes(pickableProfiles(presets), Array.from(CORE_MODULE_KEYS)),
     [presets],
   );
   const highlightsFor = useCallback(
