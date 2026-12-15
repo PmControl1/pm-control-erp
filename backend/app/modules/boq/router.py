@@ -117,6 +117,7 @@ from app.modules.boq.copilot_schemas import (
     CopilotReviewResponse,
 )
 from app.modules.boq.exchange_formats import ExchangeCatalogue, build_catalogue
+from app.modules.boq.financials_gate import require_boq_financials
 from app.modules.boq.gaeb_exchange_router import gaeb_exchange_router
 from app.modules.boq.importers._encoding import parse_numeric_cell
 from app.modules.boq.importers.excel import (
@@ -238,7 +239,7 @@ from app.modules.costs.repository import CostItemRepository
 from app.modules.measurement.presets import PRESETS as MEASUREMENT_PRESETS
 from app.modules.price_breakdown.presets import PRESETS as PRICE_BREAKDOWN_PRESETS
 
-router = APIRouter(tags=["boq"])
+router = APIRouter(tags=["boq"], dependencies=[Depends(require_boq_financials)])
 
 # The module loader mounts exactly one router per module, this one. Sub-routers
 # that live in their own files answer nowhere until they are included here.
@@ -11408,6 +11409,14 @@ async def boq_position_similar(
     # cross-project search never leaks positions from inaccessible projects
     # (None == admin/unrestricted, mirroring verify_project_access).
     allowed = await allowed_project_ids_for_similar(session, str(_user_id), project_id, cross_project)
+    from app.core import deployment_workspace as _deployment_workspace
+
+    if allowed is not None and _deployment_workspace.is_pm_supervision():
+        from app.modules.pm_cost.service import financials_project_ids
+
+        fin_ids = await financials_project_ids(session, payload)
+        if fin_ids is not None:
+            allowed &= {str(pid) for pid in fin_ids}
     hits = await find_similar(
         boq_position_adapter,
         row,

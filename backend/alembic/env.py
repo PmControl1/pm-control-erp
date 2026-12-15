@@ -207,6 +207,7 @@ try:
     # ``audit_log`` defines ``oe_activity_log`` — lives outside app.modules.*
     try:
         from app.core import audit_log as _audit_log_core  # noqa: F401
+        from app.core import deployment_workspace as _deployment_workspace_core  # noqa: F401
     except Exception:  # noqa: BLE001
         pass
 except Exception:  # noqa: BLE001

@@ -13,12 +13,14 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   COMPANY_PROFILE_ORDER,
+  DEPLOYMENT_PROFILE_KEYS,
   EVERYTHING_PROFILE_KEY,
   ROLE_PROFILE_KEYS,
   activeModuleCount,
   companyTypeToSave,
   packProfileToSave,
   groupProfilePresets,
+  pickableProfiles,
 } from '../profileGroups';
 import { ALL_MODULES, CORE_MODULE_KEYS } from '../modules';
 
@@ -44,18 +46,29 @@ describe('profile groups against the backend catalogue', () => {
 
   it('files every backend preset in exactly one place', () => {
     const unfiled = keys.filter(
-      (k) => !COMPANY_PROFILE_ORDER.includes(k) && !ROLE_PROFILE_KEYS.has(k) && k !== EVERYTHING_PROFILE_KEY,
+      (k) =>
+        !COMPANY_PROFILE_ORDER.includes(k) &&
+        !ROLE_PROFILE_KEYS.has(k) &&
+        !DEPLOYMENT_PROFILE_KEYS.has(k) &&
+        k !== EVERYTHING_PROFILE_KEY,
     );
-    expect(unfiled, 'add the new preset to COMPANY_PROFILE_ORDER or ROLE_PROFILE_KEYS').toEqual([]);
+    expect(
+      unfiled,
+      'add the new preset to COMPANY_PROFILE_ORDER, ROLE_PROFILE_KEYS or DEPLOYMENT_PROFILE_KEYS',
+    ).toEqual([]);
 
     const twice = COMPANY_PROFILE_ORDER.filter((k) => ROLE_PROFILE_KEYS.has(k));
     expect(twice).toEqual([]);
+    const deploymentAlsoPickable = [...DEPLOYMENT_PROFILE_KEYS].filter(
+      (k) => COMPANY_PROFILE_ORDER.includes(k) || ROLE_PROFILE_KEYS.has(k) || k === EVERYTHING_PROFILE_KEY,
+    );
+    expect(deploymentAlsoPickable).toEqual([]);
     expect(new Set(COMPANY_PROFILE_ORDER).size).toBe(COMPANY_PROFILE_ORDER.length);
   });
 
   it('names no preset the backend does not serve', () => {
     const served = new Set(keys);
-    const filed = [...COMPANY_PROFILE_ORDER, ...ROLE_PROFILE_KEYS, EVERYTHING_PROFILE_KEY];
+    const filed = [...COMPANY_PROFILE_ORDER, ...ROLE_PROFILE_KEYS, ...DEPLOYMENT_PROFILE_KEYS, EVERYTHING_PROFILE_KEY];
     expect(filed.filter((k) => !served.has(k))).toEqual([]);
   });
 
@@ -69,6 +82,16 @@ describe('profile groups against the backend catalogue', () => {
       (k) => !en.includes(`"onboarding.company_${k}":`) || !en.includes(`"onboarding.company_${k}_desc":`),
     );
     expect(unnamed).toEqual([]);
+  });
+
+  it('keeps the deployment profiles out of the picker: an admin switches them on for the firm', () => {
+    expect(DEPLOYMENT_PROFILE_KEYS.has('pm_supervision')).toBe(true);
+    const groups = groupProfilePresets(keys.map((key) => ({ key })));
+    const offered = [...groups.companies, ...groups.roles, groups.everything].map((p) => p?.key ?? '');
+    expect(offered.filter((k) => DEPLOYMENT_PROFILE_KEYS.has(k))).toEqual([]);
+    expect(pickableProfiles(keys.map((key) => ({ key }))).map((p) => p.key)).toEqual(
+      keys.filter((k) => !DEPLOYMENT_PROFILE_KEYS.has(k)),
+    );
   });
 
   it('leads with businesses and keeps the size tiers out entirely', () => {

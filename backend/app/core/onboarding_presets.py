@@ -62,8 +62,8 @@ _ESTIMATION = ["boq", "validation", "cost_match", "match"]
 _TAKEOFF = ["takeoff", "dwg_takeoff", "cad"]
 _BIM = ["bim_hub", "bim_requirements", "match_elements", "opencde_api"]
 _AI = ["ai", "erp_chat", "compliance_ai", "ai_agents"]
-_PLANNING = ["schedule", "schedule_advanced", "tasks", "costmodel", "eac"]
-_FINANCE = ["finance", "funding", "procurement", "tendering", "changeorders"]
+_PLANNING = ["schedule", "schedule_advanced", "tasks", "deadlines", "costmodel", "eac"]
+_FINANCE = ["finance", "funding", "procurement", "tendering", "changeorders", "einvoice", "pm_cost"]
 _COMMERCIAL = [
     "bid_management",
     "contracts",
@@ -75,13 +75,13 @@ _COMMERCIAL = [
 ]
 _OPERATIONS = ["service", "equipment", "resources", "daily_diary", "subcontractors", "portal"]
 _COMMUNICATION = ["meetings", "rfi", "submittals", "transmittals", "correspondence"]
-_DOCUMENTS = ["documents", "cde", "markups"]
+_DOCUMENTS = ["documents", "file_versions", "file_approvals", "file_search", "cde", "markups"]
 _QUALITY = ["inspections", "ncr", "safety", "punchlist", "risk", "hse_advanced"]
 _QMS = ["qms", "compliance", "compliance_docs", "requirements"]
-_FIELD = ["fieldreports", "collaboration", "field_diary", "payroll"]
+_FIELD = ["fieldreports", "collaboration", "field_diary", "payroll", "site_supervision"]
 _ESG = ["carbon"]
 _BI = ["bi_dashboards", "reporting", "project_controls"]
-_ENTERPRISE = ["enterprise_workflows", "full_evm", "rfq_bidding", "integrations"]
+_ENTERPRISE = ["enterprise_workflows", "full_evm", "rfq_bidding", "integrations", "connectors"]
 
 # Region-specific packs are chosen on the onboarding region step / via partner
 # packs, not by a company profile, so they are not part of any profile's set.
@@ -887,6 +887,41 @@ COMPANY_PRESETS: dict[str, CompanyPreset] = {
             "project_controls",
             "bim_hub",  # reporting depends on it
             "procurement",  # rfq_bidding depends on it
+        ],
+    ),
+    "pm_supervision": CompanyPreset(
+        key="pm_supervision",
+        label="Client-side project management and supervision",
+        description="We represent the investor and supervise construction - documents, budgets, site supervision, drawings and meetings.",
+        icon="ClipboardCheck",
+        tags=["Supervision", "Documents", "Budget", "Site"],
+        enabled_modules=[
+            "projects",
+            "documents",
+            "file_versions",
+            "file_approvals",
+            "contacts",
+            "bim_hub",
+            "dwg_takeoff",
+            "takeoff",
+            "cad",
+            "boq",
+            "inspections",
+            "punchlist",
+            "ncr",
+            "site_supervision",
+            "schedule",
+            "tasks",
+            "deadlines",
+            "daily_diary",
+            "meetings",
+            "file_search",
+            "search",
+            "erp_chat",
+            "ai",
+            "connectors",
+            "einvoice",
+            "pm_cost",
         ],
     ),
     "full_enterprise": CompanyPreset(

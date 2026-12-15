@@ -107,6 +107,7 @@ export const ALL_MODULES: ModuleDef[] = [
   { key: 'schedule', labelKey: 'schedule.title', descriptionKey: 'onboarding.mod_schedule_desc', group: 'planning' },
   { key: 'schedule_advanced', labelKey: 'onboarding.mod_schedule_advanced', descriptionKey: 'onboarding.mod_schedule_advanced_desc', group: 'planning' },
   { key: 'tasks', labelKey: 'tasks.title', descriptionKey: 'onboarding.mod_tasks_desc', group: 'planning' },
+  { key: 'deadlines', labelKey: 'deadlines.title', descriptionKey: 'onboarding.mod_deadlines_desc', group: 'planning' },
   { key: 'costmodel', labelKey: 'nav.5d_cost_model', descriptionKey: 'onboarding.mod_5d_desc', group: 'planning' },
   { key: 'eac', labelKey: 'onboarding.mod_eac', descriptionKey: 'onboarding.mod_eac_desc', group: 'planning' },
   { key: 'portfolio', labelKey: 'portfolio.title', descriptionKey: 'onboarding.mod_portfolio_desc', group: 'planning' },
@@ -118,6 +119,8 @@ export const ALL_MODULES: ModuleDef[] = [
   { key: 'tendering', labelKey: 'tendering.title', descriptionKey: 'onboarding.mod_tendering_desc', group: 'finance' },
   { key: 'changeorders', labelKey: 'nav.change_orders', descriptionKey: 'onboarding.mod_changeorders_desc', group: 'finance' },
   { key: 'cvr', labelKey: 'nav.cvr', descriptionKey: 'onboarding.mod_cvr_desc', group: 'finance' },
+  { key: 'einvoice', labelKey: 'onboarding.mod_einvoice', descriptionKey: 'onboarding.mod_einvoice_desc', group: 'finance' },
+  { key: 'pm_cost', labelKey: 'onboarding.mod_pm_cost', descriptionKey: 'onboarding.mod_pm_cost_desc', group: 'finance' },
 
   // ── Commercial / Sales ──────────────────────────────────────────────
   { key: 'bid_management', labelKey: 'onboarding.mod_bid_management', descriptionKey: 'onboarding.mod_bid_management_desc', group: 'commercial' },
@@ -150,6 +153,9 @@ export const ALL_MODULES: ModuleDef[] = [
 
   // ── Documents ────────────────────────────────────────────────────────
   { key: 'documents', labelKey: 'nav.documents', descriptionKey: 'onboarding.mod_documents_desc', group: 'documents' },
+  { key: 'file_versions', labelKey: 'onboarding.mod_file_versions', descriptionKey: 'onboarding.mod_file_versions_desc', group: 'documents' },
+  { key: 'file_approvals', labelKey: 'onboarding.mod_file_approvals', descriptionKey: 'onboarding.mod_file_approvals_desc', group: 'documents' },
+  { key: 'file_search', labelKey: 'onboarding.mod_file_search', descriptionKey: 'onboarding.mod_file_search_desc', group: 'documents' },
   { key: 'cde', labelKey: 'cde.title', descriptionKey: 'onboarding.mod_cde_desc', group: 'documents' },
   { key: 'markups', labelKey: 'nav.markups', descriptionKey: 'onboarding.mod_markups_desc', group: 'documents' },
 
@@ -193,6 +199,7 @@ export const ALL_MODULES: ModuleDef[] = [
   { key: 'full_evm', labelKey: 'onboarding.mod_full_evm', descriptionKey: 'onboarding.mod_full_evm_desc', group: 'enterprise' },
   { key: 'rfq_bidding', labelKey: 'onboarding.mod_rfq_bidding', descriptionKey: 'onboarding.mod_rfq_bidding_desc', group: 'enterprise' },
   { key: 'integrations', labelKey: 'onboarding.mod_integrations', descriptionKey: 'onboarding.mod_integrations_desc', group: 'enterprise' },
+  { key: 'connectors', labelKey: 'nav.connectors', descriptionKey: 'onboarding.mod_connectors_desc', group: 'enterprise' },
 
   // ── Platform (infrastructure — always on) ───────────────────────────
   { key: 'users', labelKey: 'onboarding.mod_users', descriptionKey: 'onboarding.mod_users_desc', group: 'platform', core: true },

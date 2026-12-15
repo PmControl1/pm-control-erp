@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { profileDelta, profileShapes, type ProfileFacts } from './profileDifference';
+import { DEPLOYMENT_PROFILE_KEYS, pickableProfiles } from '@/features/onboarding/profileGroups';
 
 const CORE = ['projects', 'contacts', 'costs', 'catalog', 'assemblies'];
 
@@ -166,14 +167,24 @@ function readShippedProfiles(): { profiles: ProfileFacts[]; core: string[] } {
 
 describe('the profiles this repository ships', () => {
   const { profiles, core } = readShippedProfiles();
+  // The cards are drawn for the profiles a user can pick, and "particular to
+  // this one" is counted over those alone, as both pickers count it. The
+  // deployment profiles are an admin's firm-wide setting and never on a card.
+  const pickable = pickableProfiles(profiles);
 
   it('finds them, so a silent zero cannot pass as agreement', () => {
     expect(profiles.length, 'no presets parsed out of onboarding_presets.py').toBeGreaterThan(15);
     expect(core.length, 'no core modules parsed').toBeGreaterThan(10);
   });
 
+  it('finds the deployment profiles too, so leaving them out of the cards is not a parse miss', () => {
+    const keys = new Set(profiles.map((p) => p.key));
+    for (const key of DEPLOYMENT_PROFILE_KEYS) expect(keys.has(key), `${key} not parsed`).toBe(true);
+    expect(pickable.length).toBe(profiles.length - DEPLOYMENT_PROFILE_KEYS.size);
+  });
+
   it('gives all but the catch-all something particular to show', () => {
-    const shapes = profileShapes(profiles, core);
+    const shapes = profileShapes(pickable, core);
     const empty = [...shapes.entries()]
       .filter(([, shape]) => shape.rare.length === 0)
       .map(([key]) => key);
@@ -184,7 +195,7 @@ describe('the profiles this repository ships', () => {
   });
 
   it('keeps every signature short enough to read on a card', () => {
-    const shapes = profileShapes(profiles, core);
+    const shapes = profileShapes(pickable, core);
     for (const [key, shape] of shapes) {
       expect(shape.rare.length, `${key} has ${shape.rare.length} rare modules`).toBeLessThanOrEqual(8);
     }

@@ -109,7 +109,6 @@ KNOWN_MISSING_FROM_BACKEND: frozenset[str] = frozenset(
         "site_inventory",
         "site_logistics",
         "site_prep",
-        "site_supervision",
         "sustainability",
         "temporary_works",
         "timeline",
