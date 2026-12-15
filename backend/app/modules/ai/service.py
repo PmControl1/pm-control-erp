@@ -473,7 +473,7 @@ def _build_settings_response(settings: AISettings) -> AISettingsResponse:
             id=settings.id,
             user_id=settings.user_id,
             workspace_managed=True,
-            ai_ready=bool(ws.api_key),
+            ai_ready=ws.ready,
             preferred_model="workspace",
             created_at=settings.created_at,
             updated_at=settings.updated_at,

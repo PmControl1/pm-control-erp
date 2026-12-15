@@ -88,6 +88,16 @@ DEEPSEEK_MODEL = "deepseek-flash"
 #: like it worked.
 SELF_HOSTED_PROVIDERS: tuple[str, ...] = ("ollama", "vllm")
 
+#: Providers that authenticate with the server's own cloud credentials (the
+#: AWS default chain for Bedrock), never with a stored key. Reachable only
+#: through the owner's workspace configuration and the PM jobs: they are not
+#: in the personal provider map below, so no user can spend the server's
+#: credentials by picking one in their own settings.
+SERVER_CREDENTIAL_PROVIDERS: tuple[str, ...] = ("bedrock",)
+
+#: Providers that run with no stored key.
+KEYLESS_PROVIDERS: tuple[str, ...] = SELF_HOSTED_PROVIDERS + SERVER_CREDENTIAL_PROVIDERS
+
 
 # Per-provider default model id. This is the single source of truth for the
 # model name sent to each provider's API. Users can override any of these via
@@ -120,6 +130,11 @@ DEFAULT_MODELS: dict[str, str] = {
 
 def default_model_for(provider: str) -> str:
     """Return the built-in default model id for a provider (or empty string)."""
+    if provider == "bedrock":
+        # A server setting (PM_BEDROCK_MODEL_OPUS), not a constant.
+        from app.modules.ai import bedrock
+
+        return bedrock.default_model()
     return DEFAULT_MODELS.get(provider, "")
 
 
@@ -1073,11 +1088,14 @@ async def call_ai(
     base_url: str | None = None,  # self-hosted endpoint override
     timeout: float | None = None,
     memory_for: uuid.UUID | str | None = None,
+    *,
+    job: str | None = None,
+    document_id: uuid.UUID | str | None = None,
 ) -> tuple[str, int]:
     """Route an AI call to the correct provider.
 
     Args:
-        provider: One of "anthropic", "openai", "gemini".
+        provider: One of "anthropic", "openai", "gemini", "bedrock", ...
         api_key: Provider API key.
         system: System prompt.
         prompt: User prompt.
@@ -1092,15 +1110,25 @@ async def call_ai(
             goes into the system prompt when the owner has memory on. Pass it
             from features that write for or talk with that person; leave it
             out for extraction, matching and anything shared or cached.
+        job: What the call is for, such as ``pm.sort``. A PM job runs on
+            Bedrock only, on its own model setting unless ``model`` names one,
+            and never falls back to another model (R9). Logged with usage.
+        document_id: The document the call is about, for the usage log.
 
     Returns:
         Tuple of (response_text, tokens_used).
 
     Raises:
-        ValueError: If provider is unknown.
+        ValueError: If provider is unknown, or a PM job is sent to another
+            provider than Bedrock.
         httpx.HTTPStatusError: On API errors.
     """
+    from app.modules.ai import bedrock
     from app.modules.ai.workspace import with_user_memory, with_workspace_instructions
+
+    if bedrock.is_pm_job(job) and provider != bedrock.PROVIDER:
+        msg = f"PM jobs run on Claude through Amazon Bedrock only, not {provider} (job {job})."
+        raise ValueError(msg)
 
     system = with_workspace_instructions(system)
     if memory_for is not None:
@@ -1110,6 +1138,21 @@ async def call_ai(
         "openai": call_openai,
         "gemini": call_gemini,
     }
+
+    if provider == bedrock.PROVIDER:
+        # No model recovery: Bedrock maps its own errors, and a rejected model
+        # stops the step instead of trying another one (R9).
+        return await bedrock.call_text(
+            system,
+            prompt,
+            image_base64=image_base64,
+            image_media_type=image_media_type,
+            model=model,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            job=job,
+            document_id=document_id,
+        )
 
     # Build the provider coroutine for a given model id. Parameterising the
     # model (rather than closing over the single configured one) lets the
@@ -1155,7 +1198,20 @@ async def call_ai(
         msg = f"Unknown AI provider: {provider}"
         raise ValueError(msg)
 
-    return await _call_with_model_recovery(provider, _make_call, model, image_base64=image_base64)
+    return await _call_with_model_recovery(
+        provider, _make_call, model, image_base64=image_base64, recover=model_recovery_allowed(provider, job)
+    )
+
+
+def model_recovery_allowed(provider: str, job: str | None) -> bool:
+    """Whether a rejected model may be retried on a fallback model (issue #148).
+
+    Never for Bedrock and never for a PM job: a provider or model failure
+    stops the step (R9).
+    """
+    from app.modules.ai import bedrock
+
+    return provider not in SERVER_CREDENTIAL_PROVIDERS and not bedrock.is_pm_job(job)
 
 
 async def _call_with_model_recovery[T](
@@ -1164,6 +1220,7 @@ async def _call_with_model_recovery[T](
     model: str | None,
     *,
     image_base64: str | None = None,
+    recover: bool = True,
 ) -> T:
     """Run a provider call, self-healing a rejected model id, then map errors.
 
@@ -1181,6 +1238,8 @@ async def _call_with_model_recovery[T](
         model: The configured/overridden model id, or None for the default.
         image_base64: Present only so a 400 on an image request keeps its
             specific message.
+        recover: False stops at a rejected model with a clear error instead
+            of trying the fallbacks (see :func:`model_recovery_allowed`).
 
     Returns:
         Whatever ``make_call`` returns.
@@ -1225,6 +1284,13 @@ async def _call_with_model_recovery[T](
             "is not found for api version",
         )
         is_model_error = status_code in (400, 404) and any(k in low for k in model_keywords)
+        if is_model_error and not recover:
+            msg = (
+                f'The AI model "{effective_model}" was rejected by {provider} '
+                f"(HTTP {status_code}). This step does not fall back to another "
+                f"model; set a valid model id and run it again. Provider said: {detail[:200]}"
+            )
+            raise ValueError(msg) from exc
         if is_model_error:
             # ── Issue #148: self-heal instead of dead-ending the user ───────
             # Providers (notably openrouter.ai) continuously rename/retire
@@ -1298,8 +1364,9 @@ async def call_ai_tools(
     max_tokens: int = 4096,
     timeout: float | None = None,
     remember_refusal: bool = False,
+    job: str | None = None,
 ) -> tuple[dict[str, Any], int]:
-    """Route a tool-carrying call to an OpenAI-compatible provider (issue #424).
+    """Route a tool-carrying call to an OpenAI-compatible provider (issue #424), or Bedrock.
 
     The tool-schema sibling of :func:`call_ai`, deliberately a separate entry
     point rather than a flag: :func:`call_ai` returns text, and an agent loop
@@ -1323,6 +1390,12 @@ async def call_ai_tools(
         max_tokens: Maximum response tokens.
         timeout: Request timeout in seconds.
         remember_refusal: See :func:`call_openai_compatible_tools`.
+        job: What the call is for; a PM job runs on Bedrock only (R9).
+
+    Bedrock takes the same OpenAI-shaped messages and tools and returns an
+    OpenAI-shaped body, converted to and from the Converse API in
+    :mod:`app.modules.ai.bedrock`. It always takes tools, so there is no
+    degraded retry, and a rejected model stops the call (R9).
 
     Returns:
         Tuple of (raw response body, tokens_used).
@@ -1331,11 +1404,25 @@ async def call_ai_tools(
         ValueError: If the provider does not speak this protocol, or for any
             mapped provider error.
     """
+    from app.modules.ai import bedrock
+    from app.modules.ai.workspace import with_workspace_instructions
+
+    if bedrock.is_pm_job(job) and provider != bedrock.PROVIDER:
+        msg = f"PM jobs run on Claude through Amazon Bedrock only, not {provider} (job {job})."
+        raise ValueError(msg)
+    if provider == bedrock.PROVIDER:
+        return await bedrock.call_openai_tools(
+            with_workspace_instructions(system),
+            messages,
+            tools,
+            model=model,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            job=job,
+        )
     if provider not in _OPENAI_COMPAT_CONFIG:
         msg = f"Provider does not speak the OpenAI tool protocol: {provider}"
         raise ValueError(msg)
-
-    from app.modules.ai.workspace import with_workspace_instructions
 
     system = with_workspace_instructions(system)
     system_without_tools = with_workspace_instructions(system_without_tools)
@@ -1357,7 +1444,7 @@ async def call_ai_tools(
 
         return _call
 
-    return await _call_with_model_recovery(provider, _make_call, model)
+    return await _call_with_model_recovery(provider, _make_call, model, recover=model_recovery_allowed(provider, job))
 
 
 # ── JSON extraction ──────────────────────────────────────────────────────────

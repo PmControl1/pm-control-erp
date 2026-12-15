@@ -62,7 +62,22 @@ class WorkspaceAI:
     system_prompt: str
     memory_enabled: bool
 
+    @property
+    def keyless(self) -> bool:
+        """The provider needs no stored key: it uses the server's own credentials (Bedrock)."""
+        from app.modules.ai.ai_client import KEYLESS_PROVIDERS
+
+        return self.provider in KEYLESS_PROVIDERS
+
+    @property
+    def ready(self) -> bool:
+        """Whether AI calls can be made with this configuration."""
+        return self.keyless or bool(self.api_key)
+
     def require_key(self) -> str:
+        """The stored key, or "" for a keyless provider; raises when a needed key cannot be read."""
+        if self.keyless:
+            return self.api_key
         if not self.api_key:
             raise ValueError(
                 "The workspace AI key could not be read (the server's encryption key changed). "
