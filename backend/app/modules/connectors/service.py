@@ -29,6 +29,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.outbound import ensure_connector_sync_enabled
 from app.modules.connectors.models import ConnectorSource
 from app.modules.connectors.storage_connector import (
     compute_sync_plan,
@@ -282,7 +283,12 @@ class ConnectorService:
         Returns the partition summary (created / duplicate / already-known /
         total) plus the ids of the created documents. Idempotent: a second sync
         with no folder change creates nothing.
+
+        Raises:
+            ConnectorSyncDisabledError: When CONNECTOR_SYNC_ENABLED is false;
+                the source is not read and nothing is recorded on it.
         """
+        ensure_connector_sync_enabled()
         raw_entries = scan_watched_folder(source.root_path)
         incoming = [normalize_entry(entry, source=source.name) for entry in raw_entries]
 

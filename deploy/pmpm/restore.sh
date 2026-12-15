@@ -45,12 +45,34 @@ PROJECT="${COMPOSE_PROJECT_NAME:-pmpm}"
 : "${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY in .env}"
 : "${RESTIC_PASSWORD:?Set RESTIC_PASSWORD in .env}"
 
+# Compose has to act on this same project; backup.sh explains why.
+compose_config="$(docker compose config)" || { echo "docker compose config failed; fix .env first." >&2; exit 1; }
+compose_project="$(sed -n '1s/^name: //p' <<<"$compose_config")"
+if [ -n "$compose_project" ] && [ "$compose_project" != "$PROJECT" ]; then
+  echo "Compose acts on project $compose_project but COMPOSE_PROJECT_NAME says $PROJECT. Set COMPOSE_PROJECT_NAME=$compose_project in .env." >&2
+  exit 1
+fi
+if [ "$PROJECT" = pmpm ] && [[ "${COMPOSE_FILE:-}" == *staging* ]]; then
+  echo "The staging override is on, but the project is pmpm, the office deployment's. Set COMPOSE_PROJECT_NAME=pmpmlab in .env." >&2
+  exit 1
+fi
+
 RESTIC_IMAGE="restic/restic:0.18.0"
-PG_IMAGE="postgres:16-alpine"
+# The throwaway PostgreSQL that proves a snapshot restores runs the stack's own
+# image: a dump of a pgvector database (staging, and the office once it moves,
+# STAGING.md) creates the vector extension, which postgres:16-alpine lacks.
+PG_IMAGE="$(docker compose config --images postgres 2> /dev/null | head -n 1 || true)"
+PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
 # Pinned: a floating tag can change under a restore that is half done.
 HELPER_IMAGE="alpine:3.22"
 FILES_VOLUME="${PROJECT}_app_data"
 LIVE_DB="openestimate"
+# A repository on this server's own disk, named by an absolute path (a staging
+# copy's, say), is mounted into the restic container at that same path.
+repository_mount=()
+case "$RESTIC_REPOSITORY" in
+  /*) repository_mount=(-v "$RESTIC_REPOSITORY:$RESTIC_REPOSITORY") ;;
+esac
 
 mode="live"
 case "${1:-}" in
@@ -68,6 +90,7 @@ restic() {
   docker run --rm \
     -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
     -v "${PROJECT}_restic_cache":/root/.cache/restic \
+    ${repository_mount[@]+"${repository_mount[@]}"} \
     ${RESTORE_TARGET:+-v "$RESTORE_TARGET":/restore} \
     "$RESTIC_IMAGE" "$@"
 }
@@ -213,7 +236,7 @@ if [ -n "$volume_free_kb" ] && [ "$volume_free_kb" -lt "$((files_kb + files_kb /
 fi
 
 echo ""
-echo "This REPLACES the live database and all uploaded files with snapshot '$snapshot'."
+echo "This REPLACES the live database and all uploaded files of the $PROJECT stack with snapshot '$snapshot'."
 echo "Anything entered since that backup is lost."
 read -r -p "Type the domain (${PMPM_DOMAIN}) to go ahead: " answer
 [ "$answer" = "$PMPM_DOMAIN" ] || { echo "Cancelled."; exit 1; }

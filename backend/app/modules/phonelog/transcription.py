@@ -38,6 +38,7 @@ from typing import Any
 
 import httpx
 
+from app.core.outbound import model_calls_enabled
 from app.modules.phonelog.normalize import NormalizedPhoneLog
 
 logger = logging.getLogger(__name__)
@@ -351,8 +352,12 @@ async def transcribe_audio(content: bytes, filename: str, *, api_key: str) -> Tr
 
     Never raises: any transport, HTTP, or parsing failure is caught and returned
     as an unavailable :class:`TranscriptionResult` with a short reason, so the
-    ingestion path can carry on and store the recording regardless.
+    ingestion path can carry on and store the recording regardless. That
+    includes MODEL_CALLS_ENABLED=false, which stops it before the upload.
     """
+    if not model_calls_enabled():
+        logger.info("Transcription skipped: model calls are switched off on this server")
+        return TranscriptionResult(available=False, error="model calls are switched off on this server")
     files = {"file": (filename or "recording", content, mime_for(filename))}
     data = {"model": TRANSCRIBE_MODEL, "response_format": "verbose_json"}
     headers = {"Authorization": f"Bearer {api_key}"}

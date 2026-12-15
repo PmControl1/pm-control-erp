@@ -18,6 +18,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.core.outbound import ConnectorSyncDisabledError
 from app.dependencies import CurrentUserId, RequireRole, SessionDep, verify_project_access
 from app.modules.connectors.schemas import (
     ConnectorSourceCreate,
@@ -108,5 +109,13 @@ async def sync_source(
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector source not found")
     await verify_project_access(source.project_id, user_id, session)
-    result = await service.sync_source(source, user_id=user_id)
+    try:
+        result = await service.sync_source(source, user_id=user_id)
+    except ConnectorSyncDisabledError as exc:
+        # A staging copy (deploy/pmpm/STAGING.md): checked after the role and
+        # project access, so the answer tells nobody more than a sync would.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "connector_sync_disabled", "message": str(exc)},
+        ) from exc
     return SyncResultOut(**result)

@@ -36,9 +36,31 @@ PROJECT="${COMPOSE_PROJECT_NAME:-pmpm}"
 : "${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY in .env}"
 : "${RESTIC_PASSWORD:?Set RESTIC_PASSWORD in .env}"
 
+# Compose has to act on this same project. The staging override names its
+# project (name: pmpmlab), and when .env does not repeat it in
+# COMPOSE_PROJECT_NAME the database below would be one project's and the files
+# volume and snapshots another's. A staging override on the office's own
+# project name is refused for the same reason (STAGING.md).
+compose_config="$(docker compose config)" || { echo "docker compose config failed; fix .env first." >&2; exit 1; }
+compose_project="$(sed -n '1s/^name: //p' <<<"$compose_config")"
+if [ -n "$compose_project" ] && [ "$compose_project" != "$PROJECT" ]; then
+  echo "Compose acts on project $compose_project but COMPOSE_PROJECT_NAME says $PROJECT. Set COMPOSE_PROJECT_NAME=$compose_project in .env." >&2
+  exit 1
+fi
+if [ "$PROJECT" = pmpm ] && [[ "${COMPOSE_FILE:-}" == *staging* ]]; then
+  echo "The staging override is on, but the project is pmpm, the office deployment's. Set COMPOSE_PROJECT_NAME=pmpmlab in .env." >&2
+  exit 1
+fi
+
 RESTIC_IMAGE="restic/restic:0.18.0"
 STAGING="${BACKUP_STAGING:-/var/backups/$PROJECT}"
 FILES_VOLUME="${PROJECT}_app_data"
+# A repository on this server's own disk, named by an absolute path (a staging
+# copy's, say), is mounted into the restic container at that same path.
+repository_mount=()
+case "$RESTIC_REPOSITORY" in
+  /*) mkdir -p "$RESTIC_REPOSITORY"; repository_mount=(-v "$RESTIC_REPOSITORY:$RESTIC_REPOSITORY") ;;
+esac
 
 ping() {
   [ -n "${BACKUP_PING_URL:-}" ] || return 0
@@ -68,6 +90,7 @@ restic() {
   docker run --rm \
     -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
     -v "${PROJECT}_restic_cache":/root/.cache/restic \
+    ${repository_mount[@]+"${repository_mount[@]}"} \
     -v "$STAGING":/backup/database:ro \
     -v "$FILES_VOLUME":/backup/files:ro \
     "$RESTIC_IMAGE" "$@"
@@ -83,6 +106,17 @@ echo "== Opening the backup repository"
 if ! restic cat config > /dev/null 2>&1; then
   echo "No repository at $RESTIC_REPOSITORY yet: creating it."
   restic init
+fi
+# Another instance's repository is not this one's to thin or lock. forget
+# --prune and check take the repository's exclusive lock, so a staging copy
+# sharing the office's repository could make the office's nightly backup fail.
+# Read first, then search: see the pipefail note at `docker compose ps` below.
+if [ "$PROJECT" != pmpm ]; then
+  office_snapshots="$(restic snapshots --host pmpm --latest 1 --json 2> /dev/null || true)"
+  if grep -q '"id"' <<<"$office_snapshots"; then
+    echo "RESTIC_REPOSITORY holds the office deployment's backups (host pmpm). Give $PROJECT a repository of its own (STAGING.md)." >&2
+    exit 1
+  fi
 fi
 
 # The DB and files must describe the same point in time. No app writers may

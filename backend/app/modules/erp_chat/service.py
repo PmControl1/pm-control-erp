@@ -31,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import publish_after_commit
+from app.core.outbound import ensure_model_calls_enabled
 from app.modules.ai.ai_client import SELF_HOSTED_PROVIDERS
 from app.modules.ai.workspace import public_error, with_workspace_instructions
 from app.modules.erp_chat.actions import registry as action_registry
@@ -1062,7 +1063,11 @@ class ERPChatService:
         so :meth:`_persist_messages` can write them to ``ChatMessage``
         without changing the existing return-tuple shape every caller relies
         on.
+
+        Posts with its own HTTP client rather than ``ai_client``, so it checks
+        MODEL_CALLS_ENABLED itself (``ModelCallsDisabledError``).
         """
+        ensure_model_calls_enabled()
         from app.modules.ai.ai_client import resolve_anthropic_model
 
         # preferred_model is what Settings > AI holds for Anthropic: the
@@ -1118,8 +1123,10 @@ class ERPChatService:
     ) -> tuple[dict[str, Any], int]:
         """Call OpenAI ChatCompletions API with tools.
 
-        Side effect (T8 observability) - see :meth:`_call_anthropic`.
+        Side effect (T8 observability) - see :meth:`_call_anthropic`, which
+        also explains the MODEL_CALLS_ENABLED check.
         """
+        ensure_model_calls_enabled()
         from app.modules.ai.ai_client import OPENAI_MODEL
 
         # Honor the user's per-provider model id override verbatim (issue

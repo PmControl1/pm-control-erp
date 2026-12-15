@@ -8,7 +8,8 @@ name: PM CI
 #   typecheck full TypeScript diagnostics in memory-bounded compiler batches
 #   image     builds and smoke-tests the production image on PRs, runs the PWA
 #             tests on the frontend build inside it and the end-to-end harness
-#             against it (harness/README.md), and publishes on main
+#             against it (harness/README.md), and publishes on main (:main, for
+#             the office) and on lab (:lab, for staging: deploy/pmpm/STAGING.md)
 #   harness-guard  on PRs, fails when existing harness checks lose lines, so a
 #             weakened check cannot slip through unnoticed
 #
@@ -21,7 +22,7 @@ name: PM CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, lab]
   pull_request:
   workflow_dispatch:
 
@@ -30,9 +31,10 @@ concurrency:
   # On main every push needs its own verdict, so its sha is the group:
   # cancel-in-progress: false alone is not enough, because GitHub keeps only
   # one *pending* run per group and drops the rest, which once let merges
-  # reach :main with no backend test at all (AUD-009).
-  group: pmpm-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # reach :main with no backend test at all (AUD-009). lab publishes the
+  # staging image the same way, so it is treated the same.
+  group: pmpm-ci-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab') && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/lab' }}
 
 permissions:
   contents: read
@@ -254,11 +256,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Shell syntax
-        run: bash -n deploy/pmpm/{backup,restore,deploy,smoke}.sh
+        run: bash -n deploy/pmpm/{backup,restore,deploy,smoke}.sh scripts/pm/staging_baseline.sh
       # Preinstalled on the runner. Warnings and errors only: the style
       # notes are not findings about these scripts' behaviour.
       - name: Shell lint
-        run: shellcheck -S warning deploy/pmpm/{backup,restore,deploy,smoke}.sh deploy/docker/entrypoint.sh
+        run: shellcheck -S warning deploy/pmpm/{backup,restore,deploy,smoke}.sh deploy/docker/entrypoint.sh scripts/pm/staging_baseline.sh
       - name: Maintenance failure paths
         run: python -m unittest discover -s deploy/pmpm/tests -v
 
@@ -304,20 +306,22 @@ jobs:
   image:
     name: Docker image
     needs: [backend-result, frontend, typecheck, deployment]
-    # One publish at a time on main, so the tip check below and the push of
-    # :main cannot interleave with another run's.
+    # One publish at a time per branch, so the tip check below and the push of
+    # :main or :lab cannot interleave with another run's.
     concurrency:
-      group: pmpm-image-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+      group: pmpm-image-${{ (github.ref == 'refs/heads/main' && 'main') || (github.ref == 'refs/heads/lab' && 'lab') || github.run_id }}
       cancel-in-progress: false
-    # PR images are local validation artifacts. Only main may publish, and
-    # publication requires every applicable check, including TypeScript.
+    # PR images are local validation artifacts. Only main (the office) and lab
+    # (staging) may publish, and publication requires every applicable check,
+    # including TypeScript.
     if: >-
       ${{ !cancelled()
           && needs.backend-result.result == 'success'
           && needs.deployment.result == 'success'
           && needs.frontend.result == 'success'
           && (github.event_name == 'pull_request'
-              || (github.ref == 'refs/heads/main' && needs.typecheck.result == 'success')) }}
+              || ((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab')
+                  && needs.typecheck.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -325,9 +329,14 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Image name (GHCR names must be lower case)
+      - name: Image name (GHCR names must be lower case) and channel
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        # The moving tag this run may publish: :lab from lab, for staging;
+        # :main from everything else (only main publishes it). The office
+        # deployment pulls :main, so a lab build never reaches it.
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = refs/heads/lab ]; then echo "channel=lab"; else echo "channel=main"; fi >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build memory headroom
@@ -350,7 +359,7 @@ jobs:
           load: true
           push: false
           tags: |
-            ${{ steps.name.outputs.image }}:main
+            ${{ steps.name.outputs.image }}:${{ steps.name.outputs.channel }}
             ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -467,28 +476,32 @@ jobs:
         run: bash harness/stack/stack.sh down || true
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab') }}
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish verified image
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab') }}
         env:
           IMAGE: ${{ steps.name.outputs.image }}
+          CHANNEL: ${{ steps.name.outputs.channel }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          # main runs no longer drop each other, so an older run can finish
-          # after a newer one. Move :main only while this commit is still the
-          # tip of main; otherwise the newer run publishes it.
-          tip="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
+          pushed="$(docker push "$IMAGE:sha-$GITHUB_SHA")"
+          echo "$pushed"
+          digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' <<<"$pushed" | tail -n 1)"
+          # Runs on a branch no longer drop each other, so an older run can
+          # finish after a newer one. Move :main (or :lab) only while this
+          # commit is still the tip of its branch; otherwise the newer run
+          # publishes it.
+          tip="$(git ls-remote "$REPO_URL" "refs/heads/$CHANNEL" | cut -f1)"
           if [ "$tip" = "$GITHUB_SHA" ]; then
-            docker push "$IMAGE:main"
-            moved="\`$IMAGE:main\` and "
+            docker push "$IMAGE:$CHANNEL"
+            moved="\`$IMAGE:$CHANNEL\` and "
           else
-            echo "::notice::main has moved on to ${tip:0:9}; published sha-${GITHUB_SHA:0:9} only, not :main"
+            echo "::notice::$CHANNEL has moved on to ${tip:0:9}; published sha-${GITHUB_SHA:0:9} only, not :$CHANNEL"
             moved=""
           fi
           {
@@ -496,5 +509,9 @@ jobs:
             echo ""
             echo "${moved}\`$IMAGE:sha-$GITHUB_SHA\`"
             echo ""
-            echo "On the server: \`cd /opt/pmpm && ./deploy.sh\`"
+            if [ "$CHANNEL" = lab ]; then
+              echo "Staging (deploy/pmpm/STAGING.md): \`PMPM_IMAGE_DIGEST=${digest:-<see the package page>}\`"
+            else
+              echo "On the server: \`cd /opt/pmpm && ./deploy.sh\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
