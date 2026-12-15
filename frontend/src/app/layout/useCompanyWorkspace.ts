@@ -18,8 +18,8 @@
 // it, so the sidebar follows the switch without waiting out the stale time.
 
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { apiGet } from '@/shared/lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiGet, apiPut } from '@/shared/lib/api';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useMeOnboardingQueryKey } from './meOnboardingQuery';
 import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
@@ -77,6 +77,22 @@ export function useDeploymentWorkspace() {
     retry: false,
     staleTime: 60_000,
     refetchOnMount: 'always',
+  });
+}
+
+/** Admin mutation to switch one hidden screen on or off for the whole deployment
+ *  via T03a's `PUT /v1/deployment-workspace/screens/{screenKey}` endpoint. */
+export function useToggleDeploymentScreen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ screenKey, enabled }: { screenKey: string; enabled: boolean }) =>
+      apiPut<DeploymentWorkspaceSetting, { enabled: boolean }>(
+        `/v1/deployment-workspace/screens/${encodeURIComponent(screenKey)}`,
+        { enabled },
+      ),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(DEPLOYMENT_WORKSPACE_QUERY_KEY, parseDeploymentWorkspace(updated));
+    },
   });
 }
 

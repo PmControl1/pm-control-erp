@@ -170,6 +170,31 @@ const IssuesHubPage = lazy(() =>
 const DeadlinesPage = lazy(() =>
   import('@/features/deadlines/DeadlinesPage').then((m) => ({ default: m.DeadlinesPage }))
 );
+// PM Control supervision workspace screens (T03b)
+const PMSearchPage = lazy(() =>
+  import('@/features/pm_search/PMSearchPage').then((m) => ({ default: m.PMSearchPage }))
+);
+const PMBudgetPage = lazy(() =>
+  import('@/features/pm_budget/PMBudgetPage').then((m) => ({ default: m.PMBudgetPage }))
+);
+const PMContractsPage = lazy(() =>
+  import('@/features/pm_contracts/PMContractsPage').then((m) => ({ default: m.PMContractsPage }))
+);
+const PMReviewPage = lazy(() =>
+  import('@/features/pm_review/PMReviewPage').then((m) => ({ default: m.PMReviewPage }))
+);
+const PMDrawingsPage = lazy(() =>
+  import('@/features/pm_workspace/PMDrawingsPage').then((m) => ({ default: m.PMDrawingsPage }))
+);
+const PMSupervisionPage = lazy(() =>
+  import('@/features/pm_workspace/PMSupervisionPage').then((m) => ({ default: m.PMSupervisionPage }))
+);
+const PMPlanningPage = lazy(() =>
+  import('@/features/pm_workspace/PMPlanningPage').then((m) => ({ default: m.PMPlanningPage }))
+);
+const PMSiteDiaryPage = lazy(() =>
+  import('@/features/pm_workspace/PMSiteDiaryPage').then((m) => ({ default: m.PMSiteDiaryPage }))
+);
 const BcfPage = lazy(() => import('@/features/bcf/BcfPage').then((m) => ({ default: m.BcfPage })));
 const ModelReviewPage = lazy(() =>
   import('@/features/bim/ModelReviewPage').then((m) => ({ default: m.ModelReviewPage }))
@@ -1453,6 +1478,15 @@ export default function App() {
         <Route path="/punchlist" element={<P title="Punch List"><PunchListPage /></P>} />
         <Route path="/deadlines" element={<P title="Deadlines"><DeadlinesPage /></P>} />
         <Route path="/issues" element={<P title="Issues"><IssuesHubPage /></P>} />
+        {/* PM Control supervision workspace routes (T03b) */}
+        <Route path="/pm-search" element={<P title="PM Search"><PMSearchPage /></P>} />
+        <Route path="/pm-budget" element={<P title="PM Budget"><PMBudgetPage /></P>} />
+        <Route path="/pm-contracts" element={<P title="PM Contracts & Payments"><PMContractsPage /></P>} />
+        <Route path="/drawings" element={<P title="Drawings & Models"><PMDrawingsPage /></P>} />
+        <Route path="/supervision" element={<P title="Supervision"><PMSupervisionPage /></P>} />
+        <Route path="/planning" element={<P title="Schedule & Planning"><PMPlanningPage /></P>} />
+        <Route path="/site-diary" element={<P title="Photos & Diary"><PMSiteDiaryPage /></P>} />
+        <Route path="/pm-review" element={<P title="To Check"><PMReviewPage /></P>} />
         <Route path="/closeout" element={<P title="Handover & Closeout"><CloseoutPage /></P>} />
         <Route path="/field-reports" element={<P title="Field Reports"><FieldReportsPage /></P>} />
 

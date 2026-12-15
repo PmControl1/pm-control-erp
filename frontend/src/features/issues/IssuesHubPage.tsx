@@ -27,6 +27,8 @@ import {
   PenTool,
   ListChecks,
   AlertOctagon,
+  ClipboardCheck,
+  HardHat,
   Radar,
   MessageSquare,
   Megaphone,
@@ -50,7 +52,7 @@ import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useAllIssues, SOURCE_ORDER } from './useAllIssues';
 import {
   isOverdue,
-  type IssueSource,
+  type AllIssueSource,
   type IssuePriority,
   type IssueStatusBucket,
   type IssueSortKey,
@@ -79,11 +81,23 @@ function assigneeLabel(token: string): string {
 }
 
 const SOURCE_META: Record<
-  IssueSource,
+  AllIssueSource,
   { icon: LucideIcon; labelKey: string; labelDefault: string; variant: BadgeVariant }
 > = {
   punch: { icon: ListChecks, labelKey: 'issues.source_punch', labelDefault: 'Punch', variant: 'warning' },
   ncr: { icon: AlertOctagon, labelKey: 'issues.source_ncr', labelDefault: 'NCR', variant: 'error' },
+  inspection: {
+    icon: ClipboardCheck,
+    labelKey: 'issues.source_inspection',
+    labelDefault: 'Inspections',
+    variant: 'blue',
+  },
+  supervision: {
+    icon: HardHat,
+    labelKey: 'issues.source_supervision',
+    labelDefault: 'Supervision visits',
+    variant: 'neutral',
+  },
   clash: { icon: Radar, labelKey: 'issues.source_clash', labelDefault: 'Clash', variant: 'blue' },
   markup: { icon: PenTool, labelKey: 'issues.source_markup', labelDefault: 'Mark-up', variant: 'blue' },
   bcf: { icon: MessageSquare, labelKey: 'issues.source_bcf', labelDefault: 'BCF', variant: 'neutral' },
@@ -147,7 +161,7 @@ export function IssuesHubPage() {
 
   // Filters + sort
   const [sortKey, setSortKey] = useState<IssueSortKey>('priority');
-  const [filterSource, setFilterSource] = useState<IssueSource | 'all'>('all');
+  const [filterSource, setFilterSource] = useState<AllIssueSource | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<IssueStatusBucket | 'all'>('all');
   const [filterAssignee, setFilterAssignee] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<IssuePriority | 'all'>('all');

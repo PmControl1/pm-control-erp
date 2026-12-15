@@ -40,8 +40,22 @@ import {
 } from 'lucide-react';
 import { LEARN_GROUP_ID, navGroups, type NavGroup, type NavItem } from './navCatalog';
 import { LEARN_ANCHOR_ATTR, anchorRect, flyLearn } from './learnFlight';
-import { PRESET_WORKSPACES, resolveWorkspace, shownTab, workspaceSectionByRoute } from './workspaces';
-import { useCompanyWorkspace } from './useCompanyWorkspace';
+import {
+  PM_SUPERVISION_COVERED_ROUTES,
+  PM_SUPERVISION_PROFILE,
+  PM_SUPERVISION_WORKSPACE,
+  PRESET_WORKSPACES,
+  resolveExtraDeploymentItems,
+  resolveWorkspace,
+  screenKeyForNavItem,
+  shownTab,
+  workspaceSectionByRoute,
+} from './workspaces';
+import {
+  useCompanyWorkspace,
+  useDeploymentWorkspace,
+  useToggleDeploymentScreen,
+} from './useCompanyWorkspace';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useModuleStore } from '@/stores/useModuleStore';
 import { useToastStore } from '@/stores/useToastStore';
@@ -174,7 +188,7 @@ const ALL_NAV_ITEMS: Record<string, NavItem> = (() => {
  *  row pinned from a workspace stays in the Pinned section in any mode. */
 const PINNABLE_ITEMS: Record<string, NavItem> = (() => {
   const map: Record<string, NavItem> = { ...ALL_NAV_ITEMS };
-  for (const workspace of Object.values(PRESET_WORKSPACES)) {
+  for (const workspace of [...Object.values(PRESET_WORKSPACES), PM_SUPERVISION_WORKSPACE]) {
     for (const item of resolveWorkspace(workspace)) map[item.to] ??= item;
   }
   return map;
@@ -558,10 +572,32 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // under "More modules". Advanced mode is unchanged, and so is Simple mode
   // for a profile without a workspace.
   const workspace = useCompanyWorkspace();
-  const workspaceActive = workspace !== null && !isAdvanced;
+  const { data: deployment } = useDeploymentWorkspace();
+  const toggleDeploymentScreen = useToggleDeploymentScreen();
+  const isPmSupervision = workspace?.presetKey === PM_SUPERVISION_PROFILE;
+  const workspaceActive = workspace !== null && (isPmSupervision || !isAdvanced);
+  const enabledExtraScreenSet = useMemo(
+    () =>
+      new Set(
+        (deployment?.enabled_extra_screens ?? []).map((s) =>
+          s.trim().toLowerCase().replace(/-/g, '_').replace(/^oe_/, ''),
+        ),
+      ),
+    [deployment?.enabled_extra_screens],
+  );
+  const extraDeploymentItems = useMemo(
+    () =>
+      isPmSupervision
+        ? resolveExtraDeploymentItems(deployment?.enabled_extra_screens ?? [], ROUTE_BACKEND_MODULE)
+        : [],
+    [isPmSupervision, deployment?.enabled_extra_screens],
+  );
   const workspaceItems = useMemo(
-    () => (workspaceActive && workspace ? resolveWorkspace(workspace) : []),
-    [workspaceActive, workspace],
+    () =>
+      workspaceActive && workspace
+        ? [...resolveWorkspace(workspace), ...extraDeploymentItems]
+        : [],
+    [workspaceActive, workspace, extraDeploymentItems],
   );
   const workspaceRoutes = useMemo(
     () => new Set(workspaceItems.map((item) => item.to)),
@@ -613,7 +649,35 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   }, []);
   const isRTL = useIsRTL();
   const userRole = useAuthStore((s) => s.userRole);
+  const isAdmin = userRole === 'admin';
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  const handleToggleFirmScreen = useCallback(
+    (screenKey: string, nextEnabled: boolean) => {
+      toggleDeploymentScreen.mutate(
+        { screenKey, enabled: nextEnabled },
+        {
+          onSuccess: () => {
+            addToast({
+              type: 'info',
+              title: nextEnabled
+                ? t('pm.sidebar.screen_enabled_toast', { defaultValue: 'Screen enabled for all users' })
+                : t('pm.sidebar.screen_disabled_toast', { defaultValue: 'Screen hidden for staff' }),
+            });
+          },
+          onError: () => {
+            addToast({
+              type: 'error',
+              title: t('pm.sidebar.screen_toggle_failed', {
+                defaultValue: 'Could not update workspace screen',
+              }),
+            });
+          },
+        },
+      );
+    },
+    [toggleDeploymentScreen, addToast, t],
+  );
 
   // Backend module enabled-state. The System Modules tab disables/enables
   // server-side plugins; without this, a backend-disabled module's sidebar
@@ -815,7 +879,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     onClick: enterEditMode,
   };
   const adminGridWithEdit: AdminGridItem[] = useMemo(() => {
-    if (editMode) return visibleAdminGridItems;
+    if (editMode || (isPmSupervision && !isAdmin)) return visibleAdminGridItems;
     const aboutIdx = visibleAdminGridItems.findIndex((item) => item.to === '/about');
     if (aboutIdx === -1) return [...visibleAdminGridItems, editMenuGridItem];
     return [
@@ -824,7 +888,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       ...visibleAdminGridItems.slice(aboutIdx),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editMode, visibleAdminGridItems, enterEditMode]);
+  }, [editMode, isPmSupervision, isAdmin, visibleAdminGridItems, enterEditMode]);
 
   // Module counter shown at the foot of the nav (before the "Add module"
   // tile): how many module rows are visible in the menu right now versus how
@@ -1014,7 +1078,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     .map((route) => PINNABLE_ITEMS[route])
     .filter((item): item is NavItem => Boolean(item))
     .filter((item) => !isRouteBackendDisabled(item.to))
-    .filter((item) => editMode || !hiddenModules.includes(item.to));
+    .filter((item) => editMode || !hiddenModules.includes(item.to))
+    .filter((item) => !isPmSupervision || workspaceRoutes.has(item.to));
 
   // Pick a single winning route for highlighting. Without this, both
   // `/bim` (parent) and `/bim/rules` (child) would render as "active"
@@ -1036,6 +1101,9 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // open. We only ever expand (never collapse) here, so the user's manual
   // collapse of OTHER groups — and the persisted localStorage state — is
   // left untouched.
+  // Under pm_supervision, "More modules" is shown only to administrators.
+  const canSeeMoreModules = workspaceActive && (!isPmSupervision || isAdmin);
+
   useEffect(() => {
     if (!activeRoute) return;
     const groupId = GROUP_ID_BY_ROUTE[activeRoute];
@@ -1043,8 +1111,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     setCollapsed((prev) => (prev[groupId] ? { ...prev, [groupId]: false } : prev));
     // A screen reached from search or a link that lives under "More modules"
     // opens it, for the same reason: the user sees where they are.
-    if (workspaceActive && !workspaceRoutes.has(activeRoute)) setMoreOpen(true);
-  }, [activeRoute, workspaceActive, workspaceRoutes]);
+    if (canSeeMoreModules && !workspaceRoutes.has(activeRoute)) setMoreOpen(true);
+  }, [activeRoute, canSeeMoreModules, workspaceRoutes]);
 
   // ── Project focus (in-place) ────────────────────────────────────────
   // When the active project has a setup profile with focus mode ON, the
@@ -1144,19 +1212,23 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         passesRowGates(item) &&
         (!item.advancedOnly || showAdvancedRows) &&
         !workspaceRoutes.has(item.to) &&
+        (!isPmSupervision || !PM_SUPERVISION_COVERED_ROUTES.has(item.to)) &&
         // Edit menu lists every row, so one left out here can still be found.
         (editMode || !notForProfile.has(item.to)),
     );
   };
 
-  const visibleWorkspaceItems = workspaceItems.filter(passesRowGates);
+  // Under pm_supervision, always show the 13 canonical items plus any extra
+  // screens the admin explicitly switched on for the firm.
+  const visibleWorkspaceItems = isPmSupervision
+    ? workspaceItems
+    : workspaceItems.filter(passesRowGates);
 
   // The Learn card (cases and regional packs) is drawn apart from the group loop, at
-  // the very top of the menu, whatever the mode; see `LearnSection`. Its rows
-  // pass the same gates as any group's, and hiding it goes through
-  // `hiddenGroups`, so it also counts toward the "{N} hidden" chip.
+  // the very top of the menu, whatever the mode; see `LearnSection`. Under
+  // pm_supervision it is hidden so staff see strictly the 13 workspace items.
   const learnGroup = navGroups.find((group) => group.id === LEARN_GROUP_ID);
-  const learnItems = learnGroup ? visibleGroupItems(learnGroup) : [];
+  const learnItems = !isPmSupervision && learnGroup ? visibleGroupItems(learnGroup) : [];
   const learnLabel = learnGroup
     ? t(learnGroup.labelKey, { defaultValue: learnGroup.defaultLabel ?? learnGroup.id })
     : '';
@@ -1211,6 +1283,18 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     // the faded rows read as broken or disabled rather than as a
     // hint. Project focus still annotates needed rows with a
     // sequence number and keeps them compact.
+    const firmScreenKey =
+      isPmSupervision && isAdmin && !PM_SUPERVISION_COVERED_ROUTES.has(item.to)
+        ? screenKeyForNavItem(item, ROUTE_BACKEND_MODULE)
+        : null;
+    const firmToggle = firmScreenKey
+      ? {
+          screenKey: firmScreenKey,
+          enabled: enabledExtraScreenSet.has(firmScreenKey),
+          onToggle: () =>
+            handleToggleFirmScreen(firmScreenKey, !enabledExtraScreenSet.has(firmScreenKey)),
+        }
+      : undefined;
     return (
       <li
         key={item.to}
@@ -1225,13 +1309,14 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           seq={seq}
           compact={notNeeded}
           isPinned={pinned.includes(item.to)}
-          onTogglePin={togglePin}
+          onTogglePin={isPmSupervision ? undefined : togglePin}
           activeRoute={activeRoute}
           iconified={iconified}
           editMode={editMode}
           isItemHidden={editingHidden.includes(item.to)}
           onToggleHidden={toggleItemHidden}
           onRowMenu={openRowMenu}
+          firmToggle={firmToggle}
         />
       </li>
     );
@@ -1521,7 +1606,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             menu to Advanced was the other way to offer the rest, and it is
             the worse one for somebody new: the workspace would drown in the
             full catalogue and the way back is a setting they have not met. */}
-        {workspaceActive && moreCount > 0 && (
+        {canSeeMoreModules && moreCount > 0 && (
           <div className={clsx('mt-3', iconified ? 'flex justify-center' : '')}>
             <button
               type="button"
@@ -1565,7 +1650,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             reordering. Each row is only annotated: needed → sequence
             number; not needed → smaller + greyed; unconstrained → as
             default. Focus OFF / no profile → every row is default. */}
-        {(!workspaceActive || moreExpanded) && loopGroups.map((group) => {
+        {(!workspaceActive || (canSeeMoreModules && moreExpanded)) && loopGroups.map((group) => {
           const visibleItems = visibleGroupItems(group);
 
           // Skip group if no visible items. In normal mode this means
@@ -1619,7 +1704,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
              pinned bar directly beneath the "Edit menu" tile below (see the
              admin grid), so the user always finds them without scrolling to
              the end of the module list. */}
-        {!iconified && !editMode && hiddenRowCount + hiddenGroups.length > 0 && (
+        {(!isPmSupervision || isAdmin) && !iconified && !editMode && hiddenRowCount + hiddenGroups.length > 0 && (
           <div className="pt-3 pb-1 px-3">
             <button
               type="button"
@@ -1643,6 +1728,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
              offers in total. Updates automatically as modules are enabled /
              disabled or hidden / shown. Iconified mode shows a compact
              "shown/total" so the number is never lost. */}
+        {(!isPmSupervision || isAdmin) && (
+        <>
         <div className={clsx('pt-2 pb-0.5', iconified ? 'px-1' : 'px-3')}>
           <div
             className={clsx(
@@ -1791,6 +1878,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               )}
             </button>
           </div>
+        )}
+        </>
         )}
       </nav>
 
@@ -2423,6 +2512,7 @@ function SidebarItem({
   isItemHidden,
   onToggleHidden,
   onRowMenu,
+  firmToggle,
 }: {
   item: NavItem;
   label: string;
@@ -2442,6 +2532,12 @@ function SidebarItem({
   onToggleHidden?: (route: string) => void;
   /** Right-click (or the context-menu key): offer to change this row's icon. */
   onRowMenu?: (target: IconTarget, x: number, y: number) => void;
+  /** Admin-only firm-wide toggle for hidden screens under `pm_supervision`. */
+  firmToggle?: {
+    screenKey: string;
+    enabled: boolean;
+    onToggle: () => void;
+  };
 }) {
   const { t } = useTranslation();
   const Icon = useMenuIcon(item.to, item.icon);
@@ -2682,7 +2778,40 @@ function SidebarItem({
             the trailing slot becomes a persistent Eye/EyeOff toggle so
             they can hide/show every item in one click. Normal mode
             falls back to the pin button. */}
-        {editMode && onToggleHidden ? (
+        {firmToggle ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              firmToggle.onToggle();
+            }}
+            data-testid={`pm-toggle-screen-${firmToggle.screenKey}`}
+            aria-pressed={firmToggle.enabled}
+            aria-label={
+              firmToggle.enabled
+                ? t('pm.sidebar.disable_for_firm', { defaultValue: 'Hide from firm' })
+                : t('pm.sidebar.enable_for_firm', { defaultValue: 'Enable for firm' })
+            }
+            title={
+              firmToggle.enabled
+                ? t('pm.sidebar.disable_for_firm', { defaultValue: 'Hide from firm' })
+                : t('pm.sidebar.enable_for_firm', { defaultValue: 'Enable for firm' })
+            }
+            className={clsx(
+              'ms-1 flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors',
+              firmToggle.enabled
+                ? 'bg-oe-blue/15 text-oe-blue hover:bg-oe-blue/25'
+                : 'text-content-quaternary hover:bg-oe-blue/10 hover:text-oe-blue',
+            )}
+          >
+            {firmToggle.enabled ? (
+              <EyeOff size={11} strokeWidth={2} />
+            ) : (
+              <Eye size={11} strokeWidth={2} />
+            )}
+          </button>
+        ) : editMode && onToggleHidden ? (
           <button
             type="button"
             onClick={handleHiddenClick}

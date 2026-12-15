@@ -18,6 +18,7 @@
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button, EmptyState, RecoveryCard } from '@/shared/ui';
+import { isForbiddenError } from '@/shared/ui/RecoveryCard';
 import { fmtList } from '@/shared/lib/formatters';
 import { failedBoqListProjectIds } from './api';
 
@@ -35,6 +36,17 @@ export function BOQListLoadError({ error, projects, onRetry }: BOQListLoadErrorP
   const failed = failedBoqListProjectIds(error);
 
   if (failed.length === 0) {
+    if (isForbiddenError(error)) {
+      return (
+        <RecoveryCard
+          error={error}
+          forbiddenTitle={t('pm.no_access.title', { defaultValue: 'No access' })}
+          forbiddenDescription={t('pm.no_access.boq_desc', {
+            defaultValue: 'You do not have permission to view BOQ and financial data for this project.',
+          })}
+        />
+      );
+    }
     return <RecoveryCard error={error} onRetry={onRetry} />;
   }
 

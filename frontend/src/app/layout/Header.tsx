@@ -328,6 +328,15 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Project handbook': 'projectHandbook.title',
   'Teams and Visibility': 'teams.title',
   'Permits': 'permits.ui.title',
+  // PM Control supervision workspace (T03b)
+  'PM Search': 'pm.nav.search',
+  'PM Budget': 'pm.nav.budget',
+  'PM Contracts & Payments': 'pm.nav.contracts',
+  'Drawings & Models': 'pm.nav.drawings',
+  'Supervision': 'pm.nav.supervision',
+  'Schedule & Planning': 'pm.nav.schedule',
+  'Photos & Diary': 'pm.nav.site_diary',
+  'To Check': 'pm.nav.review',
 };
 
 /**

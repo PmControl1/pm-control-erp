@@ -100,6 +100,9 @@ import {
   PackageCheck,
   ScanEye,
   AlarmClock,
+  Search,
+  PiggyBank,
+  CheckCircle2,
   type LucideIcon,
 } from 'lucide-react';
 import { getIconOverride } from './menuIcons';
@@ -281,6 +284,15 @@ const EXTRA_ROUTE_ICONS: Record<string, LucideIcon> = {
   '/esg': Leaf,
   // ── Gap features ──────────────────────────────────────────────────
   '/forms': ClipboardList,
+  // ── PM Control supervision workspace ──────────────────────────────
+  '/pm-search': Search,
+  '/pm-budget': PiggyBank,
+  '/pm-contracts': FileSignature,
+  '/drawings': Layers,
+  '/supervision': ClipboardCheck,
+  '/planning': CalendarDays,
+  '/site-diary': Camera,
+  '/pm-review': CheckCircle2,
   // ── Footer CTA ────────────────────────────────────────────────────
   '/modules/developer-guide': Plus,
 };

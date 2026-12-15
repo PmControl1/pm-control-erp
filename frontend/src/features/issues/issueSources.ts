@@ -22,11 +22,19 @@ import type { PunchItem } from '../punchlist/api';
 import type { NCR } from '../ncr/api';
 import type { ClashIssue } from '../clash/api';
 import type { NeighbourIssue } from '../site-logistics/api';
+import type { Inspection } from '../inspections/api';
+import type { SupervisionVisit } from '../site-supervision/api';
 
 /* --- Public types --------------------------------------------------------- */
 
 /** The issue-owning modules the hub unions. */
 export type IssueSource = 'markup' | 'punch' | 'ncr' | 'bcf' | 'clash' | 'neighbour';
+
+/** Additional open-item sources surfaced in the PM Supervision hub tab. */
+export type ExtraSupervisionSource = 'inspection' | 'supervision';
+
+/** Complete set of sources rendered by the Issues Hub. */
+export type AllIssueSource = IssueSource | ExtraSupervisionSource;
 
 /** Every source status collapses into one of these four lifecycle buckets. */
 export type IssueStatusBucket = 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -41,7 +49,7 @@ export interface UnifiedIssue {
   /** The owning module's own id for the item (used to build the deep link). */
   rawId: string;
   /** Which module this issue was raised in. */
-  source: IssueSource;
+  source: AllIssueSource;
   /** Best-effort human title. Never empty (falls back to a derived label). */
   title: string;
   /** Normalized lifecycle bucket. */
@@ -352,6 +360,88 @@ export function mapBcfTopic(raw: unknown): UnifiedIssue | null {
     // BCF issue exchange lives on the clash page.
     deepLink: '/clash',
   };
+}
+
+const INSPECTION_BUCKET: Record<string, IssueStatusBucket | undefined> = {
+  scheduled: 'open',
+  in_progress: 'in_progress',
+  failed: 'open',
+  // completed, cancelled -> terminal
+};
+
+const SUPERVISION_VISIT_BUCKET: Record<string, IssueStatusBucket | undefined> = {
+  planned: 'open',
+  conducted: 'in_progress',
+  // reported -> terminal
+};
+
+/**
+ * Open or failed quality inspection. Completed and cancelled inspections are
+ * terminal and dropped from the open-items list.
+ */
+export function mapInspection(ins: Inspection): UnifiedIssue | null {
+  const bucket = INSPECTION_BUCKET[ins.status];
+  if (!bucket) return null;
+  const title =
+    strOrNull(ins.title) ?? strOrNull(ins.inspection_number) ?? 'Inspection';
+  return {
+    id: `inspection:${ins.id}`,
+    rawId: ins.id,
+    source: 'inspection',
+    title,
+    status: bucket,
+    rawStatus: ins.status,
+    priority: ins.status === 'failed' || ins.result === 'fail' ? 'high' : 'medium',
+    assignee: strOrNull(ins.inspector),
+    dueDate: strOrNull(ins.date),
+    createdAt: strOrNull(ins.created_at),
+    deepLink: `/supervision?tab=inspections&highlight=${encodeURIComponent(ins.id)}`,
+  };
+}
+
+/**
+ * Planned or conducted site-supervision visit that has not been reported yet.
+ * Reported visits are terminal and dropped from the open-items list.
+ */
+export function mapSupervisionVisit(visit: SupervisionVisit): UnifiedIssue | null {
+  const bucket = SUPERVISION_VISIT_BUCKET[visit.status];
+  if (!bucket) return null;
+  const summary = strOrNull(visit.summary);
+  const discipline = strOrNull(visit.discipline);
+  const title = summary ?? (discipline ? `Supervision visit: ${discipline}` : 'Supervision visit');
+  return {
+    id: `supervision:${visit.id}`,
+    rawId: visit.id,
+    source: 'supervision',
+    title,
+    status: bucket,
+    rawStatus: visit.status,
+    priority: 'medium',
+    assignee: strOrNull(visit.visitor),
+    dueDate: strOrNull(visit.planned_date),
+    createdAt: strOrNull(visit.created_at),
+    deepLink: `/supervision?tab=visits&highlight=${encodeURIComponent(visit.id)}`,
+  };
+}
+
+/**
+ * Rewrite an issue's deep-link for ``pm_supervision`` so clicking a row opens
+ * the corresponding Надзор tab rather than leaving the consolidated workspace
+ * (and never targets a hidden screen).
+ */
+export function supervisionDeepLink(issue: UnifiedIssue): string {
+  switch (issue.source) {
+    case 'punch':
+      return `/supervision?tab=punchlist&highlight=${encodeURIComponent(issue.rawId)}`;
+    case 'ncr':
+      return `/supervision?tab=ncr&highlight=${encodeURIComponent(issue.rawId)}`;
+    case 'inspection':
+      return `/supervision?tab=inspections&highlight=${encodeURIComponent(issue.rawId)}`;
+    case 'supervision':
+      return `/supervision?tab=visits&highlight=${encodeURIComponent(issue.rawId)}`;
+    default:
+      return issue.deepLink;
+  }
 }
 
 /* --- Batch helper --------------------------------------------------------- */
