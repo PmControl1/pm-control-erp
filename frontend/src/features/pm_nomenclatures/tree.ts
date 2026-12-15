@@ -4,6 +4,7 @@
  * Pure tree helpers for the firm activity catalogue.
  */
 
+import { fmtList } from '@/shared/lib/formatters';
 import type { PMActivity } from './api';
 
 export interface ActivityTreeNode {
@@ -180,10 +181,10 @@ export function formatReplacedBy(
   byId: ReadonlyMap<string, PMActivity>,
 ): string {
   if (!replacedBy || replacedBy.length === 0) return '';
-  return replacedBy
-    .map((id) => {
+  return fmtList(
+    replacedBy.map((id) => {
       const target = byId.get(id);
       return target ? `${target.code} (${target.name})` : id;
-    })
-    .join(', ');
+    }),
+  );
 }

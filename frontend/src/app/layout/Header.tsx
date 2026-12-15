@@ -199,7 +199,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Module': 'modules.module_title',
   'E-invoice Clearance': 'nav.einvoice_clearance',
   'Settings': 'nav.settings',
-  'Nomenclatures': 'settings.tab_nomenclatures',
+  'Nomenclatures': 'pm.nomenclatures.title',
   'About': 'nav.about',
   'Not Found': 'error.not_found',
 

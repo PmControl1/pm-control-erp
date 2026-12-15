@@ -60812,6 +60812,7 @@ const resource = {
     "pm.sidebar.screen_toggle_failed": "Arbeitsbereich-Ansicht konnte nicht geändert werden",
     "pm.no_access.title": "Kein Zugriff",
     "pm.no_access.boq_desc": "Sie haben keine Berechtigung, Leistungsverzeichnis und Finanzdaten für dieses Projekt einzusehen.",
+    "pm.nomenclatures.title": "Nomenklaturen",
   }
 } as { translation: Record<string, string> };
 
