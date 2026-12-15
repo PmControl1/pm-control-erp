@@ -51,7 +51,7 @@ Each contract or award has a **certification mode**:
 - Activity totals are sums over commitments:
   - **Committed** = sum of `V` over contracts and awards.
   - **Certified, invoiced and paid** are the sums of the amounts allocated to the activity.
-  - **Unpaid, advance outstanding and retention** are computed per commitment first (6.2), then distributed to its activities: unpaid and retention in proportion to each activity's share of the commitment's certified amount; advance outstanding in proportion to each activity's share of the commitment's paid amount. Activity figures therefore always add up to the commitment's, and nothing nets across commitments (R14). *This distribution is the default pending the director's confirmation (open decision D1 in [BUILD_PLAN.md](BUILD_PLAN.md)); implement it behind one function so it can change in one place.*
+  - **Unpaid, advance outstanding and retention** are computed per commitment first (6.2), then distributed to its activities: unpaid and retention in proportion to each activity's share of the commitment's certified amount; advance outstanding in proportion to each activity's share of the commitment's paid amount. Activity figures therefore always add up to the commitment's, and nothing nets across commitments (R14). *This distribution is the default pending the director's confirmation (open decision D1 in [OVERVIEW.md](OVERVIEW.md)); implement it behind one function so it can change in one place.*
 - Then, per activity:
   - **Budget** `B` = sum of the approved budget version's lines for the activity.
   - **Forecast at completion** = sum of commitment forecasts + typed estimates for work not yet contracted.

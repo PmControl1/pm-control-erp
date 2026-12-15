@@ -2,7 +2,7 @@
 
 Plan v2.2 · 14 December 2026 · work branch `lab` · baseline commit `8d29f02`
 
-**Every task reads this file first.** Then read your task's file in [`tasks/`](tasks/), and the shared files its header lists: [`budget-rules.md`](budget-rules.md) and [`evaluation.md`](evaluation.md). Do not read the other task files. [`BUILD_PLAN.md`](BUILD_PLAN.md) is the owner's overview; you do not need it.
+**Every task reads this file first.** Then read your task's file in [`tasks/`](tasks/), and the shared files its header lists: [`budget-rules.md`](budget-rules.md) and [`evaluation.md`](evaluation.md). Do not read the other task files. [`OVERVIEW.md`](OVERVIEW.md) is the owner's overview; you do not need it.
 
 Line numbers refer to commit `8d29f02`. If they have drifted, find the code by the symbol names given.
 
