@@ -14,7 +14,9 @@ What lives here:
   that fails its schema becomes a :class:`BedrockError` that stops the step.
   Nothing here retries with another model or another provider;
 * usage: every call logs its tokens and estimated cost with its job and
-  document, and adds them to any :func:`track_usage` tally that is open.
+  document, and adds them to any :func:`track_usage` tally that is open;
+* the deployment's model-call switch (``MODEL_CALLS_ENABLED``, T01): when a
+  server such as staging turns it off, no Bedrock request is built.
 
 Credentials come only from the server, through the AWS SDK's default chain:
 environment variables, the shared config files, or the instance or task role.
@@ -44,6 +46,7 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.config import _find_env_file
+from app.core.outbound import ensure_model_calls_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -821,8 +824,11 @@ async def converse(
         document_id: Document the call is about, for the usage log.
 
     Raises:
+        ModelCallsDisabledError: When MODEL_CALLS_ENABLED is false (staging,
+            T01): checked before anything is built, so nothing leaves the server.
         BedrockError: For every failure. None of them is retried on another model.
     """
+    ensure_model_calls_enabled()
     model_id = resolve_model(model)
     request = build_request(
         model=model_id, system=system, messages=messages, max_tokens=max_tokens, tools=tools, tool_choice=tool_choice

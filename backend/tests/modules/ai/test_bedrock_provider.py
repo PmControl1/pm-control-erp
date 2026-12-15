@@ -27,6 +27,8 @@ from botocore.stub import ANY, Stubber
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+import app.core.outbound as outbound
+from app.core.outbound import ModelCallsDisabledError
 from app.modules.ai import ai_client, bedrock, workspace
 from app.modules.ai.ai_client import call_ai, call_ai_tools, resolve_provider_and_key, resolve_provider_key_model
 
@@ -670,6 +672,69 @@ def test_recovery_is_never_allowed_for_bedrock_or_pm_jobs() -> None:
     assert not ai_client.model_recovery_allowed("bedrock", None)
     assert not ai_client.model_recovery_allowed("openrouter", "pm.ask")
     assert ai_client.model_recovery_allowed("openrouter", None)
+
+
+# ── The staging switch (T01): MODEL_CALLS_ENABLED=false sends nothing ───────
+
+
+def _model_calls(monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
+    """Set MODEL_CALLS_ENABLED for ``app.core.outbound``, as T01's own tests do."""
+    stub = SimpleNamespace(model_calls_enabled=enabled, connector_sync_enabled=True)
+    monkeypatch.setattr(outbound, "get_settings", lambda: stub)
+
+
+async def _every_bedrock_path() -> None:
+    await call_ai(provider="bedrock", api_key="", system="", prompt="Документ")
+    await call_ai_tools("bedrock", "", "", "", [{"role": "user", "content": "?"}], [])
+    await bedrock.pm_text("pm.ask", "", "Въпрос")
+    await bedrock.pm_structured("pm.input", "", "Фактура", FORM)
+    await bedrock.pm_tools(
+        "pm.ask", "", [bedrock.user_message("Намери.")], [bedrock.tool_spec("t", {"type": "object"})]
+    )
+
+
+async def test_a_server_with_model_calls_off_sends_nothing_to_bedrock(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _Recording(reply({"text": "never"}))
+    monkeypatch.setattr(bedrock, "_new_client", lambda *args: fake)
+    _model_calls(monkeypatch, enabled=False)
+    calls = [
+        call_ai(provider="bedrock", api_key="", system="", prompt="Документ"),
+        call_ai_tools("bedrock", "", "", "", [{"role": "user", "content": "?"}], []),
+        bedrock.pm_text("pm.ask", "", "Въпрос"),
+        bedrock.pm_structured("pm.input", "", "Фактура", FORM),
+        bedrock.pm_tools("pm.ask", "", [bedrock.user_message("Намери.")], [bedrock.tool_spec("t", {"type": "object"})]),
+    ]
+    for call in calls:
+        with pytest.raises(ModelCallsDisabledError, match="MODEL_CALLS_ENABLED=false"):
+            await call
+    assert fake.models == []
+
+
+async def test_the_same_calls_reach_bedrock_when_model_calls_are_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Control: with the switch on, every path above does reach the (faked) client."""
+    form = {"contragent": "Строител ООД", "amount": 1, "currency": "BGN"}
+    answers = iter(
+        [
+            reply({"text": "ok"}),
+            reply({"text": "ok"}),
+            reply({"text": "ok"}),
+            reply({"toolUse": {"toolUseId": "t1", "name": "submit_form", "input": form}}, stop="tool_use"),
+            reply({"text": "ok"}),
+        ]
+    )
+
+    class _Answering:
+        models: list[str] = []
+
+        def converse(self, **request: Any) -> dict[str, Any]:
+            self.models.append(request["modelId"])
+            return next(answers)
+
+    fake = _Answering()
+    monkeypatch.setattr(bedrock, "_new_client", lambda *args: fake)
+    _model_calls(monkeypatch, enabled=True)
+    await _every_bedrock_path()
+    assert fake.models == [OPUS] * 5
 
 
 # ── Per-job models: Opus 5.5 by default, overridable per job ─────────────────
