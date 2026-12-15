@@ -21,6 +21,7 @@ Hard rule R2: nothing in ``pm_cost`` calls ``finance`` posting or writes to any
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -397,7 +398,45 @@ class MemberFinancialsService:
             )
 
 
-# ── T04a: Catalogues & EIK index service ────────────────────────────────────
+# ── T04b: Tab-separated activity paste parser ───────────────────────────────
+
+
+def parse_activity_paste_text(text: str, *, has_header: bool = False) -> list[dict[str, Any]]:
+    """Parse tab-separated activity text (2 or 3 columns: code, name, optional parent code).
+
+    Blank lines are ignored. Malformed lines (fewer than 2 or more than 3
+    non-empty columns) are preserved with flags so the preview holds them for
+    correction rather than silently dropping them.
+    """
+    rows: list[dict[str, Any]] = []
+    skipped_header = False
+    for line_num, raw_line in enumerate(text.splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        if has_header and not skipped_header:
+            skipped_header = True
+            continue
+        parts = [cell.strip() for cell in raw_line.split("\t")]
+        # Spreadsheets often copy trailing empty tabs; ignore empty cells past col 3.
+        while len(parts) > 3 and parts[-1] == "":
+            parts.pop()
+        code = parts[0] if len(parts) >= 1 else ""
+        name = parts[1] if len(parts) >= 2 else ""
+        parent_code = parts[2] if len(parts) >= 3 and parts[2] != "" else None
+        rows.append(
+            {
+                "row_index": line_num,
+                "code": code,
+                "name": name,
+                "parent_code": parent_code,
+                "too_few_columns": len(parts) < 2,
+                "too_many_columns": len(parts) > 3,
+            }
+        )
+    return rows
+
+
+# ── T04a/T04b: Catalogues & EIK index service ───────────────────────────────
 
 
 class CostCatalogueService:
@@ -470,6 +509,278 @@ class CostCatalogueService:
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
+    async def reorder_activities(self, ordered_ids: Sequence[uuid.UUID]) -> list[PMActivity]:
+        try:
+            return await self.activities.reorder(ordered_ids)
+        except LookupError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    async def preview_activity_paste(
+        self,
+        *,
+        text: str | None = None,
+        rows: Sequence[Mapping[str, Any]] | None = None,
+        has_header: bool = False,
+    ) -> dict[str, Any]:
+        """Validate a pasted activity catalogue without saving.
+
+        Flags codes duplicated within the pasted text, codes clashing with an
+        active saved activity, unknown parent codes, parent cycles, and blank or
+        malformed columns. Every row is returned and held for correction; no row
+        is dropped.
+        """
+        if (text is None) == (rows is None):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Specify exactly one of text or rows",
+            )
+
+        if text is not None:
+            parsed = parse_activity_paste_text(text, has_header=has_header)
+        else:
+            parsed = []
+            for idx, item in enumerate(rows or (), start=1):
+                raw_parent = item.get("parent_code")
+                p_clean = str(raw_parent).strip() if raw_parent is not None else ""
+                parsed.append(
+                    {
+                        "row_index": int(item["row_index"]) if item.get("row_index") is not None else idx,
+                        "code": str(item.get("code") or "").strip(),
+                        "name": str(item.get("name") or "").strip(),
+                        "parent_code": p_clean or None,
+                        "too_few_columns": False,
+                        "too_many_columns": False,
+                    }
+                )
+
+        active_rows = await self.activities.list_all(active_only=True)
+        active_by_code: dict[str, PMActivity] = {row.code: row for row in active_rows}
+        active_by_id: dict[uuid.UUID, PMActivity] = {row.id: row for row in active_rows}
+
+        code_counts = Counter(item["code"] for item in parsed if item["code"])
+        duplicate_codes = {code for code, count in code_counts.items() if count > 1}
+        pasted_parent_by_code: dict[str, str | None] = {
+            item["code"]: item["parent_code"] for item in parsed if item["code"] and item["code"] not in duplicate_codes
+        }
+
+        def _has_cycle(start_code: str) -> bool:
+            seen: set[str] = {start_code}
+            cur = pasted_parent_by_code.get(start_code)
+            while cur is not None:
+                if cur in seen:
+                    return True
+                seen.add(cur)
+                if cur in pasted_parent_by_code:
+                    cur = pasted_parent_by_code[cur]
+                else:
+                    return False
+            return False
+
+        def _compute_depth(code: str, parent_code: str | None) -> int:
+            if not parent_code:
+                return 0
+            depth = 0
+            seen_codes: set[str] = {code} if code else set()
+            cur_code: str | None = parent_code
+            while cur_code is not None:
+                if cur_code in seen_codes:
+                    return 0
+                seen_codes.add(cur_code)
+                if cur_code in pasted_parent_by_code:
+                    depth += 1
+                    cur_code = pasted_parent_by_code[cur_code]
+                elif cur_code in active_by_code:
+                    depth += 1
+                    cur_id = active_by_code[cur_code].parent_id
+                    seen_ids: set[uuid.UUID] = {active_by_code[cur_code].id}
+                    while cur_id is not None and cur_id not in seen_ids:
+                        seen_ids.add(cur_id)
+                        parent_obj = active_by_id.get(cur_id)
+                        if parent_obj is None:
+                            break
+                        depth += 1
+                        cur_id = parent_obj.parent_id
+                    break
+                else:
+                    return 0
+            return depth
+
+        preview_rows: list[dict[str, Any]] = []
+        valid_count = 0
+        error_count = 0
+        for item in parsed:
+            code = item["code"]
+            name = item["name"]
+            parent_code = item["parent_code"]
+            issues: list[dict[str, Any]] = []
+
+            if item["too_few_columns"]:
+                issues.append(
+                    {
+                        "kind": "invalid_columns",
+                        "message": "Expected 2 or 3 tab-separated columns (code, name, optional parent code)",
+                        "related_code": None,
+                    }
+                )
+            if item["too_many_columns"]:
+                issues.append(
+                    {
+                        "kind": "invalid_columns",
+                        "message": "Too many tab-separated columns; expected 2 or 3",
+                        "related_code": None,
+                    }
+                )
+            if not code:
+                issues.append(
+                    {
+                        "kind": "blank_code",
+                        "message": "Activity code is required",
+                        "related_code": None,
+                    }
+                )
+            if not name:
+                issues.append(
+                    {
+                        "kind": "blank_name",
+                        "message": "Activity name is required",
+                        "related_code": None,
+                    }
+                )
+            if code and code in duplicate_codes:
+                issues.append(
+                    {
+                        "kind": "duplicate_in_paste",
+                        "message": f"Duplicate activity code in pasted text: {code}",
+                        "related_code": code,
+                    }
+                )
+            if code and code in active_by_code:
+                issues.append(
+                    {
+                        "kind": "exists_active",
+                        "message": f"Active activity code already exists: {code}",
+                        "related_code": code,
+                    }
+                )
+            if parent_code is not None:
+                if code and parent_code == code:
+                    issues.append(
+                        {
+                            "kind": "parent_cycle",
+                            "message": f"Activity {code} cannot be its own parent",
+                            "related_code": parent_code,
+                        }
+                    )
+                elif parent_code in duplicate_codes:
+                    issues.append(
+                        {
+                            "kind": "parent_has_error",
+                            "message": f"Parent code {parent_code} is duplicated in pasted text",
+                            "related_code": parent_code,
+                        }
+                    )
+                elif parent_code not in pasted_parent_by_code and parent_code not in active_by_code:
+                    issues.append(
+                        {
+                            "kind": "unknown_parent",
+                            "message": f"Unknown parent code: {parent_code}",
+                            "related_code": parent_code,
+                        }
+                    )
+                elif code and code not in duplicate_codes and _has_cycle(code):
+                    issues.append(
+                        {
+                            "kind": "parent_cycle",
+                            "message": f"Circular parent hierarchy involving {code}",
+                            "related_code": parent_code,
+                        }
+                    )
+
+            is_valid = len(issues) == 0
+            if is_valid:
+                valid_count += 1
+            else:
+                error_count += 1
+
+            preview_rows.append(
+                {
+                    "row_index": item["row_index"],
+                    "code": code,
+                    "name": name,
+                    "parent_code": parent_code,
+                    "depth": _compute_depth(code, parent_code),
+                    "valid": is_valid,
+                    "issues": issues,
+                }
+            )
+
+        return {
+            "rows": preview_rows,
+            "total_rows": len(preview_rows),
+            "valid_count": valid_count,
+            "error_count": error_count,
+            "can_commit": len(preview_rows) > 0 and error_count == 0,
+        }
+
+    async def commit_activity_paste(
+        self,
+        *,
+        text: str | None = None,
+        rows: Sequence[Mapping[str, Any]] | None = None,
+        has_header: bool = False,
+    ) -> list[PMActivity]:
+        """Validate and commit a pasted activity tree atomically.
+
+        Refuses with HTTP 422 if any row has validation issues so duplicates and
+        unknown parents are held for correction and never dropped.
+        """
+        preview = await self.preview_activity_paste(text=text, rows=rows, has_header=has_header)
+        if preview["total_rows"] == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"message": "No activity rows to import", "error_count": 0, "rows": []},
+            )
+        if preview["error_count"] > 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "message": (
+                        f"Cannot commit pasted activities: {preview['error_count']} row(s) held for correction"
+                    ),
+                    "error_count": preview["error_count"],
+                    "rows": preview["rows"],
+                },
+            )
+
+        active_rows = await self.activities.list_all(active_only=True)
+        active_by_code: dict[str, PMActivity] = {row.code: row for row in active_rows}
+
+        # Topological ordering: parents before children while preserving pasted order among siblings.
+        resolved_codes: set[str] = set(active_by_code.keys())
+        remaining = list(preview["rows"])
+        ordered: list[dict[str, Any]] = []
+        while remaining:
+            next_remaining: list[dict[str, Any]] = []
+            progressed = False
+            for row in remaining:
+                p_code = row["parent_code"]
+                if p_code is None or p_code in resolved_codes:
+                    ordered.append(row)
+                    resolved_codes.add(row["code"])
+                    progressed = True
+                else:
+                    next_remaining.append(row)
+            if not progressed:  # pragma: no cover - cycles/unknowns already blocked above
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Unresolvable parent hierarchy in pasted activities",
+                )
+            remaining = next_remaining
+
+        return await self.activities.bulk_create_tree(ordered, existing_active_by_code=active_by_code)
+
     async def ensure_default_area_kinds(self) -> list[PMAreaKind]:
         return await self.area_kinds.ensure_defaults()
 
@@ -496,6 +807,9 @@ class CostCatalogueService:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     async def list_area_kinds(self, *, active_only: bool = False) -> list[PMAreaKind]:
+        """List firm area kinds, seeding the 8 defaults idempotently if the table is empty."""
+        if not await self.area_kinds.has_any():
+            await self.area_kinds.ensure_defaults()
         return await self.area_kinds.list_all(active_only=active_only)
 
     async def update_area_kind(self, area_kind_id: uuid.UUID, **fields: Any) -> PMAreaKind:
@@ -505,6 +819,14 @@ class CostCatalogueService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    async def reorder_area_kinds(self, ordered_ids: Sequence[uuid.UUID]) -> list[PMAreaKind]:
+        try:
+            return await self.area_kinds.reorder(ordered_ids)
+        except LookupError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     async def register_contragent_eik(self, *, raw_eik: str, contact_id: uuid.UUID) -> PMContragentEIK:
         contact = await self.session.get(Contact, contact_id)
@@ -654,6 +976,16 @@ class BudgetVersionService:
         if version is None or version.project_id != project_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Budget version not found")
         return await self.budgets.list_lines(version_id)
+
+    async def list_lines_with_activity(
+        self,
+        project_id: uuid.UUID,
+        version_id: uuid.UUID,
+    ) -> list[tuple[PMBudgetLine, PMActivity]]:
+        version = await self.budgets.get_version(version_id)
+        if version is None or version.project_id != project_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Budget version not found")
+        return await self.budgets.list_lines_with_activity(version_id)
 
     async def set_contingency(
         self,
@@ -950,6 +1282,7 @@ __all__ = [
     "can_see_financials",
     "derive_payment_net_and_vat",
     "financials_project_ids",
+    "parse_activity_paste_text",
     "require_financials",
     "resolve_line_basis_quantity",
     "resolve_version_rzp_area",

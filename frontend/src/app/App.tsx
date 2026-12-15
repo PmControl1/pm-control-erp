@@ -195,6 +195,12 @@ const PMPlanningPage = lazy(() =>
 const PMSiteDiaryPage = lazy(() =>
   import('@/features/pm_workspace/PMSiteDiaryPage').then((m) => ({ default: m.PMSiteDiaryPage }))
 );
+// PM Control Nomenclatures settings screen (T04b)
+const PMNomenclaturesPage = lazy(() =>
+  import('@/features/pm_nomenclatures/PMNomenclaturesPage').then((m) => ({
+    default: m.PMNomenclaturesPage,
+  }))
+);
 const BcfPage = lazy(() => import('@/features/bcf/BcfPage').then((m) => ({ default: m.BcfPage })));
 const ModelReviewPage = lazy(() =>
   import('@/features/bim/ModelReviewPage').then((m) => ({ default: m.ModelReviewPage }))
@@ -1602,6 +1608,7 @@ export default function App() {
 
         <Route path="/setup/databases" element={<P title="Databases & Resources"><DatabaseSetupPage /></P>} />
         <Route path="/settings" element={<P title="Settings"><SettingsPage /></P>} />
+        <Route path="/settings/nomenclatures" element={<P title="Nomenclatures"><PMNomenclaturesPage /></P>} />
         <Route path="/integrations" element={<P title="Integrations"><IntegrationsPage /></P>} />
         <Route path="/jobs" element={<P title="Background Jobs"><JobsPage /></P>} />
         <Route path="/workflows" element={<P title="Approval Workflows"><WorkflowsPage /></P>} />

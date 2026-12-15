@@ -7,13 +7,17 @@ Mounted by ModuleLoader at ``/api/v1/pm-cost`` (and legacy ``/api/v1/pm_cost``):
         PUT    /projects/{project_id}/financials/{user_id}
         DELETE /projects/{project_id}/financials/{user_id}
 
-    Firm catalogues & contragent EIK index (T04a):
+    Firm catalogues & contragent EIK index (T04a/T04b):
         GET    /activities/
         POST   /activities/                          (admin)
+        POST   /activities/paste/preview             (admin)
+        POST   /activities/paste/commit              (admin)
+        POST   /activities/reorder                   (admin)
         PATCH  /activities/{activity_id}             (admin)
         POST   /activities/{activity_id}/split       (admin)
         GET    /area-kinds/
         POST   /area-kinds/                          (admin)
+        POST   /area-kinds/reorder                   (admin)
         PATCH  /area-kinds/{area_kind_id}            (admin)
         POST   /contragent-eiks/                     (admin)
         GET    /contragent-eiks/resolve?eik=...
@@ -53,12 +57,17 @@ from app.modules.pm_cost.repository import _UNSET
 from app.modules.pm_cost.schemas import (
     ActivityCreate,
     ActivityListResponse,
+    ActivityPasteCommitResponse,
+    ActivityPastePreviewResponse,
+    ActivityPasteRequest,
     ActivityRename,
+    ActivityReorderRequest,
     ActivityResponse,
     ActivitySplitRequest,
     ActivitySplitResponse,
     AreaKindCreate,
     AreaKindListResponse,
+    AreaKindReorderRequest,
     AreaKindResponse,
     AreaKindUpdate,
     BudgetLineCreate,
@@ -228,6 +237,62 @@ async def create_activity(
     return ActivityResponse.model_validate(row)
 
 
+@router.post(
+    "/activities/paste/preview",
+    response_model=ActivityPastePreviewResponse,
+    summary="Preview and validate a tab-separated activity catalogue paste",
+    dependencies=[Depends(RequireRole("admin"))],
+)
+async def preview_activity_paste(
+    body: ActivityPasteRequest,
+    session: SessionDep,
+) -> ActivityPastePreviewResponse:
+    """Parse and validate pasted TSV activities without saving (admin only)."""
+    result = await CostCatalogueService(session).preview_activity_paste(
+        text=body.text,
+        rows=[r.model_dump() for r in body.rows] if body.rows is not None else None,
+        has_header=body.has_header,
+    )
+    return ActivityPastePreviewResponse.model_validate(result)
+
+
+@router.post(
+    "/activities/paste/commit",
+    response_model=ActivityPasteCommitResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Commit a validated tab-separated activity catalogue paste",
+    dependencies=[Depends(RequireRole("admin"))],
+)
+async def commit_activity_paste(
+    body: ActivityPasteRequest,
+    session: SessionDep,
+) -> ActivityPasteCommitResponse:
+    """Create the validated activity tree atomically; refuses if any row has errors (admin only)."""
+    created = await CostCatalogueService(session).commit_activity_paste(
+        text=body.text,
+        rows=[r.model_dump() for r in body.rows] if body.rows is not None else None,
+        has_header=body.has_header,
+    )
+    items = [ActivityResponse.model_validate(r) for r in created]
+    return ActivityPasteCommitResponse(items=items, total=len(items))
+
+
+@router.post(
+    "/activities/reorder",
+    response_model=ActivityListResponse,
+    summary="Reorder firm-wide cost activities",
+    dependencies=[Depends(RequireRole("admin"))],
+)
+async def reorder_activities(
+    body: ActivityReorderRequest,
+    session: SessionDep,
+) -> ActivityListResponse:
+    """Assign sequential sort orders to the given activity IDs (admin only)."""
+    rows = await CostCatalogueService(session).reorder_activities(body.ordered_ids)
+    items = [ActivityResponse.model_validate(r) for r in rows]
+    return ActivityListResponse(items=items, total=len(items))
+
+
 @router.patch(
     "/activities/{activity_id}",
     response_model=ActivityResponse,
@@ -311,6 +376,22 @@ async def create_area_kind(
         is_default_rzp=body.is_default_rzp,
     )
     return AreaKindResponse.model_validate(row)
+
+
+@router.post(
+    "/area-kinds/reorder",
+    response_model=AreaKindListResponse,
+    summary="Reorder firm-wide area kinds",
+    dependencies=[Depends(RequireRole("admin"))],
+)
+async def reorder_area_kinds(
+    body: AreaKindReorderRequest,
+    session: SessionDep,
+) -> AreaKindListResponse:
+    """Assign sequential sort orders to the given area kind IDs (admin only)."""
+    rows = await CostCatalogueService(session).reorder_area_kinds(body.ordered_ids)
+    items = [AreaKindResponse.model_validate(r) for r in rows]
+    return AreaKindListResponse(items=items, total=len(items))
 
 
 @router.patch(
@@ -579,8 +660,13 @@ async def list_budget_lines(
     session: SessionDep,
 ) -> BudgetLineListResponse:
     await _require_project_financials(project_id, payload, session)
-    rows = await BudgetVersionService(session).list_lines(project_id, version_id)
-    items = [BudgetLineResponse.model_validate(r) for r in rows]
+    rows = await BudgetVersionService(session).list_lines_with_activity(project_id, version_id)
+    items = [
+        BudgetLineResponse.model_validate(line).model_copy(
+            update={"activity_code": activity.code, "activity_name": activity.name}
+        )
+        for line, activity in rows
+    ]
     return BudgetLineListResponse(items=items, total=len(items))
 
 
