@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 """Every route the app can serve has to be carried by the proxy allowlist.
 
+In this repository (PM Control) the proxy that matters is the one it deploys:
+``deploy/pmpm/Caddyfile``. With no ``--caddyfile``, the routes are compared
+against that file. While it forwards every path to the app, as it does today,
+there is no allowlist that could drift, and the check says so and passes. If
+an ``@apparoute`` allowlist is ever added to it, every route is compared
+against that allowlist. A Caddyfile whose split this script cannot read, for
+example one with a static file fallback or proxying scoped to some paths,
+fails instead of passing on a guess. The text below describes the upstream
+project's public origin; its committed mirror is still compared with
+``--mirror``, and ``--caddyfile``, ``--write-mirror`` and ``--compare-mirror``
+work as described.
+
 The public origin serves two things from one hostname: the static marketing
 site and the single-page application. Caddy decides which one a URL belongs to
 from a single allowlist of top-level path segments, the ``path_regexp``
@@ -78,6 +90,19 @@ MIRROR = REPO_ROOT / "scripts" / "app_route_allowlist.txt"
 # one and never reaches path_regexp.
 ALLOWLIST_RE = re.compile(r"@apparoute[\s\S]{0,4000}?path_regexp\s+\^/\(([^)]+)\)\(/\|\$\)")
 
+#: The proxy PM Control deploys (deploy/pmpm/docker-compose.yml, service
+#: caddy). The default comparison reads this file, not the upstream mirror.
+DEPLOYED_CADDYFILE = REPO_ROOT / "deploy" / "pmpm" / "Caddyfile"
+
+# Comments, then the three shapes that decide whether every path reaches the
+# app: a static fallback (some paths answer from disk), a directive scoped by a
+# path or a named matcher (some paths go elsewhere), and an unscoped
+# reverse_proxy (every remaining path goes to the app).
+_CADDY_COMMENT_RE = re.compile(r"(?m)(^|\s)#.*$")
+_STATIC_FALLBACK_RE = re.compile(r"(?m)^\s*(?:file_server|try_files|root)\b")
+_SCOPED_RE = re.compile(r"(?m)^\s*(?:handle|handle_path|route|reverse_proxy|redir|respond|rewrite|error)\s+[@/]")
+_PROXY_ALL_RE = re.compile(r"(?m)^\s*reverse_proxy(?:\s+\*)?\s+[^@/*\s{][^\s{]*")
+
 MIRROR_HEADER = """\
 # Top-level path segments the production reverse proxy forwards to the app.
 #
@@ -127,6 +152,37 @@ def read_caddy_allowlist(path: Path) -> set[str]:
         )
         raise SystemExit(2)
     return segments
+
+
+def deployed_proxy(path: Path) -> set[str] | None:
+    """How the deployed proxy splits paths between the app and anything else.
+
+    Returns the ``@apparoute`` allowlist when the Caddyfile has one, or None
+    when it forwards every path to the app. Exits with 2 when it can tell
+    neither, so an unreadable proxy never passes.
+    """
+    try:
+        src = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print(f"cannot read the deployed Caddyfile: {path}", file=sys.stderr)
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2) from exc
+    if ALLOWLIST_RE.search(src):
+        return read_caddy_allowlist(path)
+    code = _CADDY_COMMENT_RE.sub(r"\1", src)
+    if _STATIC_FALLBACK_RE.search(code) or _SCOPED_RE.search(code) or not _PROXY_ALL_RE.search(code):
+        print(
+            f"{path} has no @apparoute allowlist, and it does not simply forward every path to the app "
+            "(a static fallback, a scoped directive, or no unscoped reverse_proxy).",
+            file=sys.stderr,
+        )
+        print(
+            "Add an @apparoute path_regexp allowlist so the routes can be compared, or keep the proxy "
+            "forwarding every path.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    return None
 
 
 def read_mirror(path: Path) -> set[str]:
@@ -238,6 +294,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="only compare the committed mirror against --caddyfile, ignore the routes",
     )
+    parser.add_argument(
+        "--mirror",
+        action="store_true",
+        help="compare the routes against the committed upstream mirror instead of deploy/pmpm/Caddyfile",
+    )
     args = parser.parse_args(argv)
 
     if (args.write_mirror or args.compare_mirror) and not args.caddyfile:
@@ -333,10 +394,23 @@ def main(argv: list[str] | None = None) -> int:
         source = Path(args.caddyfile).resolve()
         allowed = read_caddy_allowlist(source)
         origin = f"Caddyfile {source}"
-    else:
+    elif args.mirror:
         source = MIRROR
         allowed = read_mirror(MIRROR)
         origin = f"committed mirror {MIRROR}"
+    else:
+        source = DEPLOYED_CADDYFILE
+        deployed = deployed_proxy(DEPLOYED_CADDYFILE)
+        if deployed is None:
+            wanted, _served, _unallowlistable = route_segments(table)
+            print(f"allowlist source       : {DEPLOYED_CADDYFILE} forwards every path to the app")
+            print(f"segments routes need   : {len(wanted)}")
+            print("")
+            print("OK: the deployed proxy has no path allowlist, so every route the app serves reaches the app.")
+            print("The upstream mirror (scripts/app_route_allowlist.txt) is compared only with --mirror.")
+            return 0
+        allowed = deployed
+        origin = f"deployed Caddyfile {DEPLOYED_CADDYFILE}"
 
     wanted, served_elsewhere, unallowlistable = route_segments(table)
     print(f"allowlist source       : {origin}")
@@ -377,16 +451,22 @@ def main(argv: list[str] | None = None) -> int:
             for route in sorted(wanted[segment]):
                 print(f"      declared by {route}", file=sys.stderr)
         print("", file=sys.stderr)
-        print(
-            "Add them to the @apparoute path_regexp alternation in the live Caddyfile, validate, "
-            "reload, then re-extract the mirror with --write-mirror.",
-            file=sys.stderr,
-        )
+        if source == DEPLOYED_CADDYFILE:
+            print(
+                f"Add them to the @apparoute path_regexp alternation in {DEPLOYED_CADDYFILE}.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "Add them to the @apparoute path_regexp alternation in the live Caddyfile, validate, "
+                "reload, then re-extract the mirror with --write-mirror.",
+                file=sys.stderr,
+            )
         return 1
 
     print("")
     print("OK: every top-level segment the app router serves is carried by the allowlist.")
-    if not args.caddyfile:
+    if args.mirror:
         print("This compared against the committed mirror, not the live host. The mirror can be")
         print("stale; --compare-mirror --caddyfile <live file> is what checks that.")
     return 0
