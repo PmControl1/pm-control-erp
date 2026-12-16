@@ -13,6 +13,7 @@ import { EInvoiceSettings } from './EInvoiceSettings';
 import { ModulesSettings } from './ModulesSettings';
 import { SettingsTeamPanel } from './SettingsTeamPanel';
 import { CompanyDocumentsSettings } from './CompanyDocumentsSettings';
+import { PMNomenclaturesPage } from '@/features/pm_nomenclatures/PMNomenclaturesPage';
 import { WebhookLeads } from './WebhookLeads';
 import { DesktopServerCard } from './DesktopServerCard';
 import { TextSizeSetting } from './TextSizeSetting';
@@ -56,6 +57,7 @@ import {
   Users,
   ScrollText,
   Building2,
+  ListTree,
 } from 'lucide-react';
 import { Card, CardHeader, CardContent, CardFooter, Button, Badge, InfoHint, Skeleton, Breadcrumb, DismissibleInfo, IntroRichText, ConfirmDialog, ModuleGuideButton, CountryFlag } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -1425,7 +1427,7 @@ function DemoLoginAdminRow() {
 
 // ── Tab definitions ──────────────────────────────────────────────────────────
 
-type SettingsTab = 'general' | 'dashboard' | 'team' | 'company' | 'account' | 'regional' | 'einvoice' | 'converters' | 'ai' | 'security' | 'integrations' | 'modules' | 'governance' | 'audit' | 'advanced';
+type SettingsTab = 'general' | 'dashboard' | 'team' | 'company' | 'nomenclatures' | 'account' | 'regional' | 'einvoice' | 'converters' | 'ai' | 'security' | 'integrations' | 'modules' | 'governance' | 'audit' | 'advanced';
 
 interface TabDef {
   id: SettingsTab;
@@ -1459,6 +1461,9 @@ const TABS: readonly TabDef[] = [
   // Company & documents - logos and the letterhead printed on exported
   // documents. Visible to everyone; the panel is read-only below admin.
   { id: 'company',      labelKey: 'settings.tab_company',      defaultLabel: 'Company & documents', icon: Building2, descKey: 'settings.tab_company_desc', descDefault: 'Logos, letterhead, and how printed documents look' },
+  // Nomenclatures - firm activity catalogue and area kinds (T04b).
+  // Visible to everyone; editing is restricted to administrators.
+  { id: 'nomenclatures', labelKey: 'settings.tab_nomenclatures', defaultLabel: 'Nomenclatures', icon: ListTree, descKey: 'settings.tab_nomenclatures_desc', descDefault: 'Firm activity catalogue and area kinds' },
   { id: 'regional',     labelKey: 'settings.tab_regional',     defaultLabel: 'Regional',     icon: Globe,    descKey: 'settings.tab_regional_desc',     descDefault: 'Language, timezone, and formats' },
   { id: 'einvoice',     labelKey: 'settings.tab_einvoice',     defaultLabel: 'E-invoice',    icon: ReceiptText, descKey: 'settings.tab_einvoice_desc',  descDefault: 'Seller identity and bank account for electronic invoices' },
   { id: 'converters',   labelKey: 'settings.tab_converters',   defaultLabel: 'Converters',  icon: Layers,   descKey: TEST_BUILD ? 'settings.converter_versions' : 'settings.tab_converters_desc',   descDefault: 'Installed and available versions' },
@@ -2053,6 +2058,9 @@ export function SettingsPage() {
 
           {/* ── COMPANY & DOCUMENTS ──────────────────────────────── */}
           {activeTab === 'company' && <CompanyDocumentsSettings />}
+
+          {/* ── NOMENCLATURES (T04b) ─────────────────────────────── */}
+          {activeTab === 'nomenclatures' && <PMNomenclaturesPage embedded />}
 
           {/* ── REGIONAL ─────────────────────────────────────────── */}
           {activeTab === 'regional' && (

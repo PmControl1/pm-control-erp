@@ -146,6 +146,90 @@ class ActivitySplitResponse(BaseModel):
     created: list[ActivityResponse]
 
 
+ActivityPasteIssueKind = Literal[
+    "blank_code",
+    "blank_name",
+    "invalid_columns",
+    "duplicate_in_paste",
+    "exists_active",
+    "unknown_parent",
+    "parent_cycle",
+    "parent_has_error",
+]
+
+
+class ActivityPasteRowInput(BaseModel):
+    """Structured row input for previewing or committing pasted activities."""
+
+    row_index: int | None = None
+    code: str = ""
+    name: str = ""
+    parent_code: str | None = None
+
+
+class ActivityPasteIssue(BaseModel):
+    """A single validation finding on a pasted activity row."""
+
+    kind: ActivityPasteIssueKind
+    message: str
+    related_code: str | None = None
+
+
+class ActivityPastePreviewRow(BaseModel):
+    """One row returned by the paste preview (held for correction if invalid, never dropped)."""
+
+    row_index: int
+    code: str
+    name: str
+    parent_code: str | None = None
+    depth: int = 0
+    valid: bool
+    issues: list[ActivityPasteIssue] = Field(default_factory=list)
+
+
+class ActivityPasteRequest(BaseModel):
+    """Tab-separated text or edited preview rows to validate or commit."""
+
+    text: str | None = None
+    rows: list[ActivityPasteRowInput] | None = None
+    has_header: bool = False
+
+    @model_validator(mode="after")
+    def _validate_input_mode(self) -> ActivityPasteRequest:
+        if (self.text is None) == (self.rows is None):
+            raise ValueError("Specify exactly one of text or rows")
+        return self
+
+
+class ActivityPastePreviewResponse(BaseModel):
+    """Preview of a pasted activity catalogue with all rows and validation flags."""
+
+    rows: list[ActivityPastePreviewRow]
+    total_rows: int
+    valid_count: int
+    error_count: int
+    can_commit: bool
+
+
+class ActivityPasteCommitResponse(BaseModel):
+    """Activities created by committing a validated paste batch."""
+
+    items: list[ActivityResponse]
+    total: int
+
+
+class ActivityReorderRequest(BaseModel):
+    """New display order for a list of activities (typically siblings under one parent)."""
+
+    ordered_ids: list[uuid.UUID] = Field(..., min_length=1)
+
+
+class AreaKindReorderRequest(BaseModel):
+    """New display order for firm-wide area kinds."""
+
+    ordered_ids: list[uuid.UUID] = Field(..., min_length=1)
+
+
 class AreaKindCreate(BaseModel):
     """Create a firm-wide area kind."""
 
@@ -385,6 +469,8 @@ class BudgetLineResponse(BaseModel):
     id: uuid.UUID
     version_id: uuid.UUID
     activity_id: uuid.UUID
+    activity_code: str | None = None
+    activity_name: str | None = None
     label: str
     sort_order: int
     basis_type: BudgetLineBasisType

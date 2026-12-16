@@ -12,7 +12,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.party_identifiers.bg import check_eik
@@ -366,8 +367,91 @@ class ActivityRepository:
         )
         return list((await self.session.execute(stmt)).scalars().all())
 
+    async def is_referenced(self, activity_id: uuid.UUID) -> bool:
+        """Return True iff any cost record or child activity points at *activity_id*."""
+        checks = (
+            select(PMBudgetLine.id).where(PMBudgetLine.activity_id == activity_id).limit(1),
+            select(PMAllocation.id).where(PMAllocation.activity_id == activity_id).limit(1),
+            select(PMEstimate.id).where(PMEstimate.activity_id == activity_id).limit(1),
+            select(PMCodeNote.id).where(PMCodeNote.activity_id == activity_id).limit(1),
+            select(PMReferenceRate.id).where(PMReferenceRate.activity_id == activity_id).limit(1),
+            select(PMActivity.id).where(PMActivity.parent_id == activity_id).limit(1),
+        )
+        for stmt in checks:
+            if (await self.session.execute(stmt)).scalar_one_or_none() is not None:
+                return True
+        return False
+
+    async def reorder(self, ordered_ids: Sequence[uuid.UUID]) -> list[PMActivity]:
+        """Assign sequential ``sort_order`` values (10, 20, ...) to *ordered_ids*."""
+        unique_ids = list(dict.fromkeys(ordered_ids))
+        if len(unique_ids) != len(ordered_ids):
+            raise ValueError("Duplicate activity IDs in reorder list")
+        stmt = select(PMActivity).where(PMActivity.id.in_(unique_ids))
+        by_id = {row.id: row for row in (await self.session.execute(stmt)).scalars().all()}
+        missing = [str(uid) for uid in unique_ids if uid not in by_id]
+        if missing:
+            raise LookupError(f"Activity not found: {', '.join(missing)}")
+        ordered: list[PMActivity] = []
+        for idx, uid in enumerate(unique_ids):
+            row = by_id[uid]
+            row.sort_order = (idx + 1) * 10
+            ordered.append(row)
+        await self.session.flush()
+        return ordered
+
+    async def bulk_create_tree(
+        self,
+        items: Sequence[Mapping[str, Any]],
+        *,
+        existing_active_by_code: Mapping[str, PMActivity],
+    ) -> list[PMActivity]:
+        """Insert a validated, topologically-ordered list of activities.
+
+        Each item must provide ``code``, ``name``, and optional ``parent_code``
+        (referencing either an already-active DB row or an earlier item in *items*).
+        Assigns ``sort_order`` in steps of 10 per parent, continuing after any
+        existing siblings.
+        """
+        max_stmt = select(PMActivity.parent_id, func.max(PMActivity.sort_order)).group_by(PMActivity.parent_id)
+        next_order_by_parent: dict[uuid.UUID | None, int] = {}
+        for existing_parent_id, max_sort in (await self.session.execute(max_stmt)).all():
+            next_order_by_parent[existing_parent_id] = (int(max_sort) if max_sort is not None else 0) + 10
+
+        resolved_by_code: dict[str, PMActivity] = dict(existing_active_by_code)
+        created: list[PMActivity] = []
+        for item in items:
+            code = str(item["code"]).strip()
+            name = str(item["name"]).strip()
+            parent_code = item.get("parent_code")
+            parent_id: uuid.UUID | None = None
+            if parent_code is not None:
+                parent_row = resolved_by_code.get(str(parent_code))
+                if parent_row is None:
+                    raise LookupError(f"Unknown parent activity code: {parent_code!r}")
+                parent_id = parent_row.id
+
+            sort_order = next_order_by_parent.get(parent_id, 10)
+            next_order_by_parent[parent_id] = sort_order + 10
+
+            row = PMActivity(
+                code=code,
+                name=name,
+                parent_id=parent_id,
+                sort_order=sort_order,
+                is_active=True,
+                replaced_by=None,
+            )
+            self.session.add(row)
+            await self.session.flush()
+            resolved_by_code[code] = row
+            created.append(row)
+        return created
+
     async def delete(self, activity_id: uuid.UUID) -> bool:
-        """Delete an unreferenced activity row."""
+        """Delete an unreferenced activity row; refuses if any record uses it."""
+        if await self.is_referenced(activity_id):
+            raise ValueError("Cannot hard-delete an activity that is referenced by records; deactivate it instead")
         result = await self.session.execute(delete(PMActivity).where(PMActivity.id == activity_id))
         return bool(getattr(result, "rowcount", 0))
 
@@ -378,26 +462,28 @@ class AreaKindRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def has_any(self) -> bool:
+        """Return True iff at least one ``pm_area_kind`` row exists (active or inactive)."""
+        stmt = select(PMAreaKind.id).limit(1)
+        return (await self.session.execute(stmt)).scalar_one_or_none() is not None
+
     async def ensure_defaults(self) -> list[PMAreaKind]:
-        """Idempotently seed the canonical firm area kinds if absent."""
-        existing = {row.code: row for row in await self.list_all()}
-        created_any = False
-        for item in DEFAULT_AREA_KINDS:
-            code = str(item["code"])
-            if code in existing:
-                continue
-            row = PMAreaKind(
-                code=code,
-                name=str(item["name"]),
-                name_en=str(item["name_en"]) if item.get("name_en") else None,
-                sort_order=int(str(item["sort_order"])),
-                is_active=True,
-                is_default_rzp=bool(item["is_default_rzp"]),
-            )
-            self.session.add(row)
-            created_any = True
-        if created_any:
-            await self.session.flush()
+        """Idempotently seed the canonical firm area kinds (race-safe on PostgreSQL)."""
+        values = [
+            {
+                "id": uuid.uuid4(),
+                "code": str(item["code"]),
+                "name": str(item["name"]),
+                "name_en": str(item["name_en"]) if item.get("name_en") else None,
+                "sort_order": int(str(item["sort_order"])),
+                "is_active": True,
+                "is_default_rzp": bool(item["is_default_rzp"]),
+            }
+            for item in DEFAULT_AREA_KINDS
+        ]
+        stmt = pg_insert(PMAreaKind).values(values).on_conflict_do_nothing(index_elements=["code"])
+        await self.session.execute(stmt)
+        await self.session.flush()
         return await self.list_all()
 
     async def create(
@@ -500,7 +586,48 @@ class AreaKindRepository:
         await self.session.flush()
         return row
 
+    async def is_referenced(self, area_kind_id: uuid.UUID) -> bool:
+        """Return True iff any project/reference area, setting, or basis references *area_kind_id*."""
+        checks = (
+            select(PMProjectArea.id).where(PMProjectArea.area_kind_id == area_kind_id).limit(1),
+            select(PMReferenceArea.id).where(PMReferenceArea.area_kind_id == area_kind_id).limit(1),
+            select(PMProjectSettings.id).where(PMProjectSettings.rzp_area_kind_id == area_kind_id).limit(1),
+            select(PMReferenceProject.id).where(PMReferenceProject.rzp_area_kind_id == area_kind_id).limit(1),
+        )
+        for stmt in checks:
+            if (await self.session.execute(stmt)).scalar_one_or_none() is not None:
+                return True
+        kind_str = str(area_kind_id)
+        for ids_list in (await self.session.execute(select(PMBudgetLine.basis_area_kind_ids))).scalars().all():
+            if ids_list and kind_str in ids_list:
+                return True
+        for ids_list in (await self.session.execute(select(PMReferenceRate.basis_area_kind_ids))).scalars().all():
+            if ids_list and kind_str in ids_list:
+                return True
+        return False
+
+    async def reorder(self, ordered_ids: Sequence[uuid.UUID]) -> list[PMAreaKind]:
+        """Assign sequential ``sort_order`` values (10, 20, ...) to *ordered_ids*."""
+        unique_ids = list(dict.fromkeys(ordered_ids))
+        if len(unique_ids) != len(ordered_ids):
+            raise ValueError("Duplicate area kind IDs in reorder list")
+        stmt = select(PMAreaKind).where(PMAreaKind.id.in_(unique_ids))
+        by_id = {row.id: row for row in (await self.session.execute(stmt)).scalars().all()}
+        missing = [str(uid) for uid in unique_ids if uid not in by_id]
+        if missing:
+            raise LookupError(f"Area kind not found: {', '.join(missing)}")
+        ordered: list[PMAreaKind] = []
+        for idx, uid in enumerate(unique_ids):
+            row = by_id[uid]
+            row.sort_order = (idx + 1) * 10
+            ordered.append(row)
+        await self.session.flush()
+        return ordered
+
     async def delete(self, area_kind_id: uuid.UUID) -> bool:
+        """Delete an unreferenced area kind row; refuses if any record uses it."""
+        if await self.is_referenced(area_kind_id):
+            raise ValueError("Cannot hard-delete an area kind that is referenced by records; deactivate it instead")
         result = await self.session.execute(delete(PMAreaKind).where(PMAreaKind.id == area_kind_id))
         return bool(getattr(result, "rowcount", 0))
 
@@ -775,6 +902,23 @@ class BudgetRepository:
             stmt = stmt.where(PMBudgetLine.activity_id == activity_id)
         stmt = stmt.order_by(PMBudgetLine.sort_order, PMBudgetLine.created_at, PMBudgetLine.id)
         return list((await self.session.execute(stmt)).scalars().all())
+
+    async def list_lines_with_activity(
+        self,
+        version_id: uuid.UUID,
+        *,
+        activity_id: uuid.UUID | None = None,
+    ) -> list[tuple[PMBudgetLine, PMActivity]]:
+        """List budget lines joined with their live ``PMActivity`` row so renames show immediately."""
+        stmt = (
+            select(PMBudgetLine, PMActivity)
+            .join(PMActivity, PMBudgetLine.activity_id == PMActivity.id)
+            .where(PMBudgetLine.version_id == version_id)
+        )
+        if activity_id is not None:
+            stmt = stmt.where(PMBudgetLine.activity_id == activity_id)
+        stmt = stmt.order_by(PMBudgetLine.sort_order, PMBudgetLine.created_at, PMBudgetLine.id)
+        return [(line, activity) for line, activity in (await self.session.execute(stmt)).all()]
 
     async def update_line(
         self,
