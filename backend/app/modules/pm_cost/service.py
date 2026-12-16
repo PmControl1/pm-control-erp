@@ -23,9 +23,8 @@ from __future__ import annotations
 import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -35,13 +34,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.permissions import Role, _resolve_role
 from app.database import _utcnow
 from app.modules.contacts.models import Contact
+from app.modules.pm_cost.calc import (
+    ActInput,
+    ActivityInput,
+    AllocationInput,
+    AreaKindInput,
+    BudgetLineInput,
+    BudgetVersionInput,
+    CommitmentInput,
+    ContingencyInput,
+    EstimateInput,
+    InvoiceInput,
+    InvoiceSettlementShare,
+    PaymentDerivationError,
+    PaymentInput,
+    PortfolioCalculationResult,
+    ProjectAreaInput,
+    ProjectCalcInput,
+    ProjectCalculationResult,
+    SettlementInput,
+    VariationInput,
+    aggregate_portfolio,
+    derive_payment_net_and_vat,
+)
+from app.modules.pm_cost.calc import calculate_project as run_project_calculation
 from app.modules.pm_cost.models import (
+    PMAct,
     PMActivity,
     PMAreaKind,
     PMBudgetLine,
     PMBudgetVersion,
     PMContingency,
     PMContragentEIK,
+    PMInvoice,
     PMMemberFinancials,
     PMPayment,
     PMProjectArea,
@@ -66,84 +91,6 @@ from app.modules.pm_cost.repository import (
 from app.modules.projects.access import membership_exists, project_access
 from app.modules.projects.models import Project
 from app.modules.users.models import User
-
-_CENT = Decimal("0.01")
-_HUNDRED = Decimal("100")
-
-
-class PaymentDerivationError(ValueError):
-    """Raised when a payment's net and VAT cannot be derived per budget rules 6.1."""
-
-
-@dataclass(frozen=True)
-class InvoiceSettlementShare:
-    """Gross payment share applied to one invoice, with that invoice's net and VAT."""
-
-    settled_gross: Decimal
-    invoice_net: Decimal
-    invoice_vat: Decimal
-
-
-def derive_payment_net_and_vat(
-    *,
-    gross: Decimal,
-    vat_treatment: str | None,
-    typed_vat_rate: Decimal | None = None,
-    invoice_settlements: Sequence[InvoiceSettlementShare] = (),
-) -> tuple[Decimal, Decimal, str]:
-    """Derive ``(net, vat, effective_vat_treatment)`` for a gross bank payment.
-
-    Follows ``docs/pm-control/budget-rules.md`` section 6.1:
-    - Never assumes a VAT rate.
-    - ``net`` is rounded half-up to 2 decimal places when stored.
-    - ``vat = gross - net`` so ``net + vat == gross`` always holds.
-    - Raises :class:`PaymentDerivationError` whenever net cannot be derived.
-    """
-    gross_q = Decimal(str(gross)).quantize(_CENT, rounding=ROUND_HALF_UP)
-
-    if vat_treatment in ("no_vat", "reverse_charge"):
-        return gross_q, Decimal("0.00"), vat_treatment
-
-    if vat_treatment == "typed_rate":
-        if typed_vat_rate is None:
-            raise PaymentDerivationError("typed_vat_rate is required when vat_treatment is 'typed_rate'")
-        rate_dec = Decimal(str(typed_vat_rate))
-        if rate_dec < 0:
-            raise PaymentDerivationError("typed_vat_rate must be non-negative")
-        divisor = Decimal("1") + (rate_dec / _HUNDRED)
-        net = (gross_q / divisor).quantize(_CENT, rounding=ROUND_HALF_UP)
-        vat = gross_q - net
-        return net, vat, "typed_rate"
-
-    if vat_treatment in (None, "from_settlements"):
-        if not invoice_settlements:
-            raise PaymentDerivationError(
-                "Payment cannot be confirmed without invoice settlements or an explicit VAT treatment"
-            )
-        total_settled = sum(
-            (Decimal(str(share.settled_gross)) for share in invoice_settlements),
-            Decimal("0"),
-        ).quantize(_CENT, rounding=ROUND_HALF_UP)
-        if total_settled != gross_q:
-            raise PaymentDerivationError(
-                f"Invoice settlement total ({total_settled}) must equal payment gross ({gross_q})"
-            )
-
-        net_unrounded = Decimal("0")
-        for share in invoice_settlements:
-            settled = Decimal(str(share.settled_gross))
-            inv_net = Decimal(str(share.invoice_net))
-            inv_vat = Decimal(str(share.invoice_vat))
-            inv_gross = inv_net + inv_vat
-            if inv_gross == 0:
-                raise PaymentDerivationError("Cannot derive payment net from a zero-gross invoice")
-            net_unrounded += settled * inv_net / inv_gross
-
-        net = net_unrounded.quantize(_CENT, rounding=ROUND_HALF_UP)
-        vat = gross_q - net
-        return net, vat, "from_settlements"
-
-    raise PaymentDerivationError(f"Unsupported VAT treatment: {vat_treatment!r}")
 
 
 def resolve_line_basis_quantity(
@@ -1227,6 +1174,407 @@ class CommercialRecordsService:
         await self.session.flush()
         return payment
 
+    async def record_opening_position(
+        self,
+        *,
+        commitment_id: uuid.UUID,
+        as_of_date: date,
+        certified: Decimal,
+        paid: Decimal,
+        retention_held: Decimal = Decimal("0"),
+        project_id: uuid.UUID | None = None,
+    ) -> tuple[PMAct | None, PMInvoice | None, PMPayment | None]:
+        """Record an opening position on a running contract (budget-rules.md 6.2).
+
+        - Mode ``acts``: creates an opening confirmed ``PMAct`` with
+          ``cumulative_value=certified`` and ``retention=retention_held``.
+        - Mode ``invoices``: creates an opening confirmed ``PMInvoice`` with
+          ``net=certified``.
+        - Whenever ``paid != 0``, creates and confirms an opening ``PMPayment``
+          through :func:`derive_payment_net_and_vat`.
+        """
+        commitment = await self.repo.get_commitment(commitment_id)
+        if commitment is None or (project_id is not None and commitment.project_id != project_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commitment not found")
+
+        opening_act: PMAct | None = None
+        opening_invoice: PMInvoice | None = None
+        opening_payment: PMPayment | None = None
+
+        if commitment.certification_mode == "acts":
+            if certified != Decimal("0") or retention_held != Decimal("0"):
+                opening_act = await self.repo.create_act(
+                    commitment_id=commitment.id,
+                    act_date=as_of_date,
+                    cumulative_value=certified,
+                    number="OPENING",
+                    retention=retention_held,
+                    is_opening=True,
+                    status="confirmed",
+                )
+        elif commitment.certification_mode == "invoices":
+            if certified != Decimal("0"):
+                opening_invoice = await self.repo.create_invoice(
+                    project_id=commitment.project_id,
+                    commitment_id=commitment.id,
+                    invoice_date=as_of_date,
+                    net=certified,
+                    vat=Decimal("0"),
+                    number="OPENING",
+                    currency=commitment.currency,
+                    is_credit_note=certified < Decimal("0"),
+                    is_opening=True,
+                    status="confirmed",
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unsupported certification_mode: {commitment.certification_mode!r}",
+            )
+
+        if paid != Decimal("0"):
+            net, vat, treatment = derive_payment_net_and_vat(
+                gross=paid,
+                vat_treatment="no_vat",
+            )
+            opening_payment = await self.repo.create_payment(
+                project_id=commitment.project_id,
+                commitment_id=commitment.id,
+                contragent_id=commitment.contragent_id,
+                payment_date=as_of_date,
+                gross=net + vat,
+                net=net,
+                vat=vat,
+                vat_treatment=treatment,
+                currency=commitment.currency,
+                is_opening=True,
+                status="confirmed",
+            )
+
+        return opening_act, opening_invoice, opening_payment
+
+
+# ── T05: Budget calculation engine service ──────────────────────────────────
+
+
+class BudgetCalculationService:
+    """Load project rows from the database and run the pure ``calc.py`` engine.
+
+    Uses only portable SQLAlchemy queries (works in both SQLite and PostgreSQL
+    test lanes) and never writes to any ``finance`` table (R2).
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.activities = ActivityRepository(session)
+        self.area_kinds = AreaKindRepository(session)
+        self.areas = ProjectAreaRepository(session)
+        self.settings = ProjectSettingsRepository(session)
+        self.budgets = BudgetRepository(session)
+        self.commercial = CommercialRepository(session)
+
+    async def load_project_inputs(
+        self,
+        project_id: uuid.UUID,
+        *,
+        version_id: uuid.UUID | None = None,
+        planned_months: Sequence[str] | None = None,
+        as_of_date: date | None = None,
+    ) -> ProjectCalcInput:
+        """Load all rows required to calculate *project_id* in O(1) portable queries."""
+        project = await self.session.get(Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
+        proj_settings = await self.settings.get_for_project(project_id)
+        currency = (
+            proj_settings.currency
+            if proj_settings is not None and proj_settings.currency
+            else (getattr(project, "currency", None) or "EUR")
+        )
+
+        # Load ALL activities (active + inactive) so historical/split codes remain in totals.
+        activity_rows = await self.activities.list_all(active_only=False)
+        area_kind_rows = await self.area_kinds.list_all(active_only=False)
+        area_rows = await self.areas.list_for_project(project_id)
+
+        # Resolve target budget version: explicit version_id if supplied, else latest approved version.
+        chosen_version: PMBudgetVersion | None = None
+        if version_id is not None:
+            chosen_version = await self.budgets.get_version(version_id)
+            if chosen_version is None or chosen_version.project_id != project_id:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Budget version not found")
+        else:
+            approved_versions = await self.budgets.list_versions(project_id, status="approved")
+            if approved_versions:
+                chosen_version = approved_versions[-1]
+
+        budget_line_rows: list[PMBudgetLine] = []
+        contingency_row: PMContingency | None = None
+        if chosen_version is not None:
+            budget_line_rows = await self.budgets.list_lines(chosen_version.id)
+            contingency_row = await self.budgets.get_contingency(chosen_version.id)
+
+        commitment_rows = await self.commercial.list_commitments(project_id)
+        variation_rows = await self.commercial.list_variations_for_project(project_id)
+        act_rows = await self.commercial.list_acts_for_project(project_id)
+        invoice_rows = await self.commercial.list_invoices(project_id)
+        payment_rows = await self.commercial.list_payments(project_id)
+        settlement_rows = await self.commercial.list_settlements_for_project(project_id)
+        allocation_rows = await self.commercial.list_allocations_for_project(project_id)
+        estimate_rows = await self.commercial.list_estimates(project_id)
+
+        return ProjectCalcInput(
+            project_id=project_id,
+            project_currency=currency,
+            rzp_area_kind_id=proj_settings.rzp_area_kind_id if proj_settings is not None else None,
+            start_date=proj_settings.start_date if proj_settings is not None else None,
+            end_date=proj_settings.end_date if proj_settings is not None else None,
+            is_complete=bool(proj_settings.is_complete) if proj_settings is not None else False,
+            activities=tuple(
+                ActivityInput(
+                    id=a.id,
+                    code=a.code,
+                    name=a.name,
+                    parent_id=a.parent_id,
+                    sort_order=a.sort_order,
+                    is_active=a.is_active,
+                    replaced_by=tuple(a.replaced_by or ()),
+                )
+                for a in activity_rows
+            ),
+            area_kinds=tuple(
+                AreaKindInput(
+                    id=k.id,
+                    code=k.code,
+                    name=k.name,
+                    name_en=k.name_en,
+                    is_default_rzp=k.is_default_rzp,
+                    is_active=k.is_active,
+                )
+                for k in area_kind_rows
+            ),
+            project_areas=tuple(
+                ProjectAreaInput(
+                    id=ar.id,
+                    area_kind_id=ar.area_kind_id,
+                    area_m2=ar.area_m2,
+                    label=ar.label,
+                )
+                for ar in area_rows
+            ),
+            budget_version=(
+                BudgetVersionInput(
+                    id=chosen_version.id,
+                    project_id=chosen_version.project_id,
+                    name=chosen_version.name,
+                    kind=chosen_version.kind,
+                    status=chosen_version.status,
+                    rzp_area_at_approval=chosen_version.rzp_area_at_approval,
+                )
+                if chosen_version is not None
+                else None
+            ),
+            budget_lines=tuple(
+                BudgetLineInput(
+                    id=ln.id,
+                    version_id=ln.version_id,
+                    activity_id=ln.activity_id,
+                    label=ln.label,
+                    sort_order=ln.sort_order,
+                    basis_type=ln.basis_type,
+                    basis_area_kind_ids=tuple(uuid.UUID(str(raw)) for raw in (ln.basis_area_kind_ids or ())),
+                    basis_quantity=ln.basis_quantity,
+                    basis_unit=ln.basis_unit,
+                    basis_quantity_at_approval=ln.basis_quantity_at_approval,
+                    rate=ln.rate,
+                    typed_amount=ln.typed_amount,
+                    rate_source_type=ln.rate_source_type,
+                    rate_source_id=ln.rate_source_id,
+                    rate_source_label=ln.rate_source_label,
+                    source_rate=ln.source_rate,
+                    note=ln.note,
+                )
+                for ln in budget_line_rows
+            ),
+            contingency=(
+                ContingencyInput(
+                    version_id=contingency_row.version_id,
+                    percentage=contingency_row.percentage,
+                )
+                if contingency_row is not None
+                else None
+            ),
+            commitments=tuple(
+                CommitmentInput(
+                    id=c.id,
+                    kind=c.kind,
+                    certification_mode=c.certification_mode,
+                    number=c.number,
+                    commitment_date=c.commitment_date,
+                    contragent_id=c.contragent_id,
+                    value=c.value,
+                    currency=c.currency,
+                    supersedes_id=c.supersedes_id,
+                    status=c.status,
+                    payment_term_days=c.payment_term_days,
+                    description=c.description,
+                )
+                for c in commitment_rows
+            ),
+            variations=tuple(
+                VariationInput(
+                    id=v.id,
+                    commitment_id=v.commitment_id,
+                    amount=v.amount,
+                    number=v.number,
+                    status=v.status,
+                    include_in_forecast=v.include_in_forecast,
+                )
+                for v in variation_rows
+            ),
+            acts=tuple(
+                ActInput(
+                    id=a.id,
+                    commitment_id=a.commitment_id,
+                    act_date=a.act_date,
+                    cumulative_value=a.cumulative_value,
+                    number=a.number,
+                    retention=a.retention,
+                    advance_recovery=a.advance_recovery,
+                    is_opening=a.is_opening,
+                    status=a.status,
+                    created_at=a.created_at,
+                )
+                for a in act_rows
+            ),
+            invoices=tuple(
+                InvoiceInput(
+                    id=i.id,
+                    invoice_date=i.invoice_date,
+                    net=i.net,
+                    vat=i.vat,
+                    commitment_id=i.commitment_id,
+                    act_id=i.act_id,
+                    number=i.number,
+                    currency=i.currency,
+                    is_credit_note=i.is_credit_note,
+                    is_opening=i.is_opening,
+                    status=i.status,
+                )
+                for i in invoice_rows
+            ),
+            payments=tuple(
+                PaymentInput(
+                    id=p.id,
+                    payment_date=p.payment_date,
+                    gross=p.gross,
+                    net=p.net,
+                    vat=p.vat,
+                    commitment_id=p.commitment_id,
+                    contragent_id=p.contragent_id,
+                    vat_treatment=p.vat_treatment,
+                    typed_vat_rate=p.typed_vat_rate,
+                    currency=p.currency,
+                    is_advance=p.is_advance,
+                    is_opening=p.is_opening,
+                    status=p.status,
+                )
+                for p in payment_rows
+            ),
+            settlements=tuple(
+                SettlementInput(
+                    id=s.id,
+                    payment_id=s.payment_id,
+                    amount=s.amount,
+                    act_id=s.act_id,
+                    invoice_id=s.invoice_id,
+                )
+                for s in settlement_rows
+            ),
+            allocations=tuple(
+                AllocationInput(
+                    id=al.id,
+                    activity_id=al.activity_id,
+                    commitment_id=al.commitment_id,
+                    act_id=al.act_id,
+                    invoice_id=al.invoice_id,
+                    payment_id=al.payment_id,
+                    budget_line_id=al.budget_line_id,
+                    amount=al.amount,
+                    percentage=al.percentage,
+                )
+                for al in allocation_rows
+            ),
+            estimates=tuple(
+                EstimateInput(
+                    id=e.id,
+                    activity_id=e.activity_id,
+                    amount=e.amount,
+                    currency=e.currency,
+                    note=e.note,
+                    status="confirmed",
+                )
+                for e in estimate_rows
+            ),
+            planned_months=tuple(planned_months) if planned_months is not None else None,
+            as_of_date=as_of_date,
+        )
+
+    async def calculate_project(
+        self,
+        project_id: uuid.UUID,
+        *,
+        version_id: uuid.UUID | None = None,
+        planned_months: Sequence[str] | None = None,
+        as_of_date: date | None = None,
+    ) -> ProjectCalculationResult:
+        """Load project rows and return the full calculated budget, balances, rates, and cash flow."""
+        inputs = await self.load_project_inputs(
+            project_id,
+            version_id=version_id,
+            planned_months=planned_months,
+            as_of_date=as_of_date,
+        )
+        return run_project_calculation(inputs)
+
+    async def calculate_portfolio(
+        self,
+        user: Any,
+        *,
+        project_ids: Sequence[uuid.UUID] | None = None,
+        currency: str = "EUR",
+        planned_months: Sequence[str] | None = None,
+        as_of_date: date | None = None,
+    ) -> PortfolioCalculationResult:
+        """Compute portfolio totals and cash flow across projects where *user* may see financials (R7, 6.3)."""
+        allowed = await financials_project_ids(self.session, user)
+        if allowed is None:
+            # Admin: all live (non-archived) projects, optionally narrowed to project_ids.
+            stmt = select(Project.id).where(Project.status != "archived").order_by(Project.created_at, Project.id)
+            if project_ids is not None:
+                stmt = stmt.where(Project.id.in_(list(project_ids)))
+            target_ids = [
+                r if isinstance(r, uuid.UUID) else uuid.UUID(str(r))
+                for r in (await self.session.execute(stmt)).scalars().all()
+            ]
+        else:
+            if project_ids is not None:
+                target_ids = [pid for pid in project_ids if pid in allowed]
+            else:
+                target_ids = sorted(allowed, key=str)
+
+        project_results: list[ProjectCalculationResult] = []
+        for pid in target_ids:
+            project_results.append(
+                await self.calculate_project(
+                    pid,
+                    planned_months=planned_months,
+                    as_of_date=as_of_date,
+                )
+            )
+        return aggregate_portfolio(project_results, currency=currency)
+
 
 # ── T04a: Reference projects service ────────────────────────────────────────
 
@@ -1272,6 +1620,7 @@ class ReferenceProjectService:
 
 
 __all__ = [
+    "BudgetCalculationService",
     "BudgetVersionService",
     "CommercialRecordsService",
     "CostCatalogueService",

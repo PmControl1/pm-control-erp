@@ -468,21 +468,43 @@ class AreaKindRepository:
         return (await self.session.execute(stmt)).scalar_one_or_none() is not None
 
     async def ensure_defaults(self) -> list[PMAreaKind]:
-        """Idempotently seed the canonical firm area kinds (race-safe on PostgreSQL)."""
-        values = [
-            {
-                "id": uuid.uuid4(),
-                "code": str(item["code"]),
-                "name": str(item["name"]),
-                "name_en": str(item["name_en"]) if item.get("name_en") else None,
-                "sort_order": int(str(item["sort_order"])),
-                "is_active": True,
-                "is_default_rzp": bool(item["is_default_rzp"]),
-            }
-            for item in DEFAULT_AREA_KINDS
-        ]
-        stmt = pg_insert(PMAreaKind).values(values).on_conflict_do_nothing(index_elements=["code"])
-        await self.session.execute(stmt)
+        """Idempotently seed the canonical firm area kinds (PostgreSQL + SQLite safe)."""
+        bind = self.session.get_bind()
+        dialect_name = bind.dialect.name if bind is not None else ""
+        if dialect_name == "postgresql":
+            values = [
+                {
+                    "id": uuid.uuid4(),
+                    "code": str(item["code"]),
+                    "name": str(item["name"]),
+                    "name_en": str(item["name_en"]) if item.get("name_en") else None,
+                    "sort_order": int(str(item["sort_order"])),
+                    "is_active": True,
+                    "is_default_rzp": bool(item["is_default_rzp"]),
+                }
+                for item in DEFAULT_AREA_KINDS
+            ]
+            stmt = pg_insert(PMAreaKind).values(values).on_conflict_do_nothing(index_elements=["code"])
+            await self.session.execute(stmt)
+            await self.session.flush()
+            return await self.list_all()
+
+        existing_codes = set((await self.session.execute(select(PMAreaKind.code))).scalars().all())
+        for item in DEFAULT_AREA_KINDS:
+            code = str(item["code"])
+            if code in existing_codes:
+                continue
+            self.session.add(
+                PMAreaKind(
+                    code=code,
+                    name=str(item["name"]),
+                    name_en=str(item["name_en"]) if item.get("name_en") else None,
+                    sort_order=int(str(item["sort_order"])),
+                    is_active=True,
+                    is_default_rzp=bool(item["is_default_rzp"]),
+                )
+            )
+            existing_codes.add(code)
         await self.session.flush()
         return await self.list_all()
 
@@ -1147,6 +1169,29 @@ class CommercialRepository:
         result = await self.session.execute(delete(PMAllocation).where(PMAllocation.id == allocation_id))
         return bool(getattr(result, "rowcount", 0))
 
+    async def list_allocations_for_project(self, project_id: uuid.UUID) -> list[PMAllocation]:
+        """Load every allocation belonging to a project's commitments, acts, invoices, or payments."""
+        queries = (
+            select(PMAllocation)
+            .join(PMCommitment, PMAllocation.commitment_id == PMCommitment.id)
+            .where(PMCommitment.project_id == project_id),
+            select(PMAllocation)
+            .join(PMAct, PMAllocation.act_id == PMAct.id)
+            .join(PMCommitment, PMAct.commitment_id == PMCommitment.id)
+            .where(PMCommitment.project_id == project_id),
+            select(PMAllocation)
+            .join(PMInvoice, PMAllocation.invoice_id == PMInvoice.id)
+            .where(PMInvoice.project_id == project_id),
+            select(PMAllocation)
+            .join(PMPayment, PMAllocation.payment_id == PMPayment.id)
+            .where(PMPayment.project_id == project_id),
+        )
+        seen: dict[uuid.UUID, PMAllocation] = {}
+        for stmt in queries:
+            for row in (await self.session.execute(stmt.order_by(PMAllocation.created_at, PMAllocation.id))).scalars():
+                seen.setdefault(row.id, row)
+        return list(seen.values())
+
     # -- Variations --
 
     async def create_variation(
@@ -1180,6 +1225,16 @@ class CommercialRepository:
         stmt = (
             select(PMVariation)
             .where(PMVariation.commitment_id == commitment_id)
+            .order_by(PMVariation.created_at, PMVariation.id)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def list_variations_for_project(self, project_id: uuid.UUID) -> list[PMVariation]:
+        """Load all variations on commitments belonging to *project_id* (portable JOIN)."""
+        stmt = (
+            select(PMVariation)
+            .join(PMCommitment, PMVariation.commitment_id == PMCommitment.id)
+            .where(PMCommitment.project_id == project_id)
             .order_by(PMVariation.created_at, PMVariation.id)
         )
         return list((await self.session.execute(stmt)).scalars().all())
@@ -1246,6 +1301,16 @@ class CommercialRepository:
         if status is not None:
             stmt = stmt.where(PMAct.status == status)
         stmt = stmt.order_by(PMAct.act_date, PMAct.created_at, PMAct.id)
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def list_acts_for_project(self, project_id: uuid.UUID) -> list[PMAct]:
+        """Load all acts on commitments belonging to *project_id* (portable JOIN)."""
+        stmt = (
+            select(PMAct)
+            .join(PMCommitment, PMAct.commitment_id == PMCommitment.id)
+            .where(PMCommitment.project_id == project_id)
+            .order_by(PMAct.act_date, PMAct.created_at, PMAct.id)
+        )
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def update_act(self, act_id: uuid.UUID, **fields: Any) -> PMAct:
@@ -1455,6 +1520,16 @@ class CommercialRepository:
     async def delete_settlement(self, settlement_id: uuid.UUID) -> bool:
         result = await self.session.execute(delete(PMSettlement).where(PMSettlement.id == settlement_id))
         return bool(getattr(result, "rowcount", 0))
+
+    async def list_settlements_for_project(self, project_id: uuid.UUID) -> list[PMSettlement]:
+        """Load all settlements on payments belonging to *project_id* (portable JOIN)."""
+        stmt = (
+            select(PMSettlement)
+            .join(PMPayment, PMSettlement.payment_id == PMPayment.id)
+            .where(PMPayment.project_id == project_id)
+            .order_by(PMSettlement.created_at, PMSettlement.id)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
 
     # -- Estimates --
 
