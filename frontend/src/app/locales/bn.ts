@@ -43212,6 +43212,8 @@ const resource = {
     "sidebar.more_modules": "আরও মডিউল",
     "sidebar.more_modules_hint": "বাকি সব স্ক্রিন, উন্নত মোডের মতো একই গ্রুপে",
     "sidebar.workspace_hint": "আপনার কোম্পানি প্রোফাইল অনুযায়ী বাছাই করা। বাকি সব স্ক্রিন আরও মডিউল-এ আছে।",
+    "sidebar.workspace_core": "প্রধান মডিউল",
+    "workspace.section.supervision": "তত্ত্বাবধান",
     "workspace.section.site_records": "সাইটের নথি",
     "workspace.section.engineering": "নকশা ও অনুমোদন",
     "workspace.section.procurement": "সংগ্রহ ও লজিস্টিকস",

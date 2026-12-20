@@ -44079,6 +44079,8 @@ const resource = {
     "sidebar.more_modules": "Rohkem mooduleid",
     "sidebar.more_modules_hint": "Kõik teised ekraanid, samades rühmades mis režiimis Täpsem",
     "sidebar.workspace_hint": "Valitud teie ettevõtte profiili jaoks. Kõik teised ekraanid on jaotises Rohkem mooduleid.",
+    "sidebar.workspace_core": "Põhimoodulid",
+    "workspace.section.supervision": "Järelevalve",
     "workspace.section.site_records": "Ehitusplatsi dokumendid",
     "workspace.section.engineering": "Projekteerimine ja kooskõlastused",
     "workspace.section.procurement": "Hanked ja logistika",

@@ -44592,6 +44592,8 @@ const resource = {
     "sidebar.more_modules": "Още модули",
     "sidebar.more_modules_hint": "Всички останали екрани, в същите групи като в режим „Разширен“",
     "sidebar.workspace_hint": "Избрано за профила на вашата фирма. Всички останали екрани са в „Още модули“.",
+    "sidebar.workspace_core": "Основни модули",
+    "workspace.section.supervision": "Надзор",
     "workspace.section.site_records": "Строителна документация",
     "workspace.section.engineering": "Проектиране и одобрения",
     "workspace.section.procurement": "Доставки и логистика",

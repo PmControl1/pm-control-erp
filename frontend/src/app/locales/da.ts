@@ -44287,6 +44287,8 @@ const resource = {
     "sidebar.more_modules": "Flere moduler",
     "sidebar.more_modules_hint": "Alle andre skærme, i de samme grupper som i Avanceret tilstand",
     "sidebar.workspace_hint": "Valgt til din virksomhedsprofil. Alle andre skærme findes under Flere moduler.",
+    "sidebar.workspace_core": "Hovedmoduler",
+    "workspace.section.supervision": "Tilsyn",
     "workspace.section.site_records": "Byggepladsdokumenter",
     "workspace.section.engineering": "Teknik og godkendelser",
     "workspace.section.procurement": "Indkøb og logistik",

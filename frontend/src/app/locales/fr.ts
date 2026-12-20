@@ -44550,6 +44550,8 @@ const resource = {
     "sidebar.more_modules": "Autres modules",
     "sidebar.more_modules_hint": "Tous les autres écrans, dans les mêmes groupes que le mode Avancé",
     "sidebar.workspace_hint": "Choisis pour le profil de votre entreprise. Tous les autres écrans se trouvent sous Autres modules.",
+    "sidebar.workspace_core": "Modules principaux",
+    "workspace.section.supervision": "Surveillance",
     "workspace.section.site_records": "Documents de chantier",
     "workspace.section.engineering": "Ingénierie et approbations",
     "workspace.section.procurement": "Achats et logistique",

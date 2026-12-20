@@ -44206,6 +44206,8 @@ const resource = {
     "sidebar.more_modules": "Meer modules",
     "sidebar.more_modules_hint": "Alle andere schermen, in dezelfde groepen als modus Geavanceerd",
     "sidebar.workspace_hint": "Gekozen voor uw bedrijfsprofiel. Alle andere schermen vindt u onder Meer modules.",
+    "sidebar.workspace_core": "Hoofdmodules",
+    "workspace.section.supervision": "Toezicht",
     "workspace.section.site_records": "Werkplaatsdossiers",
     "workspace.section.engineering": "Techniek en goedkeuringen",
     "workspace.section.procurement": "Inkoop en logistiek",

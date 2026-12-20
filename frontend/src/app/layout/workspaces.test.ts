@@ -17,10 +17,13 @@ import { describe, expect, it } from 'vitest';
 import { CONTRACTS_TABS, DEFAULT_CONTRACTS_TAB } from '@/features/contracts/contractsTabs';
 import { DEFAULT_FINANCE_TAB, FINANCE_TABS } from '@/features/finance/financeTabs';
 import {
+  ALL_WORKSPACES,
+  CORE_WORKSPACE,
   NAV_ITEM_BY_ROUTE,
   PAGE_TABS,
   PRESET_WORKSPACES,
   WORKSPACE_BASICS,
+  menuWorkspaceFor,
   resolveWorkspace,
   resolveWorkspaceRow,
   shownTab,
@@ -40,7 +43,7 @@ function readRepoFile(fromFrontend: string): string {
   return readFileSync(found, 'utf8');
 }
 
-const allRows = Object.values(PRESET_WORKSPACES).flatMap((workspace) =>
+const allRows = ALL_WORKSPACES.flatMap((workspace) =>
   workspace.rows.map((row) => ({ workspace: workspace.presetKey, row })),
 );
 
@@ -59,7 +62,12 @@ describe('workspace rows', () => {
       const [path, query] = row.to.split('?');
       if (!query) continue;
       if (NAV_ITEM_BY_ROUTE.has(row.to)) {
-        wrong.push(`${workspace}: ${row.to} is a menu row already, list it without a label`);
+        // A menu row whose own address carries a query (PDF measurements is
+        // `/takeoff?tab=measurements`) is listed as it is, with nothing of its
+        // own; the sidebar lights it the way it does in the catalogue.
+        if (row.labelKey || row.defaultLabel || row.icon) {
+          wrong.push(`${workspace}: ${row.to} is a menu row already, list it without a label`);
+        }
         continue;
       }
       if (!row.labelKey || !row.defaultLabel || !row.icon) {
@@ -84,14 +92,14 @@ describe('workspace rows', () => {
   });
 
   it('list each screen once per workspace', () => {
-    for (const workspace of Object.values(PRESET_WORKSPACES)) {
+    for (const workspace of ALL_WORKSPACES) {
       const routes = workspace.rows.map((row) => row.to);
       expect(new Set(routes).size, workspace.presetKey).toBe(routes.length);
     }
   });
 
   it('open with the basics every workspace shares', () => {
-    for (const workspace of Object.values(PRESET_WORKSPACES)) {
+    for (const workspace of ALL_WORKSPACES) {
       expect(workspace.rows.slice(0, WORKSPACE_BASICS.length), workspace.presetKey).toEqual(
         WORKSPACE_BASICS,
       );
@@ -117,6 +125,59 @@ describe('workspace keys', () => {
     expect(workspaceFor('estimator')).toBeNull();
     // Not an own key, so not a workspace, however the object is built.
     expect(workspaceFor('toString')).toBeNull();
+  });
+
+  it('leave the core menu out of the presets, as the menu of every profile without one', () => {
+    expect(Object.values(PRESET_WORKSPACES)).not.toContain(CORE_WORKSPACE);
+    expect(ALL_WORKSPACES).toContain(CORE_WORKSPACE);
+    expect(menuWorkspaceFor(null)).toBe(CORE_WORKSPACE);
+    expect(menuWorkspaceFor(undefined)).toBe(CORE_WORKSPACE);
+    expect(menuWorkspaceFor('estimator')).toBe(CORE_WORKSPACE);
+    expect(menuWorkspaceFor('toString')).toBe(CORE_WORKSPACE);
+    for (const [key, workspace] of Object.entries(PRESET_WORKSPACES)) {
+      expect(menuWorkspaceFor(key)).toBe(workspace);
+    }
+  });
+});
+
+describe('the core menu', () => {
+  it('is the screens a project management and supervision firm works in, in this order', () => {
+    expect(resolveWorkspace(CORE_WORKSPACE).map((item) => [item.to, item.labelKey])).toEqual([
+      ['/', 'nav.dashboard'],
+      ['/inbox', 'nav.inbox'],
+      ['/projects', 'projects.title'],
+      ['/files', 'nav.documents'],
+      ['/chat', 'nav.erp_chat'],
+      ['/site-supervision', 'site_supervision.title'],
+      ['/inspections', 'inspections.title'],
+      ['/issues', 'nav.issues'],
+      ['/ncr', 'ncr.title'],
+      ['/punchlist', 'nav.punchlist'],
+      ['/daily-diary', 'nav.daily_diary'],
+      ['/photos', 'nav.photos'],
+      ['/meetings', 'meetings.title'],
+      ['/schedule', 'schedule.title'],
+      ['/tasks', 'tasks.title'],
+      ['/deadlines', 'deadlines.title'],
+      ['/iskania', 'nav.iskania'],
+      ['/contracts', 'nav.contracts'],
+      ['/boq', 'boq.title'],
+      ['/contacts', 'contacts.title'],
+      ['/takeoff?tab=measurements', 'nav.pdf_measurements'],
+      ['/dwg-takeoff', 'nav.dwg_takeoff'],
+      ['/bim', 'nav.bim_viewer'],
+    ]);
+  });
+
+  it('keeps payment requests behind their own module switch', () => {
+    expect(resolveWorkspaceRow({ to: '/iskania' })?.moduleKey).toBe('iskania');
+  });
+
+  it('does not claim a company profile picked it', () => {
+    expect(CORE_WORKSPACE.pickedForProfile).toBe(false);
+    for (const workspace of Object.values(PRESET_WORKSPACES)) {
+      expect(workspace.pickedForProfile, workspace.presetKey).not.toBe(false);
+    }
   });
 });
 

@@ -44888,6 +44888,8 @@ const resource = {
     "sidebar.more_modules": "Ще модулі",
     "sidebar.more_modules_hint": "Усі інші екрани, у тих самих групах, що й у режимі «Розширений»",
     "sidebar.workspace_hint": "Обрано для профілю вашої компанії. Усі інші екрани - у розділі «Ще модулі».",
+    "sidebar.workspace_core": "Основні модулі",
+    "workspace.section.supervision": "Нагляд",
     "workspace.section.site_records": "Будівельна документація",
     "workspace.section.engineering": "Проєктування та погодження",
     "workspace.section.procurement": "Закупівлі та логістика",

@@ -9,7 +9,7 @@
 
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -92,11 +92,15 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('the Quantity rules menu entry', () => {
-  it('is in the simple view, which is the default, without the compliance row', () => {
+  it('is one click away in the simple view, which is the default, under More modules', async () => {
+    // The simple view is the core menu, which keeps three takeoff rows; the
+    // rest of Takeoff, Quantity rules included, sits under More modules.
     useViewModeStore.getState().setMode('simple');
     renderSidebar();
+    await waitFor(() => expect(hrefs()).toContain('/bim'));
+    expect(hrefs()).not.toContain('/bim/rules');
+    fireEvent.click(screen.getByTestId('sidebar-more-modules'));
     expect(hrefs()).toContain('/bim/rules');
-    expect(hrefs()).not.toContain('/bim/rules?mode=requirements');
   });
 
   // Quantity maps are BIM Hub; the compliance requirements are their own

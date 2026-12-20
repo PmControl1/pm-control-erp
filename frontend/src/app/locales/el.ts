@@ -43183,6 +43183,8 @@ const resource = {
     "sidebar.more_modules": "Περισσότερες ενότητες",
     "sidebar.more_modules_hint": "Όλες οι υπόλοιπες οθόνες, στις ίδιες ομάδες όπως στη λειτουργία Προηγμένη",
     "sidebar.workspace_hint": "Επιλέχθηκε για το προφίλ της εταιρείας σας. Όλες οι υπόλοιπες οθόνες είναι στις «Περισσότερες ενότητες».",
+    "sidebar.workspace_core": "Κύριες ενότητες",
+    "workspace.section.supervision": "Επίβλεψη",
     "workspace.section.site_records": "Έγγραφα εργοταξίου",
     "workspace.section.engineering": "Σχεδιασμός και εγκρίσεις",
     "workspace.section.procurement": "Προμήθειες και εφοδιαστική",

@@ -44267,6 +44267,8 @@ const resource = {
     "sidebar.more_modules": "Fler moduler",
     "sidebar.more_modules_hint": "Alla andra skärmar, i samma grupper som i Avancerat läge",
     "sidebar.workspace_hint": "Valda för ditt företags profil. Alla andra skärmar finns under Fler moduler.",
+    "sidebar.workspace_core": "Huvudmoduler",
+    "workspace.section.supervision": "Tillsyn",
     "workspace.section.site_records": "Byggplatshandlingar",
     "workspace.section.engineering": "Teknik och godkännanden",
     "workspace.section.procurement": "Inköp och logistik",

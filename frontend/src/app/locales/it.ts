@@ -44593,6 +44593,8 @@ const resource = {
     "sidebar.more_modules": "Altri moduli",
     "sidebar.more_modules_hint": "Tutte le altre schermate, negli stessi gruppi della modalità Avanzata",
     "sidebar.workspace_hint": "Scelte per il tuo profilo aziendale. Tutte le altre schermate si trovano in Altri moduli.",
+    "sidebar.workspace_core": "Moduli principali",
+    "workspace.section.supervision": "Supervisione",
     "workspace.section.site_records": "Registri di cantiere",
     "workspace.section.engineering": "Ingegneria e approvazioni",
     "workspace.section.procurement": "Acquisti e logistica",

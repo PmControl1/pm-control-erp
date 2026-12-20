@@ -43296,6 +43296,8 @@ const resource = {
     "sidebar.more_modules": "مزید ماڈیولز",
     "sidebar.more_modules_hint": "باقی تمام اسکرینیں، ایڈوانسڈ موڈ جیسے ہی گروپس میں",
     "sidebar.workspace_hint": "آپ کی کمپنی پروفائل کے مطابق منتخب کیا گیا۔ باقی تمام اسکرینیں مزید ماڈیولز میں ہیں۔",
+    "sidebar.workspace_core": "اہم ماڈیولز",
+    "workspace.section.supervision": "نگرانی",
     "workspace.section.site_records": "سائٹ کے دستاویزات",
     "workspace.section.engineering": "ڈیزائن اور منظوریاں",
     "workspace.section.procurement": "خریداری اور لاجسٹکس",

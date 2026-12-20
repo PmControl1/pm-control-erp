@@ -23,7 +23,7 @@ import { apiGet } from '@/shared/lib/api';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useMeOnboardingQueryKey } from './meOnboardingQuery';
 import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
-import { effectiveCompanyPresetKey, workspaceFor, type Workspace } from './workspaces';
+import { effectiveCompanyPresetKey, menuWorkspaceFor, type Workspace } from './workspaces';
 
 /** localStorage cache of the chosen profile key. Written by the wizard and the
  *  Modules page profile switch, read by the Modules page. */
@@ -44,9 +44,12 @@ function readCachedCompanyType(): string | null {
   }
 }
 
-/** The company preset key the signed-in user's menu follows: their own
- *  choice, else the active pack's default profile, else null. */
-export function useCompanyPresetKey(): string | null {
+/** The company preset key the signed-in user's menu follows (their own
+ *  choice, else the active pack's default profile, else null), and whether it
+ *  is final. `settled` is false while the server has not yet answered for the
+ *  profile or the pack: the key is then this browser's cached guess, and the
+ *  menu drawn from it may still change. */
+export function useCompanyPreset(): { key: string | null; settled: boolean } {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const queryKey = useMeOnboardingQueryKey();
   const { data } = useQuery({
@@ -87,14 +90,34 @@ export function useCompanyPresetKey(): string | null {
   // so the cache above stays this user's own answer and their first real
   // choice wins from then on. This is how one pack install reaches the people
   // who never open the setup wizard.
-  const { data: pack } = usePartnerPack();
+  const packQuery = usePartnerPack();
+  const pack = packQuery.data;
   const packDefault = pack?.active ? (pack.manifest?.default_company_profile ?? null) : null;
 
   const ownKey = serverKey !== undefined ? serverKey : readCachedCompanyType();
-  return effectiveCompanyPresetKey(ownKey, packDefault);
+  return {
+    key: effectiveCompanyPresetKey(ownKey, packDefault),
+    // `data` is null, not undefined, once a failed read has been answered
+    // with the cache, so a server that cannot be asked still settles.
+    settled: !isAuthenticated || (data !== undefined && packQuery.isFetched),
+  };
 }
 
-/** The workspace the user's company profile brings, or null when it has none. */
-export function useCompanyWorkspace(): Workspace | null {
-  return workspaceFor(useCompanyPresetKey());
+/** The company preset key the signed-in user's menu follows. */
+export function useCompanyPresetKey(): string | null {
+  return useCompanyPreset().key;
+}
+
+/** The workspace the sidebar shows in Simple mode, the one the user's company
+ *  profile brings or the core menu when it brings none, and whether it is
+ *  final (see `useCompanyPreset`). */
+export function useCompanyMenu(): { workspace: Workspace; settled: boolean } {
+  const { key, settled } = useCompanyPreset();
+  return { workspace: menuWorkspaceFor(key), settled };
+}
+
+/** The workspace the sidebar shows in Simple mode: the one the user's company
+ *  profile brings, or the core menu when it brings none. */
+export function useCompanyWorkspace(): Workspace {
+  return useCompanyMenu().workspace;
 }

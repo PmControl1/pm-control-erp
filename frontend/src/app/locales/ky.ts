@@ -39113,6 +39113,8 @@ const resource = {
     "sidebar.more_modules": "Кошумча модулдар",
     "sidebar.more_modules_hint": "Башка бардык экрандар, «Кеңейтилген» режиминдегидей эле топтордо",
     "sidebar.workspace_hint": "Компанияңыздын профили үчүн тандалган. Башка бардык экрандар «Кошумча модулдар» бөлүмүндө.",
+    "sidebar.workspace_core": "Негизги модулдар",
+    "workspace.section.supervision": "Көзөмөл",
     "workspace.section.site_records": "Объект документтери",
     "workspace.section.engineering": "Долбоорлоо жана макулдашуу",
     "workspace.section.procurement": "Сатып алуу жана логистика",

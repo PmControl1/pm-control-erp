@@ -43848,6 +43848,8 @@ const resource = {
     "sidebar.more_modules": "Modul lainnya",
     "sidebar.more_modules_hint": "Semua layar lainnya, dalam kelompok yang sama seperti Mode Lanjutan",
     "sidebar.workspace_hint": "Dipilih untuk profil perusahaan Anda. Semua layar lainnya ada di bawah Modul lainnya.",
+    "sidebar.workspace_core": "Modul utama",
+    "workspace.section.supervision": "Pengawasan",
     "workspace.section.site_records": "Dokumen lapangan",
     "workspace.section.engineering": "Perancangan dan persetujuan",
     "workspace.section.procurement": "Pengadaan dan logistik",

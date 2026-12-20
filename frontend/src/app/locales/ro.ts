@@ -44646,6 +44646,8 @@ const resource = {
     "sidebar.more_modules": "Mai multe module",
     "sidebar.more_modules_hint": "Toate celelalte ecrane, în aceleași grupuri ca în modul Avansat",
     "sidebar.workspace_hint": "Alese pentru profilul companiei dvs. Toate celelalte ecrane se află sub Mai multe module.",
+    "sidebar.workspace_core": "Module principale",
+    "workspace.section.supervision": "Supraveghere",
     "workspace.section.site_records": "Documente de șantier",
     "workspace.section.engineering": "Proiectare și aprobări",
     "workspace.section.procurement": "Achiziții și logistică",

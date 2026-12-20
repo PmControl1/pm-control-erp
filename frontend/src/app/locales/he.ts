@@ -43494,6 +43494,8 @@ const resource = {
     "sidebar.more_modules": "עוד מודולים",
     "sidebar.more_modules_hint": "כל שאר המסכים, לפי אותם קיבוצים כמו במצב מתקדם",
     "sidebar.workspace_hint": "נבחר לפי פרופיל החברה שלכם. כל שאר המסכים נמצאים תחת עוד מודולים.",
+    "sidebar.workspace_core": "מודולים עיקריים",
+    "workspace.section.supervision": "פיקוח",
     "workspace.section.site_records": "מסמכי אתר",
     "workspace.section.engineering": "תכנון ואישורים",
     "workspace.section.procurement": "רכש ולוגיסטיקה",

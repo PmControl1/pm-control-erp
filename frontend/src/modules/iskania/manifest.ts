@@ -7,10 +7,16 @@ import { bg, de, en, fr } from './translations';
 const IskaniaModule = lazy(() => import('./IskaniaModule'));
 
 /**
- * Payment requests (искания за плащане). Opt-in: switched on per user in the
- * Modules page, and usable only on projects an administrator enabled. The
- * sidebar row sits in the commercial group beside contracts and shows in
- * simple mode too.
+ * Payment requests (искания за плащане). On by default in the menu, since it
+ * is one of the screens the core menu keeps (`app/layout/workspaces.ts`); a
+ * user can still switch it off on the Modules page. Reading scans and issuing
+ * requests stay behind the server switches (`OE_ISKANIA_ENABLED`,
+ * `OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING`) and the per-project enablement, and
+ * the page explains which one is off.
+ *
+ * The sidebar row is a static row in the commercial group of
+ * `app/layout/navCatalog.ts`, beside contracts, so the manifest injects none:
+ * a second copy here would list the screen twice.
  */
 export const manifest: ModuleManifest = {
   id: 'iskania',
@@ -19,7 +25,7 @@ export const manifest: ModuleManifest = {
   version: '0.1.0',
   icon: FileStack,
   category: 'tools',
-  defaultEnabled: false,
+  defaultEnabled: true,
   routes: [
     {
       path: '/iskania',
@@ -27,13 +33,6 @@ export const manifest: ModuleManifest = {
       component: IskaniaModule,
     },
   ],
-  navItems: [
-    {
-      labelKey: 'nav.iskania',
-      to: '/iskania',
-      icon: FileStack,
-      group: 'grp_commercial',
-    },
-  ],
+  navItems: [],
   translations: { en, bg, de, fr },
 };

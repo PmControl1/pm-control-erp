@@ -44373,6 +44373,8 @@ const resource = {
     "sidebar.more_modules": "Flere moduler",
     "sidebar.more_modules_hint": "Alle andre skjermer, i de samme gruppene som i Avansert modus",
     "sidebar.workspace_hint": "Valgt for bedriftsprofilen din. Alle andre skjermer finner du under Flere moduler.",
+    "sidebar.workspace_core": "Hovedmoduler",
+    "workspace.section.supervision": "Tilsyn",
     "workspace.section.site_records": "Byggeplassdokumenter",
     "workspace.section.engineering": "Prosjektering og godkjenninger",
     "workspace.section.procurement": "Innkjøp og logistikk",

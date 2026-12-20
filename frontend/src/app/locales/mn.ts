@@ -44025,6 +44025,8 @@ const resource = {
     "sidebar.more_modules": "Бусад модулиуд",
     "sidebar.more_modules_hint": "Бусад бүх дэлгэц, Дэвшилтэт горимтой ижил бүлгүүдэд",
     "sidebar.workspace_hint": "Компанийхаа профайлд зориулж сонгосон. Бусад бүх дэлгэц Бусад модулиуд дор байна.",
+    "sidebar.workspace_core": "Үндсэн модулиуд",
+    "workspace.section.supervision": "Хяналт",
     "workspace.section.site_records": "Талбайн баримт бичиг",
     "workspace.section.engineering": "Зураг төсөл ба зөвшөөрөл",
     "workspace.section.procurement": "Худалдан авалт ба ложистик",

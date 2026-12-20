@@ -44450,6 +44450,8 @@ const resource = {
     "sidebar.more_modules": "Više modula",
     "sidebar.more_modules_hint": "Sve ostale zaslone, u istim skupinama kao u načinu rada Napredno",
     "sidebar.workspace_hint": "Odabrano za profil vaše tvrtke. Sve ostale zaslone potražite pod Više modula.",
+    "sidebar.workspace_core": "Glavni moduli",
+    "workspace.section.supervision": "Nadzor",
     "workspace.section.site_records": "Gradilišna dokumentacija",
     "workspace.section.engineering": "Projektiranje i odobrenja",
     "workspace.section.procurement": "Nabava i logistika",

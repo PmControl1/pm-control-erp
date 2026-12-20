@@ -44110,6 +44110,8 @@ const resource = {
     "sidebar.more_modules": "โมดูลอื่น ๆ",
     "sidebar.more_modules_hint": "หน้าจออื่นทั้งหมด จัดกลุ่มเหมือนกับโหมดขั้นสูง",
     "sidebar.workspace_hint": "เลือกตามโปรไฟล์บริษัทของคุณ หน้าจออื่นทั้งหมดอยู่ใน โมดูลอื่น ๆ",
+    "sidebar.workspace_core": "โมดูลหลัก",
+    "workspace.section.supervision": "การควบคุมงาน",
     "workspace.section.site_records": "เอกสารหน้างาน",
     "workspace.section.engineering": "การออกแบบและการอนุมัติ",
     "workspace.section.procurement": "การจัดซื้อและโลจิสติกส์",

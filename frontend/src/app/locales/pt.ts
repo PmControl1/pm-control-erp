@@ -44539,6 +44539,8 @@ const resource = {
     "sidebar.more_modules": "Mais módulos",
     "sidebar.more_modules_hint": "Todos os outros ecrãs, nos mesmos grupos do modo Avançado",
     "sidebar.workspace_hint": "Escolhidos para o perfil da sua empresa. Todos os outros ecrãs estão em Mais módulos.",
+    "sidebar.workspace_core": "Módulos principais",
+    "workspace.section.supervision": "Supervisão",
     "workspace.section.site_records": "Registos de obra",
     "workspace.section.engineering": "Engenharia e aprovações",
     "workspace.section.procurement": "Compras e logística",

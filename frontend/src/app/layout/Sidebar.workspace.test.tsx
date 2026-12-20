@@ -1,8 +1,8 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 //
-// What the sidebar offers in Simple mode, with and without a company
-// workspace. The rows are read as hrefs off the rendered links, in document
+// What the sidebar offers in Simple mode: the company profile's own
+// workspace, or the core menu for a profile without one. The rows are read as hrefs off the rendered links, in document
 // order, so the order a general contractor reads the menu in is what is
 // pinned, and a row that renders twice shows up as a count.
 //
@@ -147,48 +147,56 @@ const GC_WORKSPACE = [
   '/closeout',
 ];
 
-// Simple mode as it has always been: the groups without `hideInSimple`, minus
-// their `advancedOnly` rows. Written out rather than derived from the catalogue,
-// because deriving it would restate the rule under test.
-const TODAYS_SIMPLE = [
-  ...LEARN,
+// The core menu (`CORE_WORKSPACE`): what Simple mode shows for every profile
+// that brings no workspace of its own, and for a user with no profile. Written
+// out rather than derived from the catalogue, because deriving it would
+// restate the list under test.
+const CORE_MENU = [
   '/',
-  '/projects',
-  '/files',
   '/inbox',
-  '/timeline',
+  '/projects',
+  // Documents
+  '/files',
+  '/chat',
+  // Supervision
+  '/site-supervision',
+  '/inspections',
+  '/issues',
+  '/ncr',
+  '/punchlist',
+  // On site
+  '/daily-diary',
+  '/photos',
+  '/meetings',
+  // Scheduling
+  '/schedule',
+  '/tasks',
+  '/deadlines',
+  // Commercial, payment requests first
+  '/iskania',
+  '/contracts',
+  '/boq',
+  '/contacts',
+  // Takeoff: a PDF, a DWG and an IFC model
   '/takeoff?tab=measurements',
   '/dwg-takeoff',
   '/bim',
-  // Quantity rules, back in Takeoff for the simple view (it had no menu
-  // path there at all).
-  '/bim/rules',
-  '/quantities',
-  '/costs',
-  '/catalog',
-  '/cost-explorer',
-  '/assemblies',
-  '/cost-match',
-  '/fx',
-  '/boq',
-  '/templates',
-  '/regional-exchange',
-  '/match-elements',
-  '/project-intelligence',
-  '/rom-estimate',
-  '/methodologies',
-  '/sheets',
-  '/geo',
-  '/pointcloud',
-  '/contracts',
-  '/payment-clock',
-  '/tax-withholding',
-  '/tax-rates',
-  '/einvoice-clearance',
-  // Payment requests: an opt-in module row in the commercial group, shown in
-  // Simple mode like contracts once the user switched the module on.
-  '/iskania',
 ];
+
+const CORE_HEADINGS = ['documents', 'supervision', 'on_site', 'scheduling', 'commercial', 'takeoff'];
+
+/** Wait until the workspace on screen is exactly these rows, and return it.
+ *  The first paint can be a guess (the core menu, on a browser with no cached
+ *  profile) while the profile is still being asked for. */
+async function workspaceSettlesOn(rows: string[]): Promise<HTMLElement> {
+  await waitFor(() => expect(menuHrefs(screen.getByTestId('sidebar-workspace'))).toEqual(rows));
+  return screen.getByTestId('sidebar-workspace');
+}
+
+const headingsOf = (workspace: HTMLElement): string[] =>
+  [...workspace.querySelectorAll('[data-testid^="sidebar-workspace-section-"]')].map((el) =>
+    el.getAttribute('data-testid')!.replace('sidebar-workspace-section-', ''),
+  );
 
 beforeEach(() => {
   localStorage.clear();
@@ -207,8 +215,7 @@ describe('Simple mode with a general contractor profile', () => {
     serverSays('general_contractor');
     renderAt('/');
 
-    const workspace = await screen.findByTestId('sidebar-workspace');
-    expect(menuHrefs(workspace)).toEqual(GC_WORKSPACE);
+    await workspaceSettlesOn(GC_WORKSPACE);
     expect(menuHrefs()).toEqual([...LEARN, ...GC_WORKSPACE]);
     expect(screen.getByText('General Contractor')).toBeTruthy();
 
@@ -220,7 +227,8 @@ describe('Simple mode with a general contractor profile', () => {
     serverSays('general_contractor');
     renderAt('/');
 
-    fireEvent.click(await screen.findByTestId('sidebar-more-modules'));
+    await workspaceSettlesOn(GC_WORKSPACE);
+    fireEvent.click(screen.getByTestId('sidebar-more-modules'));
 
     const hrefs = menuHrefs();
     expect(hrefs.slice(0, LEARN.length + GC_WORKSPACE.length)).toEqual([...LEARN, ...GC_WORKSPACE]);
@@ -262,8 +270,8 @@ describe('Simple mode with a general contractor profile', () => {
     serverSays('estimator');
     renderAt('/');
 
-    await waitFor(() => expect(screen.queryByTestId('sidebar-workspace')).toBeNull());
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    await workspaceSettlesOn(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
     expect(localStorage.getItem('oe_company_type')).toBe('estimator');
   });
 
@@ -272,8 +280,8 @@ describe('Simple mode with a general contractor profile', () => {
     serverSays('estimator');
     renderAt('/', { completed: true, company_type: 'general_contractor' });
 
-    await waitFor(() => expect(screen.queryByTestId('sidebar-workspace')).toBeNull());
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    await workspaceSettlesOn(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
   });
 
   it('drops a cached profile the server does not have', async () => {
@@ -282,15 +290,15 @@ describe('Simple mode with a general contractor profile', () => {
     renderAt('/');
 
     await waitFor(() => expect(localStorage.getItem('oe_company_type')).toBeNull());
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    await workspaceSettlesOn(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
   });
 
   it('reaches a browser the wizard never ran in', async () => {
     serverSays('general_contractor');
     renderAt('/');
 
-    expect(menuHrefs(await screen.findByTestId('sidebar-workspace'))).toEqual(GC_WORKSPACE);
+    await workspaceSettlesOn(GC_WORKSPACE);
     expect(localStorage.getItem('oe_company_type')).toBe('general_contractor');
   });
 });
@@ -304,7 +312,7 @@ describe('on a browser two people share', () => {
     useAuthStore.getState().setTokens(tokenFor(USER_A), 'refresh-a', true, 'a@example.com');
     serverSays('general_contractor');
     const first = renderWith(client, '/');
-    expect(menuHrefs(await screen.findByTestId('sidebar-workspace'))).toEqual(GC_WORKSPACE);
+    await workspaceSettlesOn(GC_WORKSPACE);
     expect(localStorage.getItem('oe_company_type')).toBe('general_contractor');
 
     // A signs out. The menu goes with the layout; A's record stays cached.
@@ -330,12 +338,12 @@ describe('on a browser two people share', () => {
     renderWith(client, '/');
 
     await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/v1/users/me/onboarding/'));
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    expect(menuHrefs(screen.getByTestId('sidebar-workspace'))).toEqual(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
 
     await act(async () => answer({ completed: true, company_type: null }));
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    expect(menuHrefs(screen.getByTestId('sidebar-workspace'))).toEqual(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
     expect(client.getQueryData(meOnboardingQueryKey('user-b'))).toMatchObject({ company_type: null });
   });
 });
@@ -389,6 +397,15 @@ describe('which row is lit', () => {
     expect(litHrefs()).toEqual(['/finance']);
   });
 
+  it('lights PDF measurements in the core menu, a menu row whose own address has a query', async () => {
+    serverSays(null);
+    renderAt('/takeoff?tab=measurements');
+
+    await workspaceSettlesOn(CORE_MENU);
+    await waitFor(() => expect(litHrefs()).toEqual(['/takeoff?tab=measurements']));
+    expect(moreExpanded()).toBe('false');
+  });
+
   it('keeps plain /contracts on the Contracts row, not on the claims tab', async () => {
     serverSays('general_contractor');
     renderAt('/contracts');
@@ -399,23 +416,53 @@ describe('which row is lit', () => {
   });
 });
 
-describe('without a workspace, or in Advanced mode', () => {
-  it('Simple mode for a profile with no workspace is what it always was', async () => {
+describe('with no workspace of the profile\'s own, or in Advanced mode', () => {
+  it('Simple mode for a profile with no workspace is the core menu', async () => {
     serverSays('estimator');
     renderAt('/');
 
-    await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/v1/users/me/onboarding/'));
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(screen.queryByTestId('sidebar-more-modules')).toBeNull();
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    const workspace = await workspaceSettlesOn(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
+    expect(within(workspace).getByText('Main modules')).toBeTruthy();
+    // No profile picked these rows, so the header does not say one did.
+    expect(within(workspace).queryByText(/Picked for your company profile/)).toBeNull();
+    expect(moreExpanded()).toBe('false');
   });
 
-  it('Simple mode with no profile at all is what it always was', async () => {
+  it('Simple mode with no profile at all is the core menu, under its headings', async () => {
     serverSays(null);
     renderAt('/');
 
-    await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/v1/users/me/onboarding/'));
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    const workspace = await workspaceSettlesOn(CORE_MENU);
+    expect(headingsOf(workspace)).toEqual(CORE_HEADINGS);
+    expect(moreExpanded()).toBe('false');
+  });
+
+  it('keeps every other screen one click away under More modules, each listed once', async () => {
+    serverSays(null);
+    renderAt('/');
+
+    await workspaceSettlesOn(CORE_MENU);
+    fireEvent.click(screen.getByTestId('sidebar-more-modules'));
+
+    const hrefs = menuHrefs();
+    // The screens that do the same job as a core row are still reachable...
+    for (const route of ['/cde', '/advisor', '/construction-control', '/field-reports', '/bcf', '/finance', '/geo']) {
+      expect(hrefs, route).toContain(route);
+    }
+    // ...and the core rows appear once, in the core menu.
+    for (const route of CORE_MENU) {
+      expect(hrefs.filter((href) => href === route), route).toHaveLength(1);
+    }
+  });
+
+  it('opens More modules by itself on a screen outside the core menu', async () => {
+    serverSays(null);
+    renderAt('/cde');
+
+    await workspaceSettlesOn(CORE_MENU);
+    await waitFor(() => expect(moreExpanded()).toBe('true'));
+    expect(menuHrefs()).toContain('/cde');
   });
 
   it('Advanced mode ignores the workspace and shows the whole catalogue', async () => {
@@ -465,17 +512,14 @@ describe('on an installation whose pack names a company profile', () => {
     serverSaysWithPack(null, 'mep_contractor');
     renderAt('/');
 
-    const workspace = await screen.findByTestId('sidebar-workspace');
+    await waitFor(() => expect(menuHrefs(screen.getByTestId('sidebar-workspace'))).toHaveLength(36));
+    const workspace = screen.getByTestId('sidebar-workspace');
     const hrefs = menuHrefs(workspace);
     expect(hrefs.slice(0, 5)).toEqual(['/', '/inbox', '/projects', '/daily-diary', '/correspondence']);
-    expect(hrefs).toHaveLength(36);
     expect(hrefs).toContain('/contracts?tab=claims');
     expect(hrefs[hrefs.length - 1]).toBe('/defects-liability');
 
-    const headings = [...workspace.querySelectorAll('[data-testid^="sidebar-workspace-section-"]')].map((el) =>
-      el.getAttribute('data-testid')!.replace('sidebar-workspace-section-', ''),
-    );
-    expect(headings).toEqual(MEP_HEADINGS);
+    expect(headingsOf(workspace)).toEqual(MEP_HEADINGS);
     expect(moreExpanded()).toBe('false');
     // Nothing was stored as this user's own choice.
     expect(localStorage.getItem('oe_company_type')).toBeNull();
@@ -507,7 +551,8 @@ describe('on an installation whose pack names a company profile', () => {
   it('keeps the screens of other trades out from under More modules, and only for that profile', async () => {
     serverSaysWithPack(null, 'mep_contractor');
     renderAt('/');
-    fireEvent.click(await screen.findByTestId('sidebar-more-modules'));
+    await waitFor(() => expect(menuHrefs(screen.getByTestId('sidebar-workspace'))).toHaveLength(36));
+    fireEvent.click(screen.getByTestId('sidebar-more-modules'));
 
     const hrefs = menuHrefs();
     for (const route of ['/formwork', '/rebar-schedule', '/property-dev', '/geo', '/funding', '/rom-estimate']) {
@@ -524,17 +569,18 @@ describe('on an installation whose pack names a company profile', () => {
     // The different case: a general contractor, same installation, keeps them.
     serverSaysWithPack('general_contractor', 'mep_contractor');
     renderAt('/');
-    fireEvent.click(await screen.findByTestId('sidebar-more-modules'));
+    await workspaceSettlesOn(GC_WORKSPACE);
+    fireEvent.click(screen.getByTestId('sidebar-more-modules'));
     await waitFor(() => expect(menuHrefs()).toContain('/formwork'));
     expect(menuHrefs()).toContain('/geo');
   });
 
-  it('changes nothing when the pack names no profile', async () => {
+  it('falls back to the core menu when the pack names no profile', async () => {
     serverSaysWithPack(null, null);
     renderAt('/');
 
     await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/v1/partner-pack/current'));
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(menuHrefs()).toEqual(TODAYS_SIMPLE);
+    await workspaceSettlesOn(CORE_MENU);
+    expect(menuHrefs()).toEqual([...LEARN, ...CORE_MENU]);
   });
 });

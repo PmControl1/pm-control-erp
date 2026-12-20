@@ -43996,6 +43996,8 @@ const resource = {
     "sidebar.more_modules": "Module khác",
     "sidebar.more_modules_hint": "Mọi màn hình khác, theo cùng nhóm như ở chế độ Nâng cao",
     "sidebar.workspace_hint": "Được chọn theo hồ sơ công ty của bạn. Mọi màn hình khác nằm trong mục Module khác.",
+    "sidebar.workspace_core": "Module chính",
+    "workspace.section.supervision": "Giám sát",
     "workspace.section.site_records": "Hồ sơ công trường",
     "workspace.section.engineering": "Thiết kế và phê duyệt",
     "workspace.section.procurement": "Mua sắm và hậu cần",
