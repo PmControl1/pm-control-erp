@@ -111,6 +111,19 @@ export function fieldLabel(t: TFunction, name: string): string {
   return (map[name] ?? (() => name))();
 }
 
+/** Readable name of a register column field (the key stays visible beside it in settings). */
+export function registerFieldLabel(t: TFunction, key: string): string {
+  const aliases: Record<string, string> = {
+    client: 'client_name',
+    supplier: 'supplier_name',
+    advance: 'advance_applied',
+    guarantee: 'retention',
+    bonus_penalty: 'adjustments',
+  };
+  if (key === 'request_number') return t('iskania.register.col_number', { defaultValue: 'Request №' });
+  return fieldLabel(t, aliases[key] ?? key);
+}
+
 /** One sentence for a disagreement or blocker, with its values filled in. */
 export function disagreementText(t: TFunction, code: string, field: string, params: P): string {
   const f = field ? fieldLabel(t, field) : '';

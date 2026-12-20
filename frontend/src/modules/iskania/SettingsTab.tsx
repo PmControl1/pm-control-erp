@@ -17,7 +17,7 @@ import { useToastStore } from '@/stores/useToastStore';
 
 import { iskaniaApi, iskaniaUrls, type Profile, type ProfileConfig, type Status } from './api';
 import { download, openPdf } from './components/files';
-import { readinessLabel } from './components/labels';
+import { readinessLabel, registerFieldLabel } from './components/labels';
 
 const inputCls =
   'h-9 w-full rounded-md border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30';
@@ -306,7 +306,7 @@ function ProfileEditor({ projectId, projectName }: { projectId: string; projectN
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
             {REGISTER_FIELDS.map((f) => (
               <label key={f} className="text-xs text-content-secondary">
-                <span className="block truncate font-mono">{f}</span>
+                <span className="block truncate" title={f}>{registerFieldLabel(t, f)}</span>
                 <input className={`${inputCls} h-8 font-mono uppercase`} value={reg.columns[f] ?? ''} maxLength={3} onChange={(e) => setReg({ columns: cleanColumns({ ...reg.columns, [f]: e.target.value.toUpperCase() }) })} />
               </label>
             ))}
@@ -314,7 +314,7 @@ function ProfileEditor({ projectId, projectName }: { projectId: string; projectN
         </div>
         <div className="grid grid-cols-3 gap-2 md:col-span-2">
           {(['advance', 'guarantee', 'bonus_penalty'] as const).map((k) => (
-            <Field key={k} label={`${k}: ${t('iskania.settings.sign', { defaultValue: 'sign in the register' })}`}>
+            <Field key={k} label={`${registerFieldLabel(t, k)}: ${t('iskania.settings.sign', { defaultValue: 'sign in the register' })}`}>
               <select className={inputCls} value={String(reg.signs[k] ?? 1)} onChange={(e) => setReg({ signs: { ...reg.signs, [k]: Number(e.target.value) } })}>
                 <option value="1">+</option>
                 <option value="-1">−</option>

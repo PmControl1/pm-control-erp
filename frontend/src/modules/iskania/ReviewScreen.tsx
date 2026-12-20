@@ -106,6 +106,8 @@ export function ReviewScreen({
     onSuccess: (r) => {
       setConfirmOpen(false);
       setRequest(r);
+      // The outcome (files, register row) appears at the top of the panel.
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     onError: (e) => {
       setConfirmOpen(false);
@@ -404,6 +406,7 @@ export function ReviewScreen({
 
       <ConfirmDialog
         open={confirmOpen}
+        variant="warning"
         title={t('iskania.review.confirm_title', { defaultValue: 'Issue this request?' })}
         message={
           status.data?.register_mode === 'copy'
@@ -426,6 +429,7 @@ export function ReviewScreen({
         message={t('iskania.review.reopen_message', {
           defaultValue: 'It keeps its number. After correction it is issued again as a new version, and any signed cover for the old version no longer applies.',
         })}
+        confirmLabel={t('iskania.review.reopen', { defaultValue: 'Reopen for correction' })}
         loading={reopen.isPending}
         onConfirm={() => reopen.mutate()}
         onCancel={() => setReopenOpen(false)}
