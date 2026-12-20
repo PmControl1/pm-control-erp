@@ -511,13 +511,6 @@ class IskaniaService:
         await self.session.flush()
         return batch
 
-    async def get_batch_checked(self, batch_id: uuid.UUID, user_id: str, *, for_update: bool = False) -> IskaniaBatch:
-        batch = await self.repo.get_batch(batch_id, for_update=for_update)
-        if batch is None:
-            raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Not found")
-        await self.require_project(batch.project_id, user_id)
-        return batch
-
     async def get_request_checked(
         self, request_id: uuid.UUID, user_id: str, *, for_update: bool = False
     ) -> IskaniaRequest:

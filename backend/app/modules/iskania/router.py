@@ -49,7 +49,14 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile,
 from app.config import get_settings
 from app.core.content_disposition import attachment_disposition
 from app.core.storage import get_storage_backend
-from app.dependencies import CurrentUserId, CurrentUserPayload, RequirePermission, RequireRole, SessionDep
+from app.dependencies import (
+    CurrentUserId,
+    CurrentUserPayload,
+    RequirePermission,
+    RequireRole,
+    SessionDep,
+    verify_project_access,
+)
 from app.modules.iskania import keys
 from app.modules.iskania.errors import refuse
 from app.modules.iskania.jobs import schedule
@@ -94,6 +101,33 @@ def _service(session: SessionDep) -> IskaniaService:
 
 
 ServiceDep = Annotated[IskaniaService, Depends(_service)]
+
+
+async def _check_project(service: IskaniaService, project_id: uuid.UUID, user_id: str) -> None:
+    """The project boundary. Answers 404 for both "missing" and "not yours"."""
+    await verify_project_access(project_id, user_id, service.session)
+
+
+async def _batch_for(
+    service: IskaniaService, batch_id: uuid.UUID, user_id: str, *, for_update: bool = False
+) -> IskaniaBatch:
+    """Load a batch and check the caller's access to its project before anything else."""
+    batch = await service.repo.get_batch(batch_id, for_update=for_update)
+    if batch is None:
+        raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Not found")
+    await verify_project_access(batch.project_id, user_id, service.session)
+    return batch
+
+
+async def _request_for(
+    service: IskaniaService, request_id: uuid.UUID, user_id: str, *, for_update: bool = False
+) -> IskaniaRequest:
+    """Load a request and check the caller's access to its project before anything else."""
+    req = await service.repo.get_request(request_id, for_update=for_update)
+    if req is None:
+        raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Not found")
+    await verify_project_access(req.project_id, user_id, service.session)
+    return req
 
 
 def _is_admin(payload: dict[str, Any]) -> bool:
@@ -190,7 +224,7 @@ async def list_projects(
 
 
 async def _admin_project(service: IskaniaService, project_id: uuid.UUID, user_id: str) -> str:
-    await service.require_project(project_id, user_id)
+    await _check_project(service, project_id, user_id)
     names = await service.repo.project_names({project_id})
     return names.get(project_id, "")
 
@@ -384,7 +418,7 @@ async def create_batch(
     files: list[UploadFile] = File(...),
     _perm: None = Depends(RequirePermission("finance.create")),
 ) -> BatchResponse:
-    await service.require_project(project_id, user_id)
+    await _check_project(service, project_id, user_id)
     batch = await service.create_batch(project_id, files, user_id, _is_admin(payload))
     await session.commit()
     schedule(batch.id)
@@ -406,7 +440,7 @@ async def list_batches(
 
     ids = await accessible_project_ids(service.session, user_id)
     if project_id is not None:
-        await service.require_project(project_id, user_id)
+        await _check_project(service, project_id, user_id)
         ids = {project_id}
     rows, total = await service.repo.list_batches(
         project_ids=ids,
@@ -442,7 +476,7 @@ async def get_batch(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> BatchResponse:
-    batch = await service.get_batch_checked(batch_id, user_id)
+    batch = await _batch_for(service, batch_id, user_id)
     return await _batch_response(service, batch)
 
 
@@ -455,7 +489,7 @@ async def retry_batch(
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> BatchResponse:
     service.require_enabled()
-    batch = await service.get_batch_checked(batch_id, user_id, for_update=True)
+    batch = await _batch_for(service, batch_id, user_id, for_update=True)
     if batch.status != "failed":
         raise refuse(status.HTTP_409_CONFLICT, "not_failed", "Only a failed upload can be retried")
     available, reason = service.extraction_state()
@@ -474,7 +508,7 @@ async def cancel_batch(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> BatchResponse:
-    batch = await service.get_batch_checked(batch_id, user_id, for_update=True)
+    batch = await _batch_for(service, batch_id, user_id, for_update=True)
     requests = await service.repo.batch_requests(batch.id, for_update=True)
     if any(r.status == "issued" for r in requests):
         raise refuse(
@@ -496,7 +530,7 @@ async def page_image(
     kind: str = Query(default="preview", pattern="^(preview|thumb)$"),
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> Response:
-    batch = await service.get_batch_checked(batch_id, user_id)
+    batch = await _batch_for(service, batch_id, user_id)
     page = next((p for p in batch.pages or [] if p["page_id"] == page_id), None)
     key = ((page or {}).get("images") or {}).get(kind)
     if not key:
@@ -514,7 +548,7 @@ async def assign_page(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> BatchResponse:
-    batch = await service.get_batch_checked(batch_id, user_id, for_update=True)
+    batch = await _batch_for(service, batch_id, user_id, for_update=True)
     await service.assign_page(batch, page_id, body.request_id, body.state, body.reason, user_id)
     return await _batch_response(service, batch)
 
@@ -526,7 +560,7 @@ async def add_request(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> RequestResponse:
-    batch = await service.get_batch_checked(batch_id, user_id, for_update=True)
+    batch = await _batch_for(service, batch_id, user_id, for_update=True)
     if batch.status not in ("review",):
         raise refuse(status.HTTP_409_CONFLICT, "batch_not_in_review", "Wait until the upload is ready for review")
     req = await service.add_manual_request(batch, user_id)
@@ -541,7 +575,7 @@ async def export_batch(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> ExportResponse:
-    batch = await service.get_batch_checked(batch_id, user_id, for_update=True)
+    batch = await _batch_for(service, batch_id, user_id, for_update=True)
     requests = [r for r in await service.repo.batch_requests(batch.id) if r.status == "issued"]
     if not requests:
         raise refuse(status.HTTP_409_CONFLICT, "nothing_issued", "No request of this upload is issued yet")
@@ -588,7 +622,7 @@ async def download_export(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> Response:
-    batch = await service.get_batch_checked(batch_id, user_id)
+    batch = await _batch_for(service, batch_id, user_id)
     key = (batch.export or {}).get("zip_key" if kind == "zip" else "workbook_key")
     if not key:
         raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Export first")
@@ -667,7 +701,7 @@ async def list_requests(
 
     ids = await accessible_project_ids(service.session, user_id)
     if project_id is not None:
-        await service.require_project(project_id, user_id)
+        await _check_project(service, project_id, user_id)
     rows, total = await service.repo.list_requests(
         project_ids=ids,
         project_id=project_id,
@@ -717,7 +751,7 @@ async def get_request(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> RequestResponse:
-    req = await service.get_request_checked(request_id, user_id)
+    req = await _request_for(service, request_id, user_id)
     return await _request_response(service, req)
 
 
@@ -729,7 +763,7 @@ async def update_request(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> RequestResponse:
-    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    req = await _request_for(service, request_id, user_id, for_update=True)
     req = await service.update_request(req, body, user_id)
     return await _request_response(service, req)
 
@@ -744,6 +778,7 @@ async def confirm_request(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("iskania.issue")),
 ) -> RequestResponse:
+    await _request_for(service, request_id, user_id)
     req, _issued_now = await service.confirm(request_id, body, user_id, _is_admin(payload))
     await session.commit()
     await run_pending_outputs(req.id, app_name=get_settings().app_name, user_id=uuid.UUID(user_id))
@@ -759,7 +794,7 @@ async def retry_outputs(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("iskania.issue")),
 ) -> RequestResponse:
-    req = await service.get_request_checked(request_id, user_id)
+    req = await _request_for(service, request_id, user_id)
     if req.status != "issued":
         raise refuse(status.HTTP_409_CONFLICT, "not_issued", "Only an issued request has outputs")
     await session.commit()
@@ -779,7 +814,7 @@ async def publish_request(
     _perm: None = Depends(RequirePermission("iskania.publish")),
 ) -> RequestResponse:
     """A manager's explicit step in live mode: write the row into the official register."""
-    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    req = await _request_for(service, request_id, user_id, for_update=True)
     publish = (req.outputs or {}).get("publish") or {}
     if req.status != "issued" or publish.get("status") not in ("awaiting", "failed", "blocked"):
         raise refuse(status.HTTP_409_CONFLICT, "not_publishable", "This request is not waiting for publication")
@@ -804,7 +839,7 @@ async def reopen_request(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("iskania.issue")),
 ) -> RequestResponse:
-    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    req = await _request_for(service, request_id, user_id, for_update=True)
     req = await service.reopen(req, user_id)
     profile = await service.repo.profile_version(req.project_id, req.profile_version)
     await service.refresh(req, profile)
@@ -819,7 +854,7 @@ async def download_request_file(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> Response:
-    req = await service.get_request_checked(request_id, user_id)
+    req = await _request_for(service, request_id, user_id)
     storage = get_storage_backend()
     name = _safe_name(f"{req.number_display or req.draft_reference} {req.supplier_name} {req.invoice_number}")
     outputs = req.outputs or {}
@@ -852,7 +887,7 @@ async def upload_signed_cover(
     file: UploadFile = File(...),
     _perm: None = Depends(RequirePermission("finance.update")),
 ) -> dict[str, Any]:
-    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    req = await _request_for(service, request_id, user_id, for_update=True)
     data = await _read_upload(file, MAX_IMAGE_BYTES)
     entry = await service.upload_signed_cover(req, data, file.filename or "signed.pdf", user_id)
     return {k: v for k, v in entry.items() if k != "key"}
@@ -867,6 +902,6 @@ async def accept_signed_cover(
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("iskania.issue")),
 ) -> RequestResponse:
-    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    req = await _request_for(service, request_id, user_id, for_update=True)
     await service.accept_signed_cover(req, cover_id, body.confirm_match, user_id)
     return await _request_response(service, req)
