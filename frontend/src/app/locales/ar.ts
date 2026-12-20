@@ -54550,6 +54550,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "فيديوهات تعليمية",
     "nav.packs": "الحزم",
+    "nav.iskania": "طلبات الدفع",
     "sidebar.group.learn": "تعلّم",
     "sidebar.learn.hide": "إخفاء الفيديوهات التعليمية والحالات العملية",
     "sidebar.learn.hide_short": "إخفاء",
@@ -57144,6 +57145,7 @@ const resource = {
     "modules.catalog.engineering_brief": "موجز هندسي",
     "modules.catalog.hse_frame": "إطار الصحة والسلامة والبيئة",
     "modules.catalog.project_handbook": "دليل المشروع",
+    "modules.catalog.iskania": "طلبات الدفع",
     "modules.pp_desc_eleven_areas_framework": "إطار إدارة المشروع من جهة المالك عبر أحد عشر مجالاً إدارياً على مرحلتين، هما تطوير المشروع وتنفيذ البناء، مع بوابة واحدة بينهما ووثيقة إطار معتمدة واحدة لكل مجال.",
     "notifications.stakeholders.commitment_overdue.body": "الالتزام {{code}} كان مستحقًا في {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "التزام تجاوز موعد استحقاقه",

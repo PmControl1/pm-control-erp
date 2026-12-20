@@ -493,6 +493,23 @@ def _defined_names(wb: Any) -> list[tuple[str, str]]:
         return sorted((str(d.name), str(d.attr_text)) for d in getattr(wb.defined_names, "definedName", []))
 
 
+def find_number_row(xlsx: bytes, cfg: dict[str, Any], number: str) -> int | None:
+    """The row that already carries this request number, if any (a publish that succeeded before)."""
+    col = (cfg.get("columns") or {}).get("request_number")
+    if not col or not number:
+        return None
+    wb = _load(xlsx)
+    name = cfg.get("worksheet") or wb.sheetnames[0]
+    if name not in wb.sheetnames:
+        return None
+    ws = wb[name]
+    first, last = int(cfg.get("first_row") or 2), int(cfg.get("last_row") or 1000)
+    for row in range(first, last + 1):
+        if str(ws[f"{col}{row}"].value or "").strip() == number.strip():
+            return row
+    return None
+
+
 def fill_request(
     xlsx: bytes,
     cfg: dict[str, Any],

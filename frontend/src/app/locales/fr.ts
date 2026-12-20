@@ -54516,6 +54516,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Guides vidéo",
     "nav.packs": "Packs",
+    "nav.iskania": "Demandes de paiement",
     "sidebar.group.learn": "Apprendre",
     "sidebar.learn.hide": "Masquer les guides vidéo et les cas d'usage",
     "sidebar.learn.hide_short": "Masquer",
@@ -57019,6 +57020,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Note de cadrage technique",
     "modules.catalog.hse_frame": "Cadre HSE",
     "modules.catalog.project_handbook": "Manuel de projet",
+    "modules.catalog.iskania": "Demandes de paiement",
     "modules.pp_desc_eleven_areas_framework": "Pilotage du projet côté maître d'ouvrage sur onze domaines de management, en deux phases, développement du projet et exécution des travaux, avec un jalon de décision entre les deux et un document-cadre approuvé par domaine.",
     "notifications.stakeholders.commitment_overdue.body": "L'engagement {{code}} était dû le {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Un engagement a dépassé son échéance",

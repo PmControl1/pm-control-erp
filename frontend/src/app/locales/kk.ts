@@ -51607,6 +51607,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Бейне нұсқаулықтар",
     "nav.packs": "Пакеттер",
+    "nav.iskania": "Төлем сұраулары",
     "sidebar.group.learn": "Үйрену",
     "sidebar.learn.hide": "Бейне нұсқаулықтар мен қолдану кейстерін жасыру",
     "sidebar.learn.hide_short": "Жасыру",
@@ -54079,6 +54080,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Инженерлік брифинг",
     "modules.catalog.hse_frame": "HSE шеңбері",
     "modules.catalog.project_handbook": "Жоба анықтамалығы",
+    "modules.catalog.iskania": "Төлем сұраулары",
     "modules.pp_desc_eleven_areas_framework": "Иеленушінің жағынан жобаны басқару он бір басқару саласында, екі кезеңде: жобаны әзірлеу және құрылысты орындау. Олардың арасында бір қақпа және әр сала үшін бекітілген бір негіздеме құжаты бар.",
     "notifications.stakeholders.commitment_overdue.body": "{{code}} міндеттемесінің мерзімі {{due}} болды.",
     "notifications.stakeholders.commitment_overdue.title": "Міндеттеменің мерзімі өтті",

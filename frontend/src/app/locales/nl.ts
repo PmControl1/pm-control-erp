@@ -52527,6 +52527,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videogidsen",
     "nav.packs": "Pakketten",
+    "nav.iskania": "Betalingsverzoeken",
     "sidebar.group.learn": "Leren",
     "sidebar.learn.hide": "Videogidsen en gebruikscases verbergen",
     "sidebar.learn.hide_short": "Verbergen",
@@ -54999,6 +55000,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Engineeringbrief",
     "modules.catalog.hse_frame": "HSE-kader",
     "modules.catalog.project_handbook": "Projecthandboek",
+    "modules.catalog.iskania": "Betalingsverzoeken",
     "modules.pp_desc_eleven_areas_framework": "Projectsturing vanuit de opdrachtgever in elf managementgebieden, in twee fasen, projectontwikkeling en uitvoering, met één go/no-go-moment ertussen en één goedgekeurd kaderdocument per gebied.",
     "notifications.stakeholders.commitment_overdue.body": "Toezegging {{code}} had uiterlijk {{due}} nagekomen moeten zijn.",
     "notifications.stakeholders.commitment_overdue.title": "Een toezegging is over de uiterste datum",

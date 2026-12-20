@@ -54509,6 +54509,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Guias em vídeo",
     "nav.packs": "Pacotes",
+    "nav.iskania": "Pedidos de pagamento",
     "sidebar.group.learn": "Aprender",
     "sidebar.learn.hide": "Ocultar guias em vídeo e casos de uso",
     "sidebar.learn.hide_short": "Ocultar",
@@ -57012,6 +57013,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Brief de engenharia",
     "modules.catalog.hse_frame": "Marco HSE (SST)",
     "modules.catalog.project_handbook": "Manual do projeto",
+    "modules.catalog.iskania": "Pedidos de pagamento",
     "modules.pp_desc_eleven_areas_framework": "Gestão do projeto pelo lado do dono de obra em onze áreas de gestão, em duas fases, desenvolvimento do projeto e execução da obra, com um gate entre ambas e um documento-quadro aprovado para cada área.",
     "notifications.stakeholders.commitment_overdue.body": "O compromisso {{code}} tinha prazo em {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Um compromisso passou o prazo",

@@ -51415,6 +51415,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Hướng dẫn video",
     "nav.packs": "Gói",
+    "nav.iskania": "Yêu cầu thanh toán",
     "sidebar.group.learn": "Học tập",
     "sidebar.learn.hide": "Ẩn hướng dẫn video & tình huống sử dụng",
     "sidebar.learn.hide_short": "Ẩn",
@@ -53883,6 +53884,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Bản tóm tắt kỹ thuật",
     "modules.catalog.hse_frame": "Khung HSE",
     "modules.catalog.project_handbook": "Sổ tay dự án",
+    "modules.catalog.iskania": "Yêu cầu thanh toán",
     "modules.pp_desc_eleven_areas_framework": "Quản lý dự án từ phía chủ đầu tư gồm mười một lĩnh vực quản lý, chia hai giai đoạn là phát triển dự án và thi công xây dựng, giữa hai giai đoạn có một cổng kiểm soát và mỗi lĩnh vực có một tài liệu khung đã được phê duyệt.",
     "notifications.stakeholders.commitment_overdue.body": "Cam kết {{code}} đến hạn vào {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Một cam kết đã quá hạn",

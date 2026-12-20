@@ -51934,6 +51934,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Ghiduri video",
     "nav.packs": "Pachete",
+    "nav.iskania": "Cereri de plată",
     "sidebar.group.learn": "Învățare",
     "sidebar.learn.hide": "Ascunde ghidurile video și cazurile de utilizare",
     "sidebar.learn.hide_short": "Ascunde",
@@ -54437,6 +54438,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Brief de inginerie",
     "modules.catalog.hse_frame": "Cadru HSE",
     "modules.catalog.project_handbook": "Manualul proiectului",
+    "modules.catalog.iskania": "Cereri de plată",
     "modules.pp_desc_eleven_areas_framework": "Managementul proiectului din partea beneficiarului în unsprezece arii de management, în două faze, dezvoltarea proiectului și execuția lucrărilor, cu o poartă între ele și un document-cadru aprobat pentru fiecare arie.",
     "notifications.stakeholders.commitment_overdue.body": "Angajamentul {{code}} avea termen la {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Un angajament a depășit termenul",

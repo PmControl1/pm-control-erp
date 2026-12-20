@@ -730,6 +730,14 @@ class Settings(BaseSettings):
     iskania_max_file_mb: int = Field(default=40, ge=1, le=400)
     iskania_max_concurrent_batches: int = Field(default=1, ge=1, le=8)
     iskania_request_timeout_s: float = Field(default=240.0, ge=10.0, le=1800.0)
+    # Live publication of the official register to the cloud folder it lives
+    # in. Used only in ``live`` mode, for a project whose register owner
+    # approved publication, and only by a manager's explicit action. The app
+    # key and secret identify the integration; the refresh token is the
+    # register owner's grant. All three are secrets of this module alone.
+    iskania_dropbox_app_key: str = ""
+    iskania_dropbox_app_secret: SecretStr | None = None
+    iskania_dropbox_refresh_token: SecretStr | None = None
 
     # ── Email ────────────────────────────────────────────────────────────
     # ``email_backend`` picks the transport for outbound email.  Dev

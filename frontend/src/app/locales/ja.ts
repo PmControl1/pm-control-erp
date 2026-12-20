@@ -52939,6 +52939,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "動画ガイド",
     "nav.packs": "パック",
+    "nav.iskania": "支払請求",
     "sidebar.group.learn": "学ぶ",
     "sidebar.learn.hide": "動画ガイドと活用事例を非表示",
     "sidebar.learn.hide_short": "非表示",
@@ -55407,6 +55408,7 @@ const resource = {
     "modules.catalog.engineering_brief": "エンジニアリング概要書",
     "modules.catalog.hse_frame": "HSE枠組み",
     "modules.catalog.project_handbook": "プロジェクトハンドブック",
+    "modules.catalog.iskania": "支払請求",
     "modules.pp_desc_eleven_areas_framework": "発注者側によるプロジェクトマネジメントを、事業開発と施工実行の2つのフェーズにまたがる11の管理領域で行います。フェーズの間には1つのゲートを置き、各領域で承認済みの枠組み文書を1つずつ持ちます。",
     "notifications.stakeholders.commitment_overdue.body": "コミットメント{{code}}は{{due}}が期限でした。",
     "notifications.stakeholders.commitment_overdue.title": "期限を過ぎたコミットメントがあります",

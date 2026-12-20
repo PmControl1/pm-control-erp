@@ -51596,6 +51596,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videojuhendid",
     "nav.packs": "Paketid",
+    "nav.iskania": "Maksetaotlused",
     "sidebar.group.learn": "Õpi",
     "sidebar.learn.hide": "Peida videojuhendid ja praktilised juhtumid",
     "sidebar.learn.hide_short": "Peida",
@@ -54068,6 +54069,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Insenerikirjeldus",
     "modules.catalog.hse_frame": "HSE raamistik",
     "modules.catalog.project_handbook": "Projekti käsiraamat",
+    "modules.catalog.iskania": "Maksetaotlused",
     "modules.pp_desc_eleven_areas_framework": "Tellija poolne projektijuhtimine üheteistkümnes juhtimisvaldkonnas kahes faasis, projekti arendus ja ehitusteostus, nende vahel üks värav ning iga valdkonna kohta üks kinnitatud raamdokument.",
     "notifications.stakeholders.commitment_overdue.body": "Lubaduse {{code}} tähtaeg oli {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Lubaduse tähtaeg on möödas",

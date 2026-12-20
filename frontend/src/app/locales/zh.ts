@@ -53876,6 +53876,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "视频指南",
     "nav.packs": "包",
+    "nav.iskania": "付款申请",
     "sidebar.group.learn": "学习",
     "sidebar.learn.hide": "隐藏视频指南和应用案例",
     "sidebar.learn.hide_short": "隐藏",
@@ -56344,6 +56345,7 @@ const resource = {
     "modules.catalog.engineering_brief": "工程任务书",
     "modules.catalog.hse_frame": "HSE框架",
     "modules.catalog.project_handbook": "项目手册",
+    "modules.catalog.iskania": "付款申请",
     "modules.pp_desc_eleven_areas_framework": "业主方在十一个管理领域开展项目管理，分为项目开发和施工实施两个阶段，两阶段之间设一个关口，每个领域有一份经批准的框架文件。",
     "notifications.stakeholders.commitment_overdue.body": "承诺 {{code}} 已于 {{due}} 到期。",
     "notifications.stakeholders.commitment_overdue.title": "有一项承诺已超过到期日",

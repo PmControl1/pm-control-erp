@@ -45838,6 +45838,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Video guides",
     "nav.packs": "Packs",
+    "nav.iskania": "Payment requests",
     "sidebar.group.learn": "Learn",
     "sidebar.learn.hide": "Hide video guides & use cases",
     "sidebar.learn.hide_short": "Hide",
@@ -48310,6 +48311,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Engineering brief",
     "modules.catalog.hse_frame": "HSE frame",
     "modules.catalog.project_handbook": "Project handbook",
+    "modules.catalog.iskania": "Payment Requests",
     // stakeholders (module 8) frontend keys: start
     "notifications.stakeholders.commitment_overdue.body": "Commitment {{code}} was due on {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "A commitment is past its due date",

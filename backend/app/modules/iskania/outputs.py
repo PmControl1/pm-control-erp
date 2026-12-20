@@ -23,8 +23,9 @@ from app.modules.iskania import keys
 from app.modules.iskania.assembly import AssemblyError, SourcePage, assemble
 from app.modules.iskania.cover import CoverAttachment, CoverData, format_money, render_cover
 from app.modules.iskania.models import IskaniaRegisterRevision, IskaniaRequest
+from app.modules.iskania.publisher import PublishError, backup_path, publisher_from_settings
 from app.modules.iskania.repository import IskaniaRepository
-from app.modules.iskania.workbook import WorkbookError, fill_request
+from app.modules.iskania.workbook import WorkbookError, fill_request, find_number_row
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +49,9 @@ def initial_outputs(register_mode: str, has_template: bool, mapping_verified: bo
             outputs["excel"] = {"status": "pending", "label": COPY_LABEL}
         outputs["publish"] = {"status": "disabled"}
     else:
+        # Live publication waits for a manager's explicit action.
         outputs["excel"] = {"status": "disabled"}
-        outputs["publish"] = {"status": "pending"}
+        outputs["publish"] = {"status": "awaiting"}
     return outputs
 
 
@@ -280,6 +282,8 @@ def mark_failed(req: IskaniaRequest, kind: str, exc: Exception) -> None:
     if isinstance(exc, WorkbookError):
         code, message = exc.code, str(exc)
         entry["params"] = exc.params
+    elif isinstance(exc, PublishError):
+        code, message = exc.code, str(exc)
     elif isinstance(exc, AssemblyError):
         code, message = "assembly_failed", "; ".join(exc.problems[:3])
     else:
@@ -323,7 +327,7 @@ async def run_pending_outputs(
                     elif kind == "excel":
                         await produce_register_copy(session, req, user_id=user_id)
                     else:
-                        _publish_unavailable(req)
+                        await produce_publication(session, req, user_id=user_id)
             except Exception as exc:  # noqa: BLE001 - recorded on the request, never lost
                 logger.warning("iskania output %s failed for request %s: %s", kind, request_id, type(exc).__name__)
                 await session.refresh(req)
@@ -331,13 +335,77 @@ async def run_pending_outputs(
             await session.commit()
 
 
-def _publish_unavailable(req: IskaniaRequest) -> None:
-    """Live publication is not wired to a publisher on this server: say so, keep the download."""
+def _publish_blocked(req: IskaniaRequest, code: str, message: str) -> None:
     outputs = dict(req.outputs or {})
-    outputs["publish"] = {
-        "status": "blocked",
-        "error_code": "publisher_not_configured",
-        "error": "No publisher is configured for the official register",
-        "at": _now(),
-    }
+    outputs["publish"] = {"status": "blocked", "error_code": code, "error": message, "at": _now()}
     req.outputs = outputs
+
+
+async def produce_publication(
+    session: AsyncSession, req: IskaniaRequest, *, user_id: uuid.UUID | None, publisher: Any = None
+) -> None:
+    """Write this request's row into the official register, against the exact revision read.
+
+    See :mod:`publisher` for the order of operations. Runs under the same
+    per-project lock as the register copy, so one publisher writes one
+    workbook at a time from this application.
+    """
+    from app.config import get_settings
+
+    register = (req.frozen or {}).get("register") or {}
+    cfg = register.get("config") or {}
+    path = str(cfg.get("publish_path") or "")
+    if (req.frozen or {}).get("register_mode") != "live" or not cfg.get("live_approved") or not path:
+        _publish_blocked(req, "live_not_approved", "Live publication is not approved for this project")
+        return
+    publisher = publisher or publisher_from_settings(get_settings())
+    if publisher is None:
+        _publish_blocked(req, "publisher_not_configured", "No publisher is configured for the official register")
+        return
+
+    repo = IskaniaRepository(session)
+    await repo.lock_project(req.project_id, "register")
+    number = str(req.frozen.get("number_display") or "")
+    downloaded = await publisher.download(path)
+    existing_row = find_number_row(downloaded.data, cfg, number)
+    version = int(req.frozen.get("issue_version") or 1)
+    record = {
+        "fields": req.frozen.get("fields") or {},
+        "number_display": number,
+        "draft_reference": req.draft_reference,
+    }
+    backup = None
+    if existing_row is not None and version == 1:
+        # Already published (the upload went through and the record of it did
+        # not). Never a second row.
+        new_bytes, used_row, new_rev = downloaded.data, existing_row, downloaded.rev
+    else:
+        new_bytes, used_row = fill_request(downloaded.data, cfg, record, row=existing_row)
+        backup = backup_path(path, downloaded.rev)
+        await publisher.upload(backup, downloaded.data, replace_rev=None)
+        new_rev = await publisher.upload(path, new_bytes, replace_rev=downloaded.rev)
+
+    storage = get_storage_backend()
+    revision_no = await repo.next_revision_number(req.project_id)
+    key = keys.register(req.project_id, revision_no)
+    await storage.put(key, new_bytes)
+    session.add(
+        IskaniaRegisterRevision(
+            project_id=req.project_id,
+            revision=revision_no,
+            mode="live",
+            profile_version=int(register.get("profile_version") or req.profile_version),
+            storage_key=key,
+            sha256=hashlib.sha256(new_bytes).hexdigest(),
+            rows=[{"request_id": str(req.id), "row": used_row, "issue_version": version, "number": number}],
+            published={"path": path, "rev_before": downloaded.rev, "rev_after": new_rev, "backup": backup},
+            created_by=user_id,
+            note=f"published {number}",
+        )
+    )
+    await session.flush()
+    outputs = dict(req.outputs or {})
+    outputs["publish"] = {"status": "done", "revision": revision_no, "row": used_row, "rev": new_rev, "at": _now()}
+    req.outputs = outputs
+    req.register_revision = revision_no
+    req.register_row = used_row

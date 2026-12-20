@@ -768,6 +768,35 @@ async def retry_outputs(
     return await _request_response(service, req)
 
 
+@router.post(
+    "/requests/{request_id}/publish", response_model=RequestResponse, summary="Publish to the official register"
+)
+async def publish_request(
+    request_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    service: ServiceDep,
+    _perm: None = Depends(RequirePermission("iskania.publish")),
+) -> RequestResponse:
+    """A manager's explicit step in live mode: write the row into the official register."""
+    req = await service.get_request_checked(request_id, user_id, for_update=True)
+    publish = (req.outputs or {}).get("publish") or {}
+    if req.status != "issued" or publish.get("status") not in ("awaiting", "failed", "blocked"):
+        raise refuse(status.HTTP_409_CONFLICT, "not_publishable", "This request is not waiting for publication")
+    outputs = dict(req.outputs or {})
+    outputs["publish"] = {
+        **publish,
+        "status": "pending",
+        "approved_by": user_id,
+        "approved_at": datetime.now(UTC).isoformat(),
+    }
+    req.outputs = outputs
+    await session.commit()
+    await run_pending_outputs(req.id, app_name=get_settings().app_name, user_id=uuid.UUID(user_id))
+    await session.refresh(req)
+    return await _request_response(service, req)
+
+
 @router.post("/requests/{request_id}/reopen", response_model=RequestResponse)
 async def reopen_request(
     request_id: uuid.UUID,

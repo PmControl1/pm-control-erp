@@ -51650,6 +51650,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videooppaat",
     "nav.packs": "Paketit",
+    "nav.iskania": "Maksupyynnöt",
     "sidebar.group.learn": "Opi",
     "sidebar.learn.hide": "Piilota videooppaat ja käytännön tapaukset",
     "sidebar.learn.hide_short": "Piilota",
@@ -54122,6 +54123,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Insinöörikuvaus",
     "modules.catalog.hse_frame": "HSE-kehikko",
     "modules.catalog.project_handbook": "Projektikäsikirja",
+    "modules.catalog.iskania": "Maksupyynnöt",
     "modules.pp_desc_eleven_areas_framework": "Hankkeen ohjaus tilaajan puolelta yhdessätoista ohjausalueessa kahdessa vaiheessa, hankkeen kehittämisessä ja rakentamisen toteutuksessa, niiden välissä yksi porttivaihe ja yksi hyväksytty kehysasiakirja kullekin alueelle.",
     "notifications.stakeholders.commitment_overdue.body": "Sitoumuksen {{code}} määräpäivä oli {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Sitoumuksen määräpäivä on ohitettu",

@@ -52527,6 +52527,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Video rehberleri",
     "nav.packs": "Paketler",
+    "nav.iskania": "Ödeme talepleri",
     "sidebar.group.learn": "Öğren",
     "sidebar.learn.hide": "Video rehberlerini ve kullanım senaryolarını gizle",
     "sidebar.learn.hide_short": "Gizle",
@@ -54999,6 +55000,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Mühendislik brifi",
     "modules.catalog.hse_frame": "HSE çerçevesi",
     "modules.catalog.project_handbook": "Proje el kitabı",
+    "modules.catalog.iskania": "Ödeme talepleri",
     "modules.pp_desc_eleven_areas_framework": "Proje yönetimi işveren tarafından on bir yönetim alanında, iki aşamada yürütülür: proje geliştirme ve yapım uygulaması. Aralarında bir kapı ve her alan için onaylanmış bir çerçeve belge bulunur.",
     "notifications.stakeholders.commitment_overdue.body": "{{code}} taahhüdünün süresi {{due}} tarihinde doldu.",
     "notifications.stakeholders.commitment_overdue.title": "Bir taahhüdün süresi doldu",

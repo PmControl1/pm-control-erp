@@ -1,0 +1,60 @@
+{
+  "_comment": "Sample project profile for payment requests. Every name, ЕИК and code is invented. Paste the object under \"config\" into PUT /api/v1/iskania/projects/{project_id}/settings, or enter the same values on the Project settings tab. No secrets belong here.",
+  "config": {
+    "display_name": "Обект Пример",
+    "clients": [{ "name": "Възложител Пример АД", "eik": "999000222" }],
+    "subprojects": ["Секция А"],
+    "manager": "Ръководител Пример",
+    "requesters": ["инж. Пример"],
+    "default_requester": "инж. Пример",
+    "approvers": [
+      { "role": "prepared", "name": "Пример Едно", "title": "инженер" },
+      { "role": "checked", "name": "Пример Две", "title": "ръководител проект" },
+      { "role": "approved", "name": "Пример Три", "title": "управител" }
+    ],
+    "budget_codes": [
+      { "code": "02-100", "activity": "Груб строеж" },
+      { "code": "03-200", "activity": "Довършителни работи" }
+    ],
+    "supplier_contracts": [
+      { "supplier_eik": "999000111", "supplier_name": "Изпълнител Пример ЕООД", "contract": "Д-1/2026", "budget_code": "02-100", "payment_type": "СМР" }
+    ],
+    "payment_types": [{ "code": "СМР", "label": "Строително-монтажни работи", "vat_exempt": false, "verified": false }],
+    "money": { "currency": "EUR", "vat_rate": "20", "rounding_places": 2, "tolerance": "0.01" },
+    "documents": {
+      "cover_template": "standard_v1",
+      "title": "ИСКАНЕ ЗА ПЛАЩАНЕ",
+      "attachment_order": ["invoice", "invoice_continuation", "protocol", "handwritten_version", "settlement_22", "supporting"],
+      "output_name": "{number} {supplier} {invoice}"
+    },
+    "register": {
+      "worksheet": "Регистър",
+      "header_row": 5,
+      "header_fingerprint": { "A": "№", "B": "Дата", "C": "Фактура" },
+      "first_row": 6,
+      "last_row": 1000,
+      "columns": {
+        "request_number": "A",
+        "invoice_date": "B",
+        "invoice_number": "C",
+        "client": "D",
+        "subproject": "E",
+        "requester": "F",
+        "supplier": "G",
+        "description": "H",
+        "budget_article": "I",
+        "payment_type": "K",
+        "advance": "N",
+        "guarantee": "O",
+        "bonus_penalty": "P"
+      },
+      "formula_columns": ["J", "M", "Q", "R", "S"],
+      "signs": { "advance": -1, "guarantee": -1, "bonus_penalty": 1 },
+      "work_amount_multiplier": "1",
+      "mapping_verified": false,
+      "live_approved": false,
+      "publish_path": ""
+    },
+    "numbering": { "mode": "test", "series": "", "prefix": "", "test_prefix": "ТЕСТ-", "start_at": 1, "width": 0 }
+  }
+}

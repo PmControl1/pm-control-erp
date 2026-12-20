@@ -53097,6 +53097,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Poradniki wideo",
     "nav.packs": "Pakiety",
+    "nav.iskania": "Wnioski o płatność",
     "sidebar.group.learn": "Naucz się",
     "sidebar.learn.hide": "Ukryj poradniki wideo i scenariusze użycia",
     "sidebar.learn.hide_short": "Ukryj",
@@ -55631,6 +55632,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Brief inżynierski",
     "modules.catalog.hse_frame": "Ramy HSE (BHP)",
     "modules.catalog.project_handbook": "Podręcznik projektu",
+    "modules.catalog.iskania": "Wnioski o płatność",
     "modules.pp_desc_eleven_areas_framework": "Zarządzanie projektem po stronie inwestora w jedenastu obszarach zarządzania, w dwóch fazach, rozwoju projektu i realizacji budowy, z jedną bramką między nimi i jednym zatwierdzonym dokumentem ramowym dla każdego obszaru.",
     "notifications.stakeholders.commitment_overdue.body": "Zobowiązanie {{code}} miało termin {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Zobowiązanie jest po terminie",

@@ -51651,6 +51651,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "वीडियो गाइड",
     "nav.packs": "पैक",
+    "nav.iskania": "भुगतान अनुरोध",
     "sidebar.group.learn": "सीखें",
     "sidebar.learn.hide": "वीडियो गाइड और उपयोग के मामले छिपाएँ",
     "sidebar.learn.hide_short": "छिपाएँ",
@@ -54121,6 +54122,7 @@ const resource = {
     "modules.catalog.engineering_brief": "इंजीनियरिंग ब्रीफ",
     "modules.catalog.hse_frame": "HSE ढांचा",
     "modules.catalog.project_handbook": "परियोजना हैंडबुक",
+    "modules.catalog.iskania": "भुगतान अनुरोध",
     "modules.pp_desc_eleven_areas_framework": "ग्यारह प्रबंधन क्षेत्रों में स्वामी की ओर से परियोजना प्रबंधन, दो चरणों में, परियोजना विकास और निर्माण निष्पादन, जिनके बीच एक गेट और प्रत्येक क्षेत्र के लिए एक स्वीकृत ढाँचा दस्तावेज़।",
     "notifications.stakeholders.commitment_overdue.body": "प्रतिबद्धता {{code}} की नियत तारीख़ {{due}} थी।",
     "notifications.stakeholders.commitment_overdue.title": "एक प्रतिबद्धता की नियत तारीख़ निकल गई",

@@ -53644,6 +53644,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Відеоінструкції",
     "nav.packs": "Пакети",
+    "nav.iskania": "Заявки на оплату",
     "sidebar.group.learn": "Навчання",
     "sidebar.learn.hide": "Сховати відеоінструкції та кейси застосування",
     "sidebar.learn.hide_short": "Сховати",
@@ -56178,6 +56179,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Інженерне завдання",
     "modules.catalog.hse_frame": "Рамка HSE (охорона праці)",
     "modules.catalog.project_handbook": "Довідник проєкту",
+    "modules.catalog.iskania": "Заявки на оплату",
     "modules.pp_desc_eleven_areas_framework": "Управління проєктом із боку замовника в одинадцяти сферах управління, у два етапи: розвиток проєкту та будівельне виконання. Між ними один гейт і один затверджений рамковий документ на кожну сферу.",
     "notifications.stakeholders.commitment_overdue.body": "Строк зобов’язання {{code}} минув {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "У зобов’язання минув строк",

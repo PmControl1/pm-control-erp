@@ -54573,6 +54573,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Видео руководства",
     "nav.packs": "Пакеты",
+    "nav.iskania": "Заявки на оплату",
     "sidebar.group.learn": "Обучение",
     "sidebar.learn.hide": "Скрыть видео руководства и кейсы применения",
     "sidebar.learn.hide_short": "Скрыть",
@@ -57107,6 +57108,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Инженерное задание",
     "modules.catalog.hse_frame": "Рамка HSE (охрана труда)",
     "modules.catalog.project_handbook": "Руководство по проекту",
+    "modules.catalog.iskania": "Заявки на оплату",
     "modules.pp_desc_eleven_areas_framework": "Управление проектом со стороны заказчика в одиннадцати областях управления в два этапа: развитие проекта и строительное исполнение. Между ними один гейт, а на каждую область один утверждённый рамочный документ.",
     "notifications.stakeholders.commitment_overdue.body": "Срок обязательства {{code}} истёк {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "У обязательства истёк срок",

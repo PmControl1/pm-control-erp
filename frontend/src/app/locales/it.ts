@@ -52817,6 +52817,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Guide video",
     "nav.packs": "Pacchetti",
+    "nav.iskania": "Richieste di pagamento",
     "sidebar.group.learn": "Impara",
     "sidebar.learn.hide": "Nascondi guide video e casi d'uso",
     "sidebar.learn.hide_short": "Nascondi",
@@ -55320,6 +55321,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Brief di ingegneria",
     "modules.catalog.hse_frame": "Quadro HSE",
     "modules.catalog.project_handbook": "Manuale di progetto",
+    "modules.catalog.iskania": "Richieste di pagamento",
     "modules.pp_desc_eleven_areas_framework": "Gestione del progetto dal lato committente in undici ambiti gestionali su due fasi, sviluppo del progetto ed esecuzione dei lavori, con un gate tra le due e un documento quadro approvato per ciascun ambito.",
     "notifications.stakeholders.commitment_overdue.body": "L'impegno {{code}} scadeva il {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Un impegno ha superato la scadenza",

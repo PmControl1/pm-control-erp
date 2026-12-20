@@ -28,6 +28,24 @@ from tests.modules.iskania.factories import CLIENT, page
 BASE = "/api/v1/iskania"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def private_storage(tmp_path_factory):
+    """Uploads, page images and outputs go to a temporary directory, never the checkout."""
+    import os
+
+    from app.core.storage import reset_storage_backend_cache
+
+    previous = os.environ.get("OE_DATA_DIR")
+    os.environ["OE_DATA_DIR"] = str(tmp_path_factory.mktemp("iskania-data"))
+    reset_storage_backend_cache()
+    yield
+    if previous is None:
+        os.environ.pop("OE_DATA_DIR", None)
+    else:
+        os.environ["OE_DATA_DIR"] = previous
+    reset_storage_backend_cache()
+
+
 @pytest_asyncio.fixture(scope="session")
 async def app_instance():
     from app.config import get_settings

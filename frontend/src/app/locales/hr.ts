@@ -51944,6 +51944,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Video vodiči",
     "nav.packs": "Paketi",
+    "nav.iskania": "Zahtjevi za plaćanje",
     "sidebar.group.learn": "Učenje",
     "sidebar.learn.hide": "Sakrij video vodiče i slučajeve upotrebe",
     "sidebar.learn.hide_short": "Sakrij",
@@ -54447,6 +54448,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Inženjerski brief",
     "modules.catalog.hse_frame": "HSE okvir",
     "modules.catalog.project_handbook": "Projektni priručnik",
+    "modules.catalog.iskania": "Zahtjevi za plaćanje",
     "modules.pp_desc_eleven_areas_framework": "Upravljanje projektom od strane investitora u jedanaest područja upravljanja u dvije faze, razvoj projekta i izvedba građenja, s jednom prekretnicom između njih i jednim odobrenim okvirnim dokumentom za svako područje.",
     "notifications.stakeholders.commitment_overdue.body": "Rok obveze {{code}} istekao je {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Obvezi je istekao rok",

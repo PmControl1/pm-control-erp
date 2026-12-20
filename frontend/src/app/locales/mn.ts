@@ -51326,6 +51326,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Видео заавар",
     "nav.packs": "Багц",
+    "nav.iskania": "Төлбөрийн хүсэлт",
     "sidebar.group.learn": "Сурах",
     "sidebar.learn.hide": "Видео заавар болон хэрэглээний тохиолдлуудыг нуух",
     "sidebar.learn.hide_short": "Нуух",
@@ -53796,6 +53797,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Инженерийн товч тайлан",
     "modules.catalog.hse_frame": "HSE хүрээ",
     "modules.catalog.project_handbook": "Төслийн гарын авлага",
+    "modules.catalog.iskania": "Төлбөрийн хүсэлт",
     "modules.pp_desc_eleven_areas_framework": "Захиалагчийн талаас төслийг арван нэгэн удирдлагын салбарт, хоёр үе шатанд удирдах: төслийн хөгжүүлэлт ба барилгын гүйцэтгэл. Хоёрын хооронд нэг гарц, салбар бүрт нэг батлагдсан төлөвлөгөөний баримт бичигтэй.",
     "notifications.stakeholders.commitment_overdue.body": "{{code}} амлалтын хугацаа {{due}} байсан.",
     "notifications.stakeholders.commitment_overdue.title": "Амлалтын хугацаа хэтэрлээ",

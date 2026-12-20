@@ -52261,6 +52261,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videoguider",
     "nav.packs": "Paket",
+    "nav.iskania": "Betalningsbegäranden",
     "sidebar.group.learn": "Lär dig",
     "sidebar.learn.hide": "Dölj videoguider och användningsfall",
     "sidebar.learn.hide_short": "Dölj",
@@ -54733,6 +54734,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Ingenjörsunderlag",
     "modules.catalog.hse_frame": "HSE-ramverk",
     "modules.catalog.project_handbook": "Projekthandbok",
+    "modules.catalog.iskania": "Betalningsbegäranden",
     "modules.pp_desc_eleven_areas_framework": "Byggherrens projektstyrning i elva styrningsområden under två faser, projektutveckling och genomförande, med en gate mellan dem och ett godkänt ramdokument per område.",
     "notifications.stakeholders.commitment_overdue.body": "Åtagande {{code}} förföll {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Ett åtagande har passerat sitt förfallodatum",

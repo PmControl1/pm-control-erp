@@ -52836,6 +52836,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Video návody",
     "nav.packs": "Balíčky",
+    "nav.iskania": "Žádosti o platbu",
     "sidebar.group.learn": "Výuka",
     "sidebar.learn.hide": "Skrýt video návody a případové studie",
     "sidebar.learn.hide_short": "Skrýt",
@@ -55370,6 +55371,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Inženýrské zadání",
     "modules.catalog.hse_frame": "Rámec BOZP (HSE)",
     "modules.catalog.project_handbook": "Projektová příručka",
+    "modules.catalog.iskania": "Žádosti o platbu",
     "modules.pp_desc_eleven_areas_framework": "Řízení projektu ze strany investora v jedenácti oblastech řízení ve dvou fázích, vývoj projektu a realizace stavby, s jednou branou mezi nimi a jedním schváleným rámcovým dokumentem pro každou oblast.",
     "notifications.stakeholders.commitment_overdue.body": "Závazek {{code}} měl termín {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Závazek je po termínu",
