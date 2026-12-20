@@ -1,13 +1,14 @@
 /**
- * "New request": pick a configured project, drop the signed PDFs, process them.
- * Below that, the engineer's unfinished uploads, so work survives a closed tab.
+ * "New request": pick any project you can open, drop in the documents (PDFs or
+ * photos of pages, or paste them), process them. Beside that, the engineer's
+ * unfinished uploads, so work survives a closed tab.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, FolderOpen, Loader2, UploadCloud, X } from 'lucide-react';
+import { FileText, FolderOpen, Image as ImageIcon, Loader2, UploadCloud, X } from 'lucide-react';
 import clsx from 'clsx';
 
 import { Badge, Button, Card, EmptyState } from '@/shared/ui';
@@ -46,6 +47,24 @@ export function NewRequestTab({ status }: { status: Status | null }) {
   return <UploadPanel status={status} onCreated={(id) => open(id)} />;
 }
 
+/** PDFs and photos of pages. Anything else is left out with a warning. */
+function isDocument(f: File): boolean {
+  const name = f.name.toLowerCase();
+  return (
+    f.type === 'application/pdf' ||
+    f.type.startsWith('image/') ||
+    /\.(pdf|jpe?g|png|webp|tiff?|bmp|gif)$/.test(name)
+  );
+}
+
+/** A pasted screenshot is always called "image.png": give each one its own name. */
+function named(f: File, index: number): File {
+  if (!/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) return f;
+  const ext = f.name.split('.').pop() ?? 'png';
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  return new File([f], `paste-${stamp}-${index + 1}.${ext}`, { type: f.type });
+}
+
 function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: (batchId: string) => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -54,10 +73,7 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
   const projects = useQuery({ queryKey: ['iskania', 'projects'], queryFn: iskaniaApi.projects });
   const openBatches = useQuery({ queryKey: ['iskania', 'batches', 'open'], queryFn: () => iskaniaApi.batches(true), refetchInterval: 10_000 });
 
-  const usable = useMemo(
-    () => (projects.data?.items ?? []).filter((p) => p.usable || status?.is_admin),
-    [projects.data, status?.is_admin],
-  );
+  const available = projects.data?.items ?? [];
   const [projectId, setProjectId] = useState('');
   const [search, setSearch] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -65,26 +81,45 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (projectId || usable.length === 0) return;
-    const preferred = usable.find((p) => p.project_id === activeProjectId);
+    if (projectId || available.length === 0) return;
+    const preferred = available.find((p) => p.project_id === activeProjectId);
     if (preferred) setProjectId(preferred.project_id);
-    else if (usable.length === 1) setProjectId(usable[0]!.project_id);
-  }, [usable, activeProjectId, projectId]);
+    else if (available.length === 1) setProjectId(available[0]!.project_id);
+  }, [available, activeProjectId, projectId]);
 
-  const visibleProjects = usable.filter((p) =>
-    `${p.project_name} ${p.config.display_name}`.toLowerCase().includes(search.trim().toLowerCase()),
+  const visibleProjects = available.filter((p) => p.project_name.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const addFiles = useCallback(
+    (list: FileList | File[]) => {
+      const all = Array.from(list);
+      const docs = all.filter(isDocument).map(named);
+      if (docs.length < all.length) {
+        addToast({
+          type: 'warning',
+          title: t('iskania.upload.only_documents', { defaultValue: 'Only PDF files and photos of pages are accepted' }),
+        });
+      }
+      setFiles((prev) => {
+        const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
+        return [...prev, ...docs.filter((f) => !seen.has(`${f.name}:${f.size}`))];
+      });
+    },
+    [addToast, t],
   );
 
-  const addFiles = (list: FileList | File[]) => {
-    const pdfs = Array.from(list).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-    if (pdfs.length < Array.from(list).length) {
-      addToast({ type: 'warning', title: t('iskania.upload.only_pdf', { defaultValue: 'Only PDF files are accepted' }) });
-    }
-    setFiles((prev) => {
-      const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
-      return [...prev, ...pdfs.filter((f) => !seen.has(`${f.name}:${f.size}`))];
-    });
-  };
+  // Ctrl+V anywhere on the page adds what was copied: a screenshot, a photo,
+  // or files copied in the file manager. Text pasted into a field is left alone.
+  useEffect(() => {
+    if (!projectId) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const pasted = Array.from(e.clipboardData?.files ?? []);
+      if (pasted.length === 0) return;
+      e.preventDefault();
+      addFiles(pasted);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [projectId, addFiles]);
 
   const upload = useMutation({
     mutationFn: () => iskaniaApi.createBatch(projectId, files),
@@ -110,7 +145,6 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
     },
   });
 
-  const selected = usable.find((p) => p.project_id === projectId);
   const tooMany = status ? files.length > status.max_files : false;
 
   return (
@@ -125,15 +159,15 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
               <Loader2 className="mr-2 inline animate-spin" size={14} />
               {t('iskania.loading', { defaultValue: 'Loading…' })}
             </div>
-          ) : usable.length === 0 ? (
+          ) : available.length === 0 ? (
             <p className="text-sm text-content-secondary">
-              {t('iskania.upload.no_projects', {
-                defaultValue: 'No project is enabled for payment requests yet. An administrator enables projects under Project settings.',
+              {t('iskania.upload.no_projects_yet', {
+                defaultValue: 'You have no projects yet. Create a project, or ask to be added to one, and it appears here.',
               })}
             </p>
           ) : (
             <div className="space-y-2">
-              {usable.length > 6 && (
+              {available.length > 6 && (
                 <input
                   className={inputCls}
                   placeholder={t('iskania.upload.search_project', { defaultValue: 'Search projects' })}
@@ -153,8 +187,7 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
                 <option value="">{t('iskania.upload.choose_project', { defaultValue: 'Choose a project' })}</option>
                 {visibleProjects.map((p) => (
                   <option key={p.project_id} value={p.project_id}>
-                    {p.config.display_name || p.project_name}
-                    {!p.usable ? ` (${t('iskania.upload.not_enabled', { defaultValue: 'not enabled, administrator test' })})` : ''}
+                    {p.project_name}
                   </option>
                 ))}
               </select>
@@ -182,11 +215,11 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
         >
           <UploadCloud size={32} className="text-content-tertiary" />
           <div className="text-sm font-medium text-content-primary">
-            {t('iskania.upload.drop', { defaultValue: 'Drop the signed PDFs here, in any order' })}
+            {t('iskania.upload.drop_documents', { defaultValue: 'Drop the documents here, in any order: PDFs or photos of the pages' })}
           </div>
           <div className="text-xs text-content-secondary">
-            {t('iskania.upload.drop_hint', {
-              defaultValue: 'Invoices, protocols, settlement sheets. Up to {{files}} files and {{pages}} pages.',
+            {t('iskania.upload.drop_hint_paste', {
+              defaultValue: 'Or click to choose them, or paste with Ctrl+V. Invoices, protocols, settlement sheets; up to {{files}} files and {{pages}} pages.',
               files: status?.max_files ?? 20,
               pages: status?.max_pages ?? 150,
             })}
@@ -194,7 +227,7 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
           <input
             ref={inputRef}
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,image/*"
             multiple
             hidden
             onChange={(e) => {
@@ -208,7 +241,11 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
           <ul className="divide-y divide-border rounded-lg border border-border">
             {files.map((f) => (
               <li key={`${f.name}:${f.size}`} className="flex items-center gap-2 px-3 py-2 text-sm">
-                <FileText size={15} className="text-content-tertiary" />
+                {f.type.startsWith('image/') ? (
+                  <ImageIcon size={15} className="text-content-tertiary" />
+                ) : (
+                  <FileText size={15} className="text-content-tertiary" />
+                )}
                 <span className="flex-1 truncate">{f.name}</span>
                 <span className="text-xs text-content-tertiary">{Math.max(1, Math.round(f.size / 1024))} KB</span>
                 <button
@@ -224,14 +261,7 @@ function UploadPanel({ status, onCreated }: { status: Status | null; onCreated: 
           </ul>
         )}
 
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-content-secondary">
-            {selected && !selected.usable
-              ? t('iskania.upload.admin_test_note', {
-                  defaultValue: 'This project is not enabled for engineers. Your upload is an administrator test.',
-                })
-              : ''}
-          </span>
+        <div className="flex items-center justify-end gap-3">
           <Button
             variant="primary"
             disabled={!projectId || files.length === 0 || tooMany}

@@ -11,8 +11,8 @@ const IskaniaModule = lazy(() => import('./IskaniaModule'));
  * is one of the screens the core menu keeps (`app/layout/workspaces.ts`); a
  * user can still switch it off on the Modules page. Reading scans and issuing
  * requests stay behind the server switches (`OE_ISKANIA_ENABLED`,
- * `OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING`) and the per-project enablement, and
- * the page explains which one is off.
+ * `OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING`), and the page explains which one is
+ * off. No project needs setting up first.
  *
  * The sidebar row is a static row in the commercial group of
  * `app/layout/navCatalog.ts`, beside contracts, so the manifest injects none:

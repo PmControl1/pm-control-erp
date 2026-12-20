@@ -1,20 +1,19 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Download, FileSignature, Printer, RefreshCw, Upload, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, FileSignature, Printer, RefreshCw, XCircle } from 'lucide-react';
 
 import { Badge, Button, Card } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 
 import { iskaniaApi, iskaniaUrls, type IskaniaRequest, type OutputState, type SignedCover } from '../api';
 import { formatAmount } from '../data/format';
-import { download, openPdf } from './files';
+import { openPdf } from './files';
 import { outputErrorText, outputStatusLabel } from './labels';
 
 /**
- * What confirmation produced, one line per output, each with its own state.
- * In copy mode the workbook is labelled as a test copy; the official register
- * is never said to have changed unless publication reports it.
+ * What "Generate" produced: the request's one PDF, the cover followed by the
+ * original pages, with its state and a retry if it failed.
  */
 export function OutcomePanel({ request, onChanged }: { request: IskaniaRequest; onChanged: (r: IskaniaRequest) => void }) {
   const { t } = useTranslation();
@@ -22,30 +21,26 @@ export function OutcomePanel({ request, onChanged }: { request: IskaniaRequest; 
   const onError = (e: unknown) =>
     addToast({ type: 'error', title: t('iskania.action_failed', { defaultValue: 'That did not work' }), message: e instanceof Error ? e.message : String(e) });
   const retry = useMutation({ mutationFn: () => iskaniaApi.retryOutputs(request.id), onSuccess: onChanged, onError });
-  const publish = useMutation({ mutationFn: () => iskaniaApi.publish(request.id), onSuccess: onChanged, onError });
   const outputs = request.outputs;
-  const anyFailed = ['pdf', 'excel'].some((k) => outputs[k]?.status === 'failed');
-  const canPublish = ['awaiting', 'failed', 'blocked'].includes(outputs.publish?.status ?? '');
+  const anyFailed = outputs.pdf?.status === 'failed';
   const name = request.number_display || request.draft_reference;
 
   const line = (label: string, o: OutputState | undefined, action?: React.ReactNode) => {
-    if (!o || o.status === 'disabled') return null;
+    if (!o) return null;
     return (
       <div className="flex flex-wrap items-center gap-2 py-1.5">
         {o.status === 'done' ? (
           <CheckCircle2 size={16} className="text-green-600" />
-        ) : o.status === 'failed' || o.status === 'blocked' ? (
+        ) : o.status === 'failed' ? (
           <XCircle size={16} className="text-red-600" />
-        ) : o.status === 'awaiting' ? (
-          <Upload size={16} className="text-content-tertiary" />
         ) : (
           <RefreshCw size={16} className="animate-spin text-content-tertiary" />
         )}
         <span className="min-w-[10rem] text-sm font-medium text-content-primary">{label}</span>
-        <Badge size="sm" variant={o.status === 'done' ? 'success' : o.status === 'pending' || o.status === 'awaiting' ? 'neutral' : 'error'}>
+        <Badge size="sm" variant={o.status === 'done' ? 'success' : o.status === 'pending' ? 'neutral' : 'error'}>
           {outputStatusLabel(t, o.status)}
         </Badge>
-        {(o.status === 'failed' || o.status === 'blocked') && <span className="text-xs text-content-secondary">{outputErrorText(t, o.error_code)}</span>}
+        {o.status === 'failed' && <span className="text-xs text-content-secondary">{outputErrorText(t, o.error_code)}</span>}
         <span className="ml-auto">{o.status === 'done' && action}</span>
       </div>
     );
@@ -70,33 +65,10 @@ export function OutcomePanel({ request, onChanged }: { request: IskaniaRequest; 
             {t('iskania.outcome.open_pdf', { defaultValue: 'Open PDF' })}
           </Button>,
         )}
-        {line(
-          outputs.excel?.label || t('iskania.outcome.excel', { defaultValue: 'Register copy' }),
-          outputs.excel,
-          <Button size="sm" variant="secondary" icon={<Download size={14} />} onClick={() => download(iskaniaUrls.requestFile(request.id, 'xlsx'), 'register.xlsx').catch(onError)}>
-            {t('iskania.outcome.download_excel', { defaultValue: 'Download (row {{row}})', row: request.register_row ?? '' })}
-          </Button>,
-        )}
-        {line(t('iskania.outcome.publish', { defaultValue: 'Publication to the official register' }), outputs.publish)}
-        {canPublish && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button size="sm" variant="primary" icon={<Upload size={14} />} loading={publish.isPending} onClick={() => publish.mutate()}>
-              {t('iskania.outcome.publish_now', { defaultValue: 'Publish to the official register' })}
-            </Button>
-            <span className="text-xs text-content-tertiary">
-              {t('iskania.outcome.publish_note', { defaultValue: 'A manager’s step. The row is written into the register as it is now; a newer version is never overwritten.' })}
-            </span>
-          </div>
-        )}
-        {request.register_mode === 'copy' && (
-          <p className="pt-1 text-xs text-content-tertiary">
-            {t('iskania.outcome.copy_note', { defaultValue: 'Test mode: the official register was not changed.' })}
-          </p>
-        )}
         {anyFailed && (
           <div className="pt-2">
             <Button size="sm" variant="primary" icon={<RefreshCw size={14} />} loading={retry.isPending} onClick={() => retry.mutate()}>
-              {t('iskania.outcome.retry', { defaultValue: 'Retry the failed outputs' })}
+              {t('iskania.outcome.retry_pdf', { defaultValue: 'Make the PDF again' })}
             </Button>
           </div>
         )}

@@ -156,12 +156,23 @@ def replace_cover(packet: bytes, new_cover: bytes) -> bytes:
     return buffer.getvalue()
 
 
+#: The long edge of a photographed page is scaled to at most this many pixels
+#: and laid out on the long edge of an A4 page (11.69 in), about 250 dpi.
+PHOTO_LONG_EDGE = 2900
+A4_LONG_EDGE_IN = 11.69
+
+
 def image_to_pdf_page(image_bytes: bytes) -> bytes:
-    """Wrap a scanned image (a signed cover photographed or scanned to JPEG/PNG) as a one-page PDF."""
-    from PIL import Image
+    """Wrap a photographed or scanned page (JPEG, PNG, ...) as a one-page PDF of about A4 size.
+
+    The camera's orientation tag is applied first, so a phone photo comes out
+    the way it was taken, and a very large photo is scaled down.
+    """
+    from PIL import Image, ImageOps
 
     img = Image.open(io.BytesIO(image_bytes))
-    img = img.convert("RGB")
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((PHOTO_LONG_EDGE, PHOTO_LONG_EDGE))
     buffer = io.BytesIO()
-    img.save(buffer, format="PDF", resolution=200.0)
+    img.save(buffer, format="PDF", resolution=max(img.size) / A4_LONG_EDGE_IN, quality=88)
     return buffer.getvalue()

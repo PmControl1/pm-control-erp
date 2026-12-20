@@ -13,7 +13,6 @@ from app.modules.iskania.models import (
     IskaniaBatch,
     IskaniaNumberSeries,
     IskaniaProfile,
-    IskaniaRegisterRevision,
     IskaniaRequest,
 )
 
@@ -267,33 +266,3 @@ class IskaniaRepository:
         row.next_number = number + 1
         await self.session.flush()
         return number
-
-    async def number_taken(self, project_id: uuid.UUID, series: str, number: int) -> bool:
-        stmt = select(func.count()).where(
-            IskaniaRequest.project_id == project_id, IskaniaRequest.series == series, IskaniaRequest.number == number
-        )
-        return bool((await self.session.execute(stmt)).scalar_one())
-
-    # ── Register revisions ───────────────────────────────────────────────
-
-    async def latest_revision(self, project_id: uuid.UUID, mode: str) -> IskaniaRegisterRevision | None:
-        stmt = (
-            select(IskaniaRegisterRevision)
-            .where(IskaniaRegisterRevision.project_id == project_id, IskaniaRegisterRevision.mode == mode)
-            .order_by(IskaniaRegisterRevision.revision.desc())
-            .limit(1)
-        )
-        return (await self.session.execute(stmt)).scalars().first()
-
-    async def revision(self, project_id: uuid.UUID, revision: int) -> IskaniaRegisterRevision | None:
-        stmt = select(IskaniaRegisterRevision).where(
-            IskaniaRegisterRevision.project_id == project_id, IskaniaRegisterRevision.revision == revision
-        )
-        return (await self.session.execute(stmt)).scalars().first()
-
-    async def next_revision_number(self, project_id: uuid.UUID) -> int:
-        stmt = select(func.max(IskaniaRegisterRevision.revision)).where(
-            IskaniaRegisterRevision.project_id == project_id
-        )
-        current = (await self.session.execute(stmt)).scalar_one()
-        return int(current or 0) + 1

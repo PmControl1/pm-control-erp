@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal
 
-from app.modules.iskania.reconcile import build_fields, open_blockers, recompute
+from app.modules.iskania.reconcile import build_fields, empty_fields, open_blockers, recompute, with_requester
 from tests.modules.iskania.factories import CLIENT, page, reading_b
 
 PROFILE = {
@@ -151,19 +151,41 @@ def test_existing_cover_that_names_another_act_is_flagged_for_comparison() -> No
     assert "existing_cover" in codes and "existing_cover_mismatch" in codes
 
 
-def test_client_outside_the_profile_blocks_and_cannot_be_waived() -> None:
+def test_any_client_budget_article_or_payment_type_is_accepted() -> None:
     readings = {"f1p1": _invoice(client_eik="111222333")}
     fields, dis = build_fields(_group(("f1p1", "invoice")), readings, reading_b(work_amount="10 000,00"), PROFILE)
+    fields["budget_article"] = {"value": "99-999", "source": {"kind": "engineer"}}
+    fields["payment_type"] = {"value": "Друго", "source": {"kind": "engineer"}}
     _, dis, _ = _settle(fields, dis)
-    mismatch = next(d for d in open_blockers(dis) if d["code"] == "client_mismatch")
-    assert mismatch["acknowledgeable"] is False
+    about = {d["field"] for d in open_blockers(dis)}
+    assert not about & {"client_eik", "client_name", "budget_article", "payment_type", "requester"}
 
 
-def test_manual_review_flags_block_issuance() -> None:
+def test_without_a_profile_only_the_document_itself_is_required() -> None:
+    readings = {"f1p1": _invoice()}
+    fields, dis = build_fields(_group(("f1p1", "invoice")), readings, reading_b(work_amount="10 000,00"), {})
+    assert fields["budget_article"]["value"] == "" and fields["requester"]["value"] == ""
+    _, dis, _ = recompute(fields, dis, profile_config={}, review_flags=[], page_issues=[])
+    assert not [d for d in open_blockers(dis) if d["code"] == "missing_field"]
+
+
+def test_unusual_documents_are_accepted_with_a_note() -> None:
     readings = {"f1p1": _invoice()}
     fields, dis = build_fields(_group(("f1p1", "invoice")), readings, reading_b(work_amount="10 000,00"), PROFILE)
-    _, dis, _ = _settle(fields, dis, flags=["grouped_invoices"])
-    assert any(d["code"] == "manual_review" and d["field"] == "grouped_invoices" for d in open_blockers(dis))
+    _, dis, _ = _settle(fields, dis, flags=["grouped_invoices", "credit_note"])
+    flagged = [d for d in open_blockers(dis) if d["code"] == "manual_review"]
+    assert {d["field"] for d in flagged} == {"grouped_invoices", "credit_note"}
+    assert all(d["acknowledgeable"] for d in flagged)
+
+
+def test_the_uploader_is_the_requester_unless_one_is_known() -> None:
+    assert with_requester(empty_fields({}), "Иван Петров")["requester"] == {
+        "value": "Иван Петров",
+        "source": {"kind": "uploader", "page_id": ""},
+        "candidates": {},
+    }
+    named = with_requester(empty_fields({"default_requester": "инж. Пример"}), "Иван Петров")
+    assert named["requester"]["value"] == "инж. Пример"
 
 
 def test_page_issues_and_missing_fields_are_blockers() -> None:
@@ -174,11 +196,3 @@ def test_page_issues_and_missing_fields_are_blockers() -> None:
     assert ("missing_field", "invoice_number") in codes
     assert ("unknown_value", "work_amount") in codes
     assert payable is None
-
-
-def test_budget_article_must_come_from_the_profile() -> None:
-    readings = {"f1p1": _invoice()}
-    fields, dis = build_fields(_group(("f1p1", "invoice")), readings, reading_b(work_amount="10 000,00"), PROFILE)
-    fields["budget_article"] = {"value": "99-999", "source": {"kind": "engineer"}}
-    _, dis, _ = _settle(fields, dis)
-    assert any(d["code"] == "budget_article_not_configured" for d in open_blockers(dis))

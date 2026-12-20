@@ -70,7 +70,6 @@ class CoverData:
     approvers: list[dict[str, str]]
     verification_code: str
     footer: str
-    test_mark: str = ""
     logo_png: bytes | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -256,18 +255,7 @@ def render_cover(data: CoverData) -> bytes:
     frame_w, frame_h = doc.width, doc.height
     one_page = KeepInFrame(frame_w, frame_h, story, mode="shrink")
 
-    def decorate(canvas: Any, _doc: Any) -> None:
-        if not data.test_mark:
-            return
-        canvas.saveState()
-        canvas.setFont(bold, 46)
-        canvas.setFillColor(colors.Color(0.85, 0.1, 0.1, alpha=0.12))
-        canvas.translate(A4[0] / 2, A4[1] / 2)
-        canvas.rotate(35)
-        canvas.drawCentredString(0, 0, data.test_mark)
-        canvas.restoreState()
-
-    doc.build([one_page], onFirstPage=decorate, onLaterPages=decorate)
+    doc.build([one_page])
     return buffer.getvalue()
 
 

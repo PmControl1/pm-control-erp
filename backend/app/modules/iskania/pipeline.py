@@ -49,7 +49,7 @@ from app.modules.iskania.readings import (
     ReadingB,
     check_page_coverage,
 )
-from app.modules.iskania.reconcile import build_fields, empty_fields
+from app.modules.iskania.reconcile import build_fields, empty_fields, with_requester
 from app.modules.iskania.repository import IskaniaRepository
 
 logger = logging.getLogger(__name__)
@@ -328,6 +328,7 @@ async def _create_requests(
         batch = await repo.get_batch(batch_id, for_update=True)
         assert batch is not None
         existing = {r.packet_index: r for r in await repo.batch_requests(batch_id)}
+        uploader = await _uploader_name(repo, batch)
         packets = (batch.reading_b or {}).get("packets") or {}
         pages = copy.deepcopy(batch.pages)
         by_id = {p["page_id"]: p for p in pages}
@@ -340,6 +341,7 @@ async def _create_requests(
             packet = packets.get(str(index)) or {}
             reading_b = ReadingB.model_validate(packet["reading"]) if packet.get("reading") else None
             fields, disagreements = build_fields(g, readings, reading_b, profile_cfg)
+            fields = with_requester(fields, uploader)
             if packet.get("truncated"):
                 disagreements.append(_dis("read_b_truncated"))
             req = IskaniaRequest(
@@ -399,6 +401,12 @@ async def _create_requests(
         await session.commit()
 
 
+async def _uploader_name(repo: IskaniaRepository, batch: IskaniaBatch) -> str:
+    if batch.created_by is None:
+        return ""
+    return (await repo.user_names({batch.created_by})).get(batch.created_by, "")
+
+
 async def _manual(session_factory: Any, batch_id: uuid.UUID, profile_cfg: dict[str, Any]) -> None:
     """No reading available: one manual request holding every page, for review by hand."""
     from app.modules.iskania.service import IskaniaService, draft_reference
@@ -419,7 +427,7 @@ async def _manual(session_factory: Any, batch_id: uuid.UUID, profile_cfg: dict[s
                 status="draft",
                 review_flags=["manual_entry"],
                 draft_reference=draft_reference(batch.id, 0),
-                fields=empty_fields(profile_cfg),
+                fields=with_requester(empty_fields(profile_cfg), await _uploader_name(repo, batch)),
                 pages=[
                     {"page_id": p["page_id"], "doc_type": "", "state": "included", "reason": "", "rotation": 0}
                     for p in sorted(batch.pages, key=lambda x: x["order"])

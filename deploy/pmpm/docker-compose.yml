@@ -89,12 +89,11 @@ services:
       PLATFORM_OWNER_USER_IDS: ${PMPM_PLATFORM_OWNER_USER_IDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Payment requests (искания). Passed explicitly so nothing is picked up
-      # by accident; see .env.example. Off and in copy mode unless set.
+      # by accident; see .env.example. Off unless set.
       OE_ISKANIA_ENABLED: ${OE_ISKANIA_ENABLED:-false}
       OE_ISKANIA_ANTHROPIC_API_KEY: ${OE_ISKANIA_ANTHROPIC_API_KEY:-}
       OE_ISKANIA_MODEL: ${OE_ISKANIA_MODEL:-claude-opus-5-5}
       OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING: ${OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING:-false}
-      OE_ISKANIA_REGISTER_MODE: ${OE_ISKANIA_REGISTER_MODE:-copy}
       # Email (password resets, invitations). "console" only logs them; set
       # smtp and the SMTP_* lines in .env to really send.
       EMAIL_BACKEND: ${PMPM_EMAIL_BACKEND:-console}

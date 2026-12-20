@@ -3,8 +3,9 @@
  *
  * Every value shows where it came from and opens that page on click. Totals
  * are read-only: each edit is saved with the version the engineer was looking
- * at, the server recomputes, and the screen shows what came back. Nothing is
- * issued while a blocker is open.
+ * at, the server recomputes, and the screen shows what came back. "Generate"
+ * gives the request its number and its PDF; nothing is issued while a blocker
+ * is open.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -57,14 +58,9 @@ export function ReviewScreen({
     queryFn: () => iskaniaApi.batch(req!.batch_id!),
     enabled: !!req?.batch_id,
   });
-  const projects = useQuery({ queryKey: ['iskania', 'projects'], queryFn: iskaniaApi.projects });
-  const profile = projects.data?.items.find((p) => p.project_id === req?.project_id)?.config;
-  const status = useQuery({ queryKey: ['iskania', 'status'], queryFn: iskaniaApi.status, staleTime: 60_000 });
 
   const [currentPage, setCurrentPage] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
-  const [manualNumber, setManualNumber] = useState('');
 
   useEffect(() => {
     if (!currentPage && req?.pages.length) setCurrentPage(req.pages[0]!.page_id);
@@ -97,22 +93,14 @@ export function ReviewScreen({
         key = newIdempotencyKey(requestId, req!.row_version);
         sessionStorage.setItem(storageKey, key);
       }
-      return iskaniaApi.confirm(requestId, {
-        expected_version: req!.row_version,
-        idempotency_key: key,
-        ...(manualNumber ? { manual_number: Number(manualNumber) } : {}),
-      });
+      return iskaniaApi.confirm(requestId, { expected_version: req!.row_version, idempotency_key: key });
     },
     onSuccess: (r) => {
-      setConfirmOpen(false);
       setRequest(r);
-      // The outcome (files, register row) appears at the top of the panel.
+      // The finished PDF appears at the top of the panel.
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    onError: (e) => {
-      setConfirmOpen(false);
-      fail(e);
-    },
+    onError: fail,
   });
   const reopen = useMutation({
     mutationFn: () => iskaniaApi.reopen(requestId),
@@ -167,12 +155,6 @@ export function ReviewScreen({
     next[j] = a;
     updatePages(next);
   };
-
-  const budgetOptions = (profile?.budget_codes ?? []).map((b) => ({ value: b.code, label: b.activity ? `${b.code} — ${b.activity}` : b.code }));
-  const paymentOptions = (profile?.payment_types ?? []).map((p) => ({ value: p.code, label: p.label || p.code }));
-  const requesterOptions = (profile?.requesters ?? []).map((r) => ({ value: r, label: r }));
-  const subprojectOptions = (profile?.subprojects ?? []).map((s) => ({ value: s, label: s }));
-  const manualNumbering = status.data?.register_mode === 'live' && profile?.numbering.mode === 'manual' && req.number === null;
 
   return (
     <div className="space-y-4">
@@ -313,10 +295,10 @@ export function ReviewScreen({
           <Section title={t('iskania.review.project', { defaultValue: 'Project and budget' })}>
             <TextRow name="client_name" field={text('client_name')} disabled={locked} flagged={false} onSave={saveText('client_name')} onShow={showPage} />
             <TextRow name="client_eik" field={text('client_eik')} disabled={locked} flagged={flaggedFields.has('client_eik')} onSave={saveText('client_eik')} onShow={showPage} />
-            <TextRow name="subproject" field={text('subproject')} options={subprojectOptions.length ? subprojectOptions : undefined} disabled={locked} flagged={false} onSave={saveText('subproject')} onShow={showPage} />
-            <TextRow name="requester" field={text('requester')} options={requesterOptions.length ? requesterOptions : undefined} disabled={locked} flagged={flaggedFields.has('requester')} onSave={saveText('requester')} onShow={showPage} />
-            <TextRow name="budget_article" field={text('budget_article')} options={budgetOptions} disabled={locked} flagged={flaggedFields.has('budget_article')} onSave={saveText('budget_article')} onShow={showPage} />
-            <TextRow name="payment_type" field={text('payment_type')} options={paymentOptions} disabled={locked} flagged={flaggedFields.has('payment_type')} onSave={saveText('payment_type')} onShow={showPage} />
+            <TextRow name="subproject" field={text('subproject')} disabled={locked} flagged={false} onSave={saveText('subproject')} onShow={showPage} />
+            <TextRow name="requester" field={text('requester')} disabled={locked} flagged={flaggedFields.has('requester')} onSave={saveText('requester')} onShow={showPage} />
+            <TextRow name="budget_article" field={text('budget_article')} disabled={locked} flagged={flaggedFields.has('budget_article')} onSave={saveText('budget_article')} onShow={showPage} />
+            <TextRow name="payment_type" field={text('payment_type')} disabled={locked} flagged={flaggedFields.has('payment_type')} onSave={saveText('payment_type')} onShow={showPage} />
           </Section>
 
           <Section title={t('iskania.review.amounts', { defaultValue: 'Amounts' })}>
@@ -349,18 +331,9 @@ export function ReviewScreen({
 
           {!issued && (
             <Card className="space-y-2 p-3">
-              {manualNumbering && (
-                <input
-                  className="h-9 w-48 rounded-md border border-border bg-surface-primary px-2 text-sm"
-                  placeholder={t('iskania.review.manual_number', { defaultValue: 'Number from the registrar' })}
-                  value={manualNumber}
-                  inputMode="numeric"
-                  onChange={(e) => setManualNumber(e.target.value.replace(/\D/g, ''))}
-                />
-              )}
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" size="lg" disabled={req.blockers.length > 0 || locked || (manualNumbering && !manualNumber)} onClick={() => setConfirmOpen(true)}>
-                  {t('iskania.review.confirm', { defaultValue: 'Confirm and generate' })}
+                <Button variant="primary" size="lg" disabled={req.blockers.length > 0 || locked} loading={confirm.isPending} onClick={() => confirm.mutate()}>
+                  {t('iskania.review.generate', { defaultValue: 'Generate the PDF' })}
                 </Button>
                 {req.blockers.length > 0 && (
                   <span className="text-xs text-content-secondary">
@@ -404,24 +377,6 @@ export function ReviewScreen({
         </div>
       </div>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        variant="warning"
-        title={t('iskania.review.confirm_title', { defaultValue: 'Issue this request?' })}
-        message={
-          status.data?.register_mode === 'copy'
-            ? t('iskania.review.confirm_message_copy', {
-                defaultValue: 'The request is frozen, gets a test number, and its PDF and a row in the test copy of the register are generated. The official register is not changed.',
-              })
-            : t('iskania.review.confirm_message', {
-                defaultValue: 'The request is frozen and numbered, and its PDF and register row are generated.',
-              })
-        }
-        confirmLabel={t('iskania.review.confirm', { defaultValue: 'Confirm and generate' })}
-        loading={confirm.isPending}
-        onConfirm={() => confirm.mutate()}
-        onCancel={() => setConfirmOpen(false)}
-      />
       <ConfirmDialog
         open={reopenOpen}
         variant="warning"
@@ -472,7 +427,7 @@ function Blockers({
   if (request.blockers.length === 0) {
     return (
       <Card className="p-3 text-sm text-green-700 dark:text-green-400">
-        {t('iskania.review.no_blockers', { defaultValue: 'Nothing open. Check the values against the pages, then confirm.' })}
+        {t('iskania.review.no_blockers_generate', { defaultValue: 'Nothing open. Check the values against the pages, then generate the PDF.' })}
         {accepted.length > 0 && (
           <ul className="mt-1 text-xs text-content-secondary">
             {accepted.map((d) => (

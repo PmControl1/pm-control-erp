@@ -1,9 +1,11 @@
 /**
  * One upload: progress while it is read, then the proposed requests and every
- * page that was held aside, each with the reason it was not attached.
+ * page that was held aside, each with the reason it was not attached. An
+ * upload that became one request with every page in it opens that request's
+ * review straight away.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, Download, FilePlus2, RefreshCw } from 'lucide-react';
@@ -53,6 +55,23 @@ export function BatchView({
     },
     onError,
   });
+  // Straight to the review when there is nothing to choose here. Once per
+  // upload, so "Back" from the review stays on this page.
+  useEffect(() => {
+    const d = batch.data;
+    if (!d || d.status !== 'review' || d.requests.length !== 1) return;
+    const only = d.requests[0]!;
+    if (only.status === 'issued' || d.pages.some((p) => p.request_id === null)) return;
+    const key = `iskania:auto-open:${d.id}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    onOpenRequest(only.id);
+  }, [batch.data, onOpenRequest]);
+
   const exportBatch = useMutation({
     mutationFn: () => iskaniaApi.exportBatch(batchId),
     onSuccess: (res) => {
@@ -172,19 +191,12 @@ export function BatchView({
           {issued.length > 0 && (
             <>
               <Button variant="secondary" size="sm" loading={exportBatch.isPending} onClick={() => exportBatch.mutate()}>
-                {t('iskania.batch.prepare_export', { defaultValue: 'Prepare ZIP and register copy' })}
+                {t('iskania.batch.prepare_zip', { defaultValue: 'Prepare a ZIP of the PDFs' })}
               </Button>
               {data.export.at && (
-                <>
-                  <Button variant="ghost" size="sm" icon={<Download size={14} />} onClick={() => download(iskaniaUrls.exportFile(batchId, 'zip'), 'iskania.zip').catch(onError)}>
-                    {t('iskania.batch.download_zip', { defaultValue: 'ZIP of PDFs' })}
-                  </Button>
-                  {data.export.workbook_revision && (
-                    <Button variant="ghost" size="sm" icon={<Download size={14} />} onClick={() => download(iskaniaUrls.exportFile(batchId, 'xlsx'), 'register.xlsx').catch(onError)}>
-                      {t('iskania.batch.download_workbook', { defaultValue: 'Cumulative register copy' })}
-                    </Button>
-                  )}
-                </>
+                <Button variant="ghost" size="sm" icon={<Download size={14} />} onClick={() => download(iskaniaUrls.exportZip(batchId), 'iskania.zip').catch(onError)}>
+                  {t('iskania.batch.download_zip', { defaultValue: 'ZIP of PDFs' })}
+                </Button>
               )}
             </>
           )}
