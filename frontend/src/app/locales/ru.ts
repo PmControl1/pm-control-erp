@@ -44610,6 +44610,8 @@ const resource = {
     "sidebar.more_modules": "Ещё модули",
     "sidebar.more_modules_hint": "Все остальные экраны, в тех же группах, что и в режиме «Расширенный»",
     "sidebar.workspace_hint": "Выбрано для профиля вашей компании. Все остальные экраны - в разделе «Ещё модули».",
+    "sidebar.workspace_core": "Основные модули",
+    "workspace.section.supervision": "Надзор",
     "workspace.section.site_records": "Документы стройплощадки",
     "workspace.section.engineering": "Проектирование и согласования",
     "workspace.section.procurement": "Закупки и логистика",

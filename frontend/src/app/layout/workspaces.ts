@@ -9,8 +9,9 @@
 // schedule, closeout) and kept screens they never open (FX, geo, point cloud,
 // e-invoice clearance). A workspace replaces that rule for one profile: the
 // sidebar shows exactly these rows, in this order, and puts every other screen
-// under "More modules". A profile without an entry here keeps Simple mode as
-// it was.
+// under "More modules". A profile without an entry here, and a user with no
+// profile, get the core menu (`CORE_WORKSPACE`) the same way, so the old
+// Simple mode rule no longer reaches the screen.
 //
 // Why this lives in the frontend and not in `onboarding_presets.py`. What has
 // to survive a reload and follow the user to another browser is the choice of
@@ -70,8 +71,13 @@ export interface Workspace {
   /** Header over the rows. The profile's own name, already translated. */
   labelKey: string;
   defaultLabel: string;
-  /** The company preset key this workspace belongs to. */
+  /** The company preset key this workspace belongs to, or `core` for the core
+   *  menu, which belongs to no profile (see `CORE_WORKSPACE`). */
   presetKey: string;
+  /** Whether the header says the rows were picked for the company profile.
+   *  Every profile's own workspace says so; the core menu, which no profile
+   *  picked, sets this to false and says nothing. */
+  pickedForProfile?: boolean;
   /** Every row, in menu order. For a workspace with sections this is the
    *  basics followed by each section's rows (see `sectioned`). */
   rows: readonly WorkspaceRow[];
@@ -315,6 +321,82 @@ export const PRESET_WORKSPACES: Readonly<Record<string, Workspace>> = {
   site_records: SITE_RECORDS,
 };
 
+// The core menu: what a firm that manages and supervises building projects
+// opens every day, and the menu of everybody whose profile brings no
+// workspace of its own (no profile at all included). The full catalogue had
+// grown to well over a hundred rows, many of them doing the same job, and the
+// people using it asked for the few screens they work in and nothing else.
+//
+// One screen per job. Where the catalogue has several that overlap, the one
+// listed here is the one in use, and the others stay under "More modules",
+// one click away, with search and Advanced mode reaching them as before:
+// Documents rather than the CDE binder or the sheet register; AI chat rather
+// than the cost advisor; Site supervision, Inspections, Issues, NCR and Punch
+// list rather than construction control, field reports or model issues; the
+// signed daily diary rather than the second daily report; one schedule.
+//
+// Payment requests (искания) lead the commercial section: they are the
+// newest job moved off spreadsheets and onto the platform. The takeoff rows
+// are the three that read a PDF, a DWG and an IFC model.
+const CORE_SECTIONS: readonly WorkspaceSection[] = [
+  {
+    labelKey: 'sidebar.group.documents',
+    defaultLabel: 'Documents',
+    id: 'documents',
+    rows: [{ to: '/files' }, { to: '/chat' }],
+  },
+  {
+    labelKey: 'workspace.section.supervision',
+    defaultLabel: 'Supervision',
+    id: 'supervision',
+    rows: [
+      { to: '/site-supervision' },
+      { to: '/inspections' },
+      { to: '/issues' },
+      { to: '/ncr' },
+      { to: '/punchlist' },
+    ],
+  },
+  {
+    labelKey: 'sidebar.group.on_site',
+    defaultLabel: 'On Site',
+    id: 'on_site',
+    rows: [{ to: '/daily-diary' }, { to: '/photos' }, { to: '/meetings' }],
+  },
+  {
+    labelKey: 'sidebar.group.scheduling',
+    defaultLabel: 'Scheduling',
+    id: 'scheduling',
+    rows: [{ to: '/schedule' }, { to: '/tasks' }, { to: '/deadlines' }],
+  },
+  {
+    labelKey: 'workspace.section.commercial',
+    defaultLabel: 'Commercial',
+    id: 'commercial',
+    rows: [{ to: '/iskania' }, { to: '/contracts' }, { to: '/boq' }, { to: '/contacts' }],
+  },
+  {
+    labelKey: 'sidebar.group.takeoff',
+    defaultLabel: 'Takeoff',
+    id: 'takeoff',
+    rows: [{ to: '/takeoff?tab=measurements' }, { to: '/dwg-takeoff' }, { to: '/bim' }],
+  },
+];
+
+/** The core menu. Not keyed by a preset: it is the fallback for every profile
+ *  without a workspace, which `menuWorkspaceFor` returns. */
+export const CORE_WORKSPACE: Workspace = {
+  labelKey: 'sidebar.workspace_core',
+  defaultLabel: 'Main modules',
+  presetKey: 'core',
+  pickedForProfile: false,
+  rows: sectioned(CORE_SECTIONS),
+  sections: CORE_SECTIONS,
+};
+
+/** Every workspace a menu can show: each profile's own, then the core menu. */
+export const ALL_WORKSPACES: readonly Workspace[] = [...Object.values(PRESET_WORKSPACES), CORE_WORKSPACE];
+
 /** The profile whose menu a user sees: their own choice, and until they have
  *  made one, the profile the installation's pack names
  *  (`default_company_profile` in the pack manifest).
@@ -343,13 +425,19 @@ export function workspaceSectionByRoute(workspace: Workspace): ReadonlyMap<strin
   return byRoute;
 }
 
-/** The workspace for a preset key, or null when the profile has none (Simple
- *  mode then behaves as it always has). */
+/** The profile's own workspace for a preset key, or null when the profile has
+ *  none. The menu falls back to the core menu then; see `menuWorkspaceFor`. */
 export function workspaceFor(presetKey: string | null | undefined): Workspace | null {
   if (!presetKey) return null;
   return Object.prototype.hasOwnProperty.call(PRESET_WORKSPACES, presetKey)
     ? PRESET_WORKSPACES[presetKey]!
     : null;
+}
+
+/** The workspace the sidebar shows in Simple mode: the profile's own, or the
+ *  core menu for a profile without one and for a user with no profile. */
+export function menuWorkspaceFor(presetKey: string | null | undefined): Workspace {
+  return workspaceFor(presetKey) ?? CORE_WORKSPACE;
 }
 
 /** Menu rows by route, the lookup a workspace row resolves against. */

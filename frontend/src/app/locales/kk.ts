@@ -43152,6 +43152,8 @@ const resource = {
     "sidebar.more_modules": "Қосымша модульдер",
     "sidebar.more_modules_hint": "Барлық басқа экрандар, «Кеңейтілген» режиміндегімен бірдей топтарда",
     "sidebar.workspace_hint": "Компанияңыздың профилі үшін таңдалған. Барлық басқа экрандар «Қосымша модульдер» бөлімінде.",
+    "sidebar.workspace_core": "Негізгі модульдер",
+    "workspace.section.supervision": "Қадағалау",
     "workspace.section.site_records": "Алаң құжаттамасы",
     "workspace.section.engineering": "Жобалау және келісу",
     "workspace.section.procurement": "Сатып алу және логистика",

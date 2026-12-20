@@ -44112,6 +44112,8 @@ const resource = {
     "sidebar.more_modules": "更多模块",
     "sidebar.more_modules_hint": "其余所有界面，按与高级模式相同的分组列出",
     "sidebar.workspace_hint": "根据您的公司档案选定。其余所有界面都在更多模块中。",
+    "sidebar.workspace_core": "主要模块",
+    "workspace.section.supervision": "监理",
     "workspace.section.site_records": "现场文档",
     "workspace.section.engineering": "设计与审批",
     "workspace.section.procurement": "采购与物流",

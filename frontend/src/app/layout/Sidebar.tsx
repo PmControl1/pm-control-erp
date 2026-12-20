@@ -41,7 +41,7 @@ import {
 import { LEARN_GROUP_ID, navGroups, type NavGroup, type NavItem } from './navCatalog';
 import { LEARN_ANCHOR_ATTR, anchorRect, flyLearn } from './learnFlight';
 import { PRESET_WORKSPACES, resolveWorkspace, shownTab, workspaceSectionByRoute } from './workspaces';
-import { useCompanyWorkspace } from './useCompanyWorkspace';
+import { useCompanyMenu } from './useCompanyWorkspace';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useModuleStore } from '@/stores/useModuleStore';
 import { useToastStore } from '@/stores/useToastStore';
@@ -553,12 +553,14 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const setGroupHidden = useModuleStore((s) => s.setGroupHidden);
   const addToast = useToastStore((s) => s.addToast);
   const isAdvanced = useViewModeStore((s) => s.isAdvanced);
-  // A company profile with a workspace (`workspaces.ts`) redefines Simple mode
-  // for its users: the workspace rows in their order, then every other screen
-  // under "More modules". Advanced mode is unchanged, and so is Simple mode
-  // for a profile without a workspace.
-  const workspace = useCompanyWorkspace();
-  const workspaceActive = workspace !== null && !isAdvanced;
+  // Simple mode is a workspace (`workspaces.ts`): the rows the company
+  // profile brings, or the core menu when it brings none, in their order, then
+  // every other screen under "More modules". Advanced mode is unchanged.
+  // `menuSettled` is false while the profile is still being asked for: the
+  // menu on screen is a guess (the core menu, on a browser with no cached
+  // profile) and may still turn into the profile's own workspace.
+  const { workspace, settled: menuSettled } = useCompanyMenu();
+  const workspaceActive = !isAdvanced;
   const workspaceItems = useMemo(
     () => (workspaceActive && workspace ? resolveWorkspace(workspace) : []),
     [workspaceActive, workspace],
@@ -1042,9 +1044,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     if (!groupId) return;
     setCollapsed((prev) => (prev[groupId] ? { ...prev, [groupId]: false } : prev));
     // A screen reached from search or a link that lives under "More modules"
-    // opens it, for the same reason: the user sees where they are.
-    if (workspaceActive && !workspaceRoutes.has(activeRoute)) setMoreOpen(true);
-  }, [activeRoute, workspaceActive, workspaceRoutes]);
+    // opens it, for the same reason: the user sees where they are. Only once
+    // the menu is final: a screen outside the guessed core menu may well be in
+    // the workspace the profile turns out to bring.
+    if (workspaceActive && menuSettled && !workspaceRoutes.has(activeRoute)) setMoreOpen(true);
+  }, [activeRoute, workspaceActive, workspaceRoutes, menuSettled]);
 
   // ── Project focus (in-place) ────────────────────────────────────────
   // When the active project has a setup profile with focus mode ON, the
@@ -1474,17 +1478,22 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             )}
           </div>
         )}
-        {/* Workspace: the rows the user's company profile chose, in its
-            order, as one flat list. A workspace is a sequence (the monthly
-            billing cycle for a general contractor), so it is not spread
-            across the thematic groups below. */}
+        {/* Workspace: the rows the user's company profile chose, or the
+            core menu, in its order, as one flat list. A workspace is a
+            sequence (the monthly billing cycle for a general contractor), so
+            it is not spread across the thematic groups below. */}
         {workspaceActive && workspace && visibleWorkspaceItems.length > 0 && (
           <div data-testid="sidebar-workspace">
             <NavGroupSection
               label={t(workspace.labelKey, { defaultValue: workspace.defaultLabel })}
-              description={t('sidebar.workspace_hint', {
-                defaultValue: 'Picked for your company profile. Every other screen is under More modules.',
-              })}
+              description={
+                // The core menu was picked by no profile, so it does not say so.
+                workspace.pickedForProfile === false
+                  ? undefined
+                  : t('sidebar.workspace_hint', {
+                      defaultValue: 'Picked for your company profile. Every other screen is under More modules.',
+                    })
+              }
               isCollapsed={collapsed[`workspace:${workspace.presetKey}`] ?? false}
               onToggle={() => toggleGroup(`workspace:${workspace.presetKey}`)}
               iconified={iconified}

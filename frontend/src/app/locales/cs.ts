@@ -44661,6 +44661,8 @@ const resource = {
     "sidebar.more_modules": "Další moduly",
     "sidebar.more_modules_hint": "Všechny ostatní obrazovky, ve stejných skupinách jako v režimu Pokročilý",
     "sidebar.workspace_hint": "Vybráno pro profil vaší společnosti. Všechny ostatní obrazovky najdete v Další moduly.",
+    "sidebar.workspace_core": "Hlavní moduly",
+    "workspace.section.supervision": "Dozor",
     "workspace.section.site_records": "Stavební záznamy",
     "workspace.section.engineering": "Projekce a schvalování",
     "workspace.section.procurement": "Nákup a logistika",

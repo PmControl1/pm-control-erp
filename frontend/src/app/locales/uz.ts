@@ -44090,6 +44090,8 @@ const resource = {
     "sidebar.more_modules": "Qoʻshimcha modullar",
     "sidebar.more_modules_hint": "Boshqa barcha ekranlar, Kengaytirilgan rejimdagi bilan bir xil guruhlarda",
     "sidebar.workspace_hint": "Kompaniyangiz profili uchun tanlangan. Boshqa barcha ekranlar Qoʻshimcha modullar ostida.",
+    "sidebar.workspace_core": "Asosiy modullar",
+    "workspace.section.supervision": "Nazorat",
     "workspace.section.site_records": "Obyekt hujjatlari",
     "workspace.section.engineering": "Loyihalash va kelishish",
     "workspace.section.procurement": "Xaridlar va logistika",

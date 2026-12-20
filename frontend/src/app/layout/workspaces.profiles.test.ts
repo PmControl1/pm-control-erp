@@ -14,9 +14,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MODULE_REGISTRY } from '@/modules/_registry';
 import {
+  ALL_WORKSPACES,
   NAV_ITEM_BY_ROUTE,
-  PRESET_WORKSPACES,
   effectiveCompanyPresetKey,
   resolveWorkspace,
   workspaceFor,
@@ -179,7 +180,7 @@ describe('rows a profile keeps out from under More modules', () => {
 
 describe('every row of every workspace', () => {
   const app = readRepoFile('src/app/App.tsx');
-  const all = Object.values(PRESET_WORKSPACES).flatMap((workspace) =>
+  const all = ALL_WORKSPACES.flatMap((workspace) =>
     workspace.rows.map((row) => ({ key: workspace.presetKey, to: row.to })),
   );
 
@@ -187,9 +188,13 @@ describe('every row of every workspace', () => {
     // The instrument first: a route known to be mounted, and one known not to be.
     expect(app.includes('path="/projects"')).toBe(true);
     expect(app.includes('path="/no-such-screen"')).toBe(false);
+    // A module's screen is mounted by `ModuleRoutes` from its manifest, not by
+    // App.tsx: payment requests in the core menu are one.
+    const moduleRoutes = new Set(MODULE_REGISTRY.flatMap((m) => m.routes.map((route) => route.path)));
+    expect(moduleRoutes.has('/iskania')).toBe(true);
     const unmounted = all.filter(({ to }) => {
       const path = to.split('?')[0]!;
-      return path !== '/' && !app.includes(`path="${path}"`);
+      return path !== '/' && !app.includes(`path="${path}"`) && !moduleRoutes.has(path);
     });
     expect(unmounted).toEqual([]);
     expect(app.includes('path="/"')).toBe(true);
@@ -201,7 +206,7 @@ describe('every row of every workspace', () => {
     expect(en.size).toBeGreaterThan(10_000);
     expect(tr.size).toBeGreaterThan(10_000);
     const keys = new Set<string>();
-    for (const workspace of Object.values(PRESET_WORKSPACES)) {
+    for (const workspace of ALL_WORKSPACES) {
       keys.add(workspace.labelKey);
       for (const section of workspace.sections ?? []) keys.add(section.labelKey);
       for (const item of resolveWorkspace(workspace)) keys.add(item.labelKey);

@@ -43242,6 +43242,8 @@ const resource = {
     "sidebar.more_modules": "ماژول‌های بیشتر",
     "sidebar.more_modules_hint": "بقیه صفحه‌ها، در همان گروه‌بندی حالت پیشرفته",
     "sidebar.workspace_hint": "بر اساس پروفایل شرکت شما انتخاب شده است. بقیه صفحه‌ها زیر ماژول‌های بیشتر هستند.",
+    "sidebar.workspace_core": "ماژول‌های اصلی",
+    "workspace.section.supervision": "نظارت",
     "workspace.section.site_records": "اسناد کارگاه",
     "workspace.section.engineering": "طراحی و تأییدیه‌ها",
     "workspace.section.procurement": "تدارکات و لجستیک",

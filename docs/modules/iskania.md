@@ -8,8 +8,12 @@ and the module never initiates a payment or copies a signature onto a cover.
 
 Backend: `backend/app/modules/iskania/`, mounted at `/api/v1/iskania`.
 Frontend: `frontend/src/modules/iskania/`, route `/iskania`, sidebar row in the
-commercial group beside contracts. Tests: `backend/tests/modules/iskania/` and
-the `*.test.ts` files beside the frontend module.
+commercial group beside contracts and at the head of the core menu's commercial
+section (`frontend/src/app/layout/workspaces.ts`). The menu row is on by
+default; the server settings below decide whether anything can be read or
+issued, and the screen says which one is off. Tests:
+`backend/tests/modules/iskania/` and the `*.test.ts` files beside the frontend
+module.
 
 ## Setup
 

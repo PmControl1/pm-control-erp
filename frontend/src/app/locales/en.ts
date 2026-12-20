@@ -7878,6 +7878,8 @@ const resource = {
     "sidebar.more_modules": "More modules",
     "sidebar.more_modules_hint": "Every other screen, in the same groups as Advanced mode",
     "sidebar.workspace_hint": "Picked for your company profile. Every other screen is under More modules.",
+    "sidebar.workspace_core": "Main modules",
+    "workspace.section.supervision": "Supervision",
     "workspace.section.site_records": "Site records",
     "workspace.section.engineering": "Engineering and approvals",
     "workspace.section.procurement": "Procurement and logistics",

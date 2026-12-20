@@ -100,6 +100,7 @@ import {
   FileWarning,
   Flag,
   Wrench,
+  FileStack,
 } from 'lucide-react';
 
 
@@ -487,6 +488,11 @@ export const navGroups: NavGroup[] = [
     items: [
       { labelKey: 'nav.crm', to: '/crm', icon: Briefcase, advancedOnly: true },
       { labelKey: 'nav.contracts', to: '/contracts', icon: FileSignature },
+      // Payment requests (искания за плащане). A static row rather than one
+      // the module's manifest injects, so the core menu (`workspaces.ts`) can
+      // name it by route. `moduleKey` keeps it from outliving its screen when
+      // the module is switched off on the Modules page.
+      { labelKey: 'nav.iskania', to: '/iskania', icon: FileStack, moduleKey: 'iskania' },
       { labelKey: 'nav.payment_clock', to: '/payment-clock', icon: Scale },
       { labelKey: 'nav.tax_withholding', to: '/tax-withholding', icon: Percent },
       { labelKey: 'nav.tax_rates', to: '/tax-rates', icon: Landmark },

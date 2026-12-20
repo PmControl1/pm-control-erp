@@ -44220,6 +44220,8 @@ const resource = {
     "sidebar.more_modules": "기타 모듈",
     "sidebar.more_modules_hint": "다른 모든 화면이 고급 모드와 동일한 그룹으로 표시됩니다",
     "sidebar.workspace_hint": "회사 프로필에 따라 선택되었습니다. 다른 모든 화면은 기타 모듈 아래에 있습니다.",
+    "sidebar.workspace_core": "주요 모듈",
+    "workspace.section.supervision": "감독",
     "workspace.section.site_records": "현장 문서",
     "workspace.section.engineering": "설계 및 승인",
     "workspace.section.procurement": "구매 및 물류",

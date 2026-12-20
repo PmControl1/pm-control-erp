@@ -44123,6 +44123,8 @@ const resource = {
     "sidebar.more_modules": "Lisää moduuleja",
     "sidebar.more_modules_hint": "Kaikki muut näytöt, samoissa ryhmissä kuin Edistynyt-tilassa",
     "sidebar.workspace_hint": "Valittu yrityksesi profiilia varten. Kaikki muut näytöt ovat kohdassa Lisää moduuleja.",
+    "sidebar.workspace_core": "Päämoduulit",
+    "workspace.section.supervision": "Valvonta",
     "workspace.section.site_records": "Työmaa-asiakirjat",
     "workspace.section.engineering": "Suunnittelu ja hyväksynnät",
     "workspace.section.procurement": "Hankinta ja logistiikka",

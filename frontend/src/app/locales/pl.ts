@@ -45054,6 +45054,8 @@ const resource = {
     "sidebar.more_modules": "Więcej modułów",
     "sidebar.more_modules_hint": "Wszystkie pozostałe ekrany, w tych samych grupach co tryb Zaawansowany",
     "sidebar.workspace_hint": "Wybrane dla profilu Twojej firmy. Wszystkie pozostałe ekrany znajdziesz w Więcej modułów.",
+    "sidebar.workspace_core": "Główne moduły",
+    "workspace.section.supervision": "Nadzór",
     "workspace.section.site_records": "Dokumentacja budowy",
     "workspace.section.engineering": "Projektowanie i zatwierdzenia",
     "workspace.section.procurement": "Zakupy i logistyka",

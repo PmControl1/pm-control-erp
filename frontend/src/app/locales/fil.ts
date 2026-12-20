@@ -43212,6 +43212,8 @@ const resource = {
     "sidebar.more_modules": "Iba pang module",
     "sidebar.more_modules_hint": "Lahat ng ibang screen, sa parehong grupo tulad ng sa Detalyadong mode",
     "sidebar.workspace_hint": "Pinili batay sa profile ng kumpanya mo. Nasa Iba pang module ang lahat ng ibang screen.",
+    "sidebar.workspace_core": "Mga pangunahing module",
+    "workspace.section.supervision": "Superbisyon",
     "workspace.section.site_records": "Mga dokumento sa site",
     "workspace.section.engineering": "Disenyo at mga pag-apruba",
     "workspace.section.procurement": "Procurement at logistics",

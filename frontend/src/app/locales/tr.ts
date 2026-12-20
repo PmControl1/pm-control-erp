@@ -44650,6 +44650,8 @@ const resource = {
     "sidebar.more_modules": "Daha fazla modül",
     "sidebar.more_modules_hint": "Diğer tüm ekranlar, Gelişmiş moddaki ile aynı gruplarda",
     "sidebar.workspace_hint": "Şirket profiliniz için seçildi. Diğer tüm ekranlar Daha fazla modül altında.",
+    "sidebar.workspace_core": "Ana modüller",
+    "workspace.section.supervision": "Denetim",
     "workspace.section.site_records": "Şantiye kayıtları",
     "workspace.section.engineering": "Mühendislik ve onaylar",
     "workspace.section.procurement": "Satın alma ve lojistik",

@@ -43887,6 +43887,8 @@ const resource = {
     "sidebar.more_modules": "További modulok",
     "sidebar.more_modules_hint": "Minden más képernyő, ugyanazokban a csoportokban, mint a Haladó módban",
     "sidebar.workspace_hint": "Az Ön cégprofilja alapján kiválasztva. Minden más képernyőt a További modulok alatt talál.",
+    "sidebar.workspace_core": "Fő modulok",
+    "workspace.section.supervision": "Felügyelet",
     "workspace.section.site_records": "Építési napló és iratok",
     "workspace.section.engineering": "Tervezés és jóváhagyások",
     "workspace.section.procurement": "Beszerzés és logisztika",

@@ -44223,6 +44223,8 @@ const resource = {
     "sidebar.more_modules": "Weitere Module",
     "sidebar.more_modules_hint": "Alle anderen Bildschirme, in denselben Gruppen wie im Modus „Erweitert“",
     "sidebar.workspace_hint": "Ausgewählt für Ihr Unternehmensprofil. Alle anderen Bildschirme finden Sie unter Weitere Module.",
+    "sidebar.workspace_core": "Hauptmodule",
+    "workspace.section.supervision": "Aufsicht",
     "workspace.section.site_records": "Baustellenakten",
     "workspace.section.engineering": "Technik und Freigaben",
     "workspace.section.procurement": "Beschaffung und Logistik",

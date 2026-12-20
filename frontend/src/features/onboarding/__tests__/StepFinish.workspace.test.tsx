@@ -6,8 +6,9 @@
 // The last step used to switch the user to Simple mode, over any mode they
 // had picked, and in the same handler tell the server
 // `interface_mode: 'advanced'`. Now it sets no mode: a picked mode stays, and
-// a user who never picked one gets the default the profile implies
-// (`useViewModeDefault`, mounted here the way App mounts it). And it wrote the
+// a user who never picked one gets the default (`useViewModeDefault`, mounted
+// here the way App mounts it), which is Simple: the profile's workspace, or the
+// core menu for a profile without one. And it wrote the
 // chosen profile to the server without telling the sidebar, whose copy of the
 // onboarding record is the one the dashboard fetched before sending the user
 // here: no profile, not completed. So these tests mount the sidebar next to
@@ -187,9 +188,10 @@ describe('finishing the wizard as a general contractor', () => {
 
   it('lands in Simple mode on the workspace, with the profile saved and no mode claimed', async () => {
     const client = renderFinish('general_contractor');
-    // No profile before Finish, so the stale record shows no workspace yet.
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
+    // No profile before Finish, so the stale record shows the core menu, not
+    // the general contractor's workspace.
     await waitFor(() => expect(onboardingReads()).toBe(1));
+    expect(workspaceHrefs().slice(0, 4)).toEqual(['/', '/inbox', '/projects', '/files']);
 
     fireEvent.click(screen.getByRole('button', { name: /Start Working/ }));
 
@@ -227,7 +229,7 @@ describe('finishing the wizard as a general contractor', () => {
 });
 
 describe('finishing the wizard with a profile that has no workspace', () => {
-  it('lands in Advanced mode, so the modules the profile enabled are all in the menu', async () => {
+  it('lands in Simple mode on the core menu, with every other screen under More modules', async () => {
     renderFinish('estimator');
     expect(screen.queryByTestId('onboarding-finish-workspace')).toBeNull();
     // Let the menu's own read of the old record land first, as in the case
@@ -237,11 +239,11 @@ describe('finishing the wizard with a profile that has no workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start Working/ }));
 
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/'));
-    await waitFor(() => expect(useViewModeStore.getState().mode).toBe('advanced'));
+    expect(useViewModeStore.getState().mode).toBe('simple');
     expect(useViewModeStore.getState().chosen).toBe(false);
     expect('interface_mode' in onboardingPost()).toBe(false);
-    expect(screen.queryByTestId('sidebar-workspace')).toBeNull();
-    expect(screen.queryByTestId('sidebar-more-modules')).toBeNull();
+    expect(workspaceHrefs().slice(0, 4)).toEqual(['/', '/inbox', '/projects', '/files']);
+    expect(screen.getByTestId('sidebar-more-modules')).toBeTruthy();
   });
 });
 

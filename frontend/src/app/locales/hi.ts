@@ -44321,6 +44321,8 @@ const resource = {
     "sidebar.more_modules": "और मॉड्यूल",
     "sidebar.more_modules_hint": "बाकी सभी स्क्रीन, ठीक उसी समूह में जैसे उन्नत मोड में हैं",
     "sidebar.workspace_hint": "आपकी कंपनी प्रोफाइल के अनुसार चुना गया। बाकी सभी स्क्रीन और मॉड्यूल में हैं।",
+    "sidebar.workspace_core": "मुख्य मॉड्यूल",
+    "workspace.section.supervision": "पर्यवेक्षण",
     "workspace.section.site_records": "साइट के दस्तावेज़",
     "workspace.section.engineering": "डिज़ाइन और अनुमोदन",
     "workspace.section.procurement": "खरीद और लॉजिस्टिक्स",

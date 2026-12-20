@@ -45134,6 +45134,8 @@ const resource = {
     "sidebar.more_modules": "المزيد من الوحدات",
     "sidebar.more_modules_hint": "كل الشاشات الأخرى، بنفس تجميع الوضع المتقدم",
     "sidebar.workspace_hint": "مُختارة بحسب ملف شركتك. كل الشاشات الأخرى ضمن المزيد من الوحدات.",
+    "sidebar.workspace_core": "الوحدات الرئيسية",
+    "workspace.section.supervision": "الإشراف",
     "workspace.section.site_records": "مستندات الموقع",
     "workspace.section.engineering": "التصميم والموافقات",
     "workspace.section.procurement": "المشتريات والخدمات اللوجستية",

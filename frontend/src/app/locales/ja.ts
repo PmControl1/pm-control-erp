@@ -44064,6 +44064,8 @@ const resource = {
     "sidebar.more_modules": "その他のモジュール",
     "sidebar.more_modules_hint": "その他のすべての画面。グループ分けは上級モードと同じです。",
     "sidebar.workspace_hint": "会社プロフィールで選ばれた項目です。その他のすべての画面は「その他のモジュール」内にあります。",
+    "sidebar.workspace_core": "主要モジュール",
+    "workspace.section.supervision": "監理",
     "workspace.section.site_records": "現場書類",
     "workspace.section.engineering": "設計と承認",
     "workspace.section.procurement": "調達と物流",
