@@ -51606,6 +51606,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Οδηγοί βίντεο",
     "nav.packs": "Πακέτα",
+    "nav.iskania": "Αιτήματα πληρωμής",
     "sidebar.group.learn": "Εκμάθηση",
     "sidebar.learn.hide": "Απόκρυψη οδηγών βίντεο & πρακτικών περιπτώσεων",
     "sidebar.learn.hide_short": "Απόκρυψη",
@@ -54078,6 +54079,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Τεχνική σύνοψη",
     "modules.catalog.hse_frame": "Πλαίσιο HSE",
     "modules.catalog.project_handbook": "Εγχειρίδιο έργου",
+    "modules.catalog.iskania": "Αιτήματα πληρωμής",
     "modules.pp_desc_eleven_areas_framework": "Διαχείριση του έργου από την πλευρά του κυρίου του έργου σε έντεκα τομείς διαχείρισης, σε δύο φάσεις, την ανάπτυξη του έργου και την εκτέλεση της κατασκευής, με μία πύλη μεταξύ τους και ένα εγκεκριμένο πλαίσιο εγγράφου για κάθε τομέα.",
     "notifications.stakeholders.commitment_overdue.body": "Η προθεσμία της δέσμευσης {{code}} έληξε στις {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Έληξε η προθεσμία μιας δέσμευσης",

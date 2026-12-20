@@ -51646,6 +51646,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videoguides",
     "nav.packs": "Pakker",
+    "nav.iskania": "Betalingsanmodninger",
     "sidebar.group.learn": "Lær",
     "sidebar.learn.hide": "Skjul videoguides og praktiske cases",
     "sidebar.learn.hide_short": "Skjul",
@@ -54118,6 +54119,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Ingeniørbriefing",
     "modules.catalog.hse_frame": "HSE-ramme",
     "modules.catalog.project_handbook": "Projekthåndbog",
+    "modules.catalog.iskania": "Betalingsanmodninger",
     "modules.pp_desc_eleven_areas_framework": "Bygherrens projektstyring i elleve styringsområder over to faser, projektudvikling og udførelse, med én gate imellem og ét godkendt rammedokument pr. område.",
     "notifications.stakeholders.commitment_overdue.body": "Tilsagn {{code}} havde frist {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Et tilsagn har overskredet sin frist",

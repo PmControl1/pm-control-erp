@@ -51606,6 +51606,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Mga Gabay sa Video",
     "nav.packs": "Mga pack",
+    "nav.iskania": "Mga kahilingan sa pagbabayad",
     "sidebar.group.learn": "Matuto",
     "sidebar.learn.hide": "Itago ang mga gabay sa video at kaso sa paggamit",
     "sidebar.learn.hide_short": "Itago",
@@ -54076,6 +54077,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Engineering brief",
     "modules.catalog.hse_frame": "Balangkas ng HSE",
     "modules.catalog.project_handbook": "Handbook ng proyekto",
+    "modules.catalog.iskania": "Mga kahilingan sa pagbabayad",
     "modules.pp_desc_eleven_areas_framework": "Pamamahala ng proyekto sa panig ng may-ari sa labing-isang lugar ng pamamahala, sa dalawang yugto, ang pagpapaunlad ng proyekto at ang konstruksyon, na may isang gate sa pagitan at isang naaprubahang balangkas na dokumento sa bawat lugar.",
     "notifications.stakeholders.commitment_overdue.body": "Ang pangakong {{code}} ay due noong {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "May pangakong lampas na sa takdang petsa",

@@ -52064,6 +52064,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Видеоуроци",
     "nav.packs": "Пакети",
+    "nav.iskania": "Искания за плащане",
     "sidebar.group.learn": "Обучение",
     "sidebar.learn.hide": "Скрий видеоуроците и практическите казуси",
     "sidebar.learn.hide_short": "Скрий",
@@ -54537,6 +54538,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Инженерно задание",
     "modules.catalog.hse_frame": "Рамка за ЗБУТ",
     "modules.catalog.project_handbook": "Наръчник на проекта",
+    "modules.catalog.iskania": "Искания за плащане",
     "modules.pp_desc_eleven_areas_framework": "Управление на проекта от страна на инвеститора в единадесет области на управление през два етапа - развитие на проекта и изпълнение на строителството, с един гейт между тях и по един одобрен рамков документ за всяка област.",
     "notifications.stakeholders.commitment_overdue.body": "Срокът на ангажимент {{code}} изтече на {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Срокът на ангажимент е изтекъл",

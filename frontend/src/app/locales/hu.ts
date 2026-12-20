@@ -54211,6 +54211,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videós útmutatók",
     "nav.packs": "Csomagok",
+    "nav.iskania": "Fizetési kérelmek",
     "sidebar.group.learn": "Tanulás",
     "sidebar.learn.hide": "Videós útmutatók és esettanulmányok elrejtése",
     "sidebar.learn.hide_short": "Elrejtés",
@@ -56683,6 +56684,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Mérnöki összefoglaló",
     "modules.catalog.hse_frame": "HSE keretrendszer",
     "modules.catalog.project_handbook": "Projektkézikönyv",
+    "modules.catalog.iskania": "Fizetési kérelmek",
     "modules.pp_desc_eleven_areas_framework": "Projektirányítás a megrendelő oldalán tizenegy irányítási területen, két szakaszban, a projektfejlesztés és a kivitelezés során, köztük egy kapuval és területenként egy jóváhagyott keretdokumentummal.",
     "notifications.stakeholders.commitment_overdue.body": "A(z) {{code}} vállalás határideje lejárt: {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Lejárt egy vállalás határideje",

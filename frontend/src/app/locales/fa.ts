@@ -51608,6 +51608,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "ویدیوهای آموزشی",
     "nav.packs": "بسته‌ها",
+    "nav.iskania": "درخواست‌های پرداخت",
     "sidebar.group.learn": "آموزش",
     "sidebar.learn.hide": "پنهان کردن ویدیوهای آموزشی و سناریوهای کاربردی",
     "sidebar.learn.hide_short": "پنهان کردن",
@@ -54078,6 +54079,7 @@ const resource = {
     "modules.catalog.engineering_brief": "خلاصه مهندسی",
     "modules.catalog.hse_frame": "چارچوب HSE",
     "modules.catalog.project_handbook": "راهنمای پروژه",
+    "modules.catalog.iskania": "درخواست‌های پرداخت",
     "modules.pp_desc_eleven_areas_framework": "مدیریت پروژه از سوی کارفرما در یازده حوزه مدیریتی و در دو فاز، توسعه پروژه و اجرای ساخت، با یک گیت میان آن‌ها و یک سند چارچوب تأییدشده برای هر حوزه.",
     "notifications.stakeholders.commitment_overdue.body": "تعهد {{code}} در {{due}} سررسید شده بود.",
     "notifications.stakeholders.commitment_overdue.title": "موعد یک تعهد گذشته است",

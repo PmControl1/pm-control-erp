@@ -51892,6 +51892,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "מדריכי וידאו",
     "nav.packs": "חבילות",
+    "nav.iskania": "בקשות תשלום",
     "sidebar.group.learn": "למידה",
     "sidebar.learn.hide": "הסתרת מדריכי וידאו ותרחישי שימוש",
     "sidebar.learn.hide_short": "הסתרה",
@@ -54393,6 +54394,7 @@ const resource = {
     "modules.catalog.engineering_brief": "תדריך הנדסי",
     "modules.catalog.hse_frame": "מסגרת HSE",
     "modules.catalog.project_handbook": "מדריך פרויקט",
+    "modules.catalog.iskania": "בקשות תשלום",
     "modules.pp_desc_eleven_areas_framework": "ניהול הפרויקט מצד הבעלים באחד-עשר תחומי ניהול, בשני שלבים, פיתוח הפרויקט וביצוע הבנייה, עם שער החלטה אחד ביניהם ומסמך מסגרת מאושר אחד לכל תחום.",
     "notifications.stakeholders.commitment_overdue.body": "מועד ההתחייבות {{code}} חלף ב-{{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "מועד של התחייבות חלף",

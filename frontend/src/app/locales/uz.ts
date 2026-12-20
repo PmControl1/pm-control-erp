@@ -52578,6 +52578,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Video qoʻllanmalar",
     "nav.packs": "Paketlar",
+    "nav.iskania": "Toʻlov soʻrovlari",
     "sidebar.group.learn": "Oʻrganish",
     "sidebar.learn.hide": "Video qoʻllanmalar va foydalanish keyslarini yashirish",
     "sidebar.learn.hide_short": "Yashirish",
@@ -55050,6 +55051,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Muhandislik brifi",
     "modules.catalog.hse_frame": "HSE tuzilmasi",
     "modules.catalog.project_handbook": "Loyiha qoʻllanmasi",
+    "modules.catalog.iskania": "Toʻlov soʻrovlari",
     "modules.pp_desc_eleven_areas_framework": "Loyihani buyurtmachi tomonidan oʻn bir boshqaruv sohasida, ikki bosqichda boshqarish: loyihani ishlab chiqish va qurilishni amalga oshirish. Ular orasida bitta gate va har bir soha uchun bitta tasdiqlangan ramka hujjati bor.",
     "notifications.stakeholders.commitment_overdue.body": "{{code}} majburiyatining muddati {{due}} edi.",
     "notifications.stakeholders.commitment_overdue.title": "Majburiyatning muddati oʻtdi",

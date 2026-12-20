@@ -51918,6 +51918,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "ভিডিও গাইড",
     "nav.packs": "প্যাক",
+    "nav.iskania": "অর্থপ্রদানের অনুরোধ",
     "sidebar.group.learn": "শিখুন",
     "sidebar.learn.hide": "ভিডিও গাইড ও ব্যবহারিক কেস লুকান",
     "sidebar.learn.hide_short": "লুকান",
@@ -54388,6 +54389,7 @@ const resource = {
     "modules.catalog.engineering_brief": "ইঞ্জিনিয়ারিং ব্রিফ",
     "modules.catalog.hse_frame": "HSE কাঠামো",
     "modules.catalog.project_handbook": "প্রকল্প হ্যান্ডবুক",
+    "modules.catalog.iskania": "অর্থপ্রদানের অনুরোধ",
     "modules.pp_desc_eleven_areas_framework": "মালিকপক্ষের প্রকল্প ব্যবস্থাপনা এগারোটি ব্যবস্থাপনা ক্ষেত্রে, দুটি পর্যায়ে - প্রকল্প উন্নয়ন ও নির্মাণ বাস্তবায়ন, এদের মাঝে একটি গেট এবং প্রতিটি ক্ষেত্রের জন্য একটি অনুমোদিত কাঠামো নথি।",
     "notifications.stakeholders.commitment_overdue.body": "প্রতিশ্রুতি {{code}} এর নির্ধারিত তারিখ ছিল {{due}}।",
     "notifications.stakeholders.commitment_overdue.title": "একটি প্রতিশ্রুতির নির্ধারিত তারিখ পেরিয়ে গেছে",

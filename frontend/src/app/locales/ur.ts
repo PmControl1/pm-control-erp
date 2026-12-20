@@ -51608,6 +51608,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "ویڈیو گائیڈز",
     "nav.packs": "پیکس",
+    "nav.iskania": "ادائیگی کی درخواستیں",
     "sidebar.group.learn": "سیکھیں",
     "sidebar.learn.hide": "ویڈیو گائیڈز اور استعمال کے کیسز چھپائیں",
     "sidebar.learn.hide_short": "چھپائیں",
@@ -54078,6 +54079,7 @@ const resource = {
     "modules.catalog.engineering_brief": "انجینئرنگ بریف",
     "modules.catalog.hse_frame": "HSE فریم ورک",
     "modules.catalog.project_handbook": "پروجیکٹ ہینڈبک",
+    "modules.catalog.iskania": "ادائیگی کی درخواستیں",
     "modules.pp_desc_eleven_areas_framework": "مالک کی جانب سے گیارہ انتظامی شعبوں میں پروجیکٹ مینجمنٹ، دو مراحل میں: پروجیکٹ کی ترقی اور تعمیراتی عمل درآمد، ان کے درمیان ایک گیٹ اور ہر شعبے کے لیے ایک منظور شدہ فریم ورک دستاویز۔",
     "notifications.stakeholders.commitment_overdue.body": "عہد {{code}} کی مقررہ تاریخ {{due}} تھی۔",
     "notifications.stakeholders.commitment_overdue.title": "ایک عہد کی مقررہ تاریخ گزر گئی",

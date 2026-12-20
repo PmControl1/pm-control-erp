@@ -48702,6 +48702,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Videos tutoriales",
     "nav.packs": "Paquetes",
+    "nav.iskania": "Solicitudes de pago",
     "sidebar.group.learn": "Aprender",
     "sidebar.learn.hide": "Ocultar videos tutoriales y casos prácticos",
     "sidebar.learn.hide_short": "Ocultar",
@@ -51130,6 +51131,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Memoria de ingeniería",
     "modules.catalog.hse_frame": "Marco HSE",
     "modules.catalog.project_handbook": "Manual del proyecto",
+    "modules.catalog.iskania": "Solicitudes de pago",
     "modules.pp_desc_eleven_areas_framework": "Gestión del proyecto por parte de la propiedad en once áreas de gestión, en dos fases, desarrollo del proyecto y ejecución de la obra, con una puerta de control entre ambas y un documento marco aprobado por área.",
     "notifications.stakeholders.commitment_overdue.body": "El compromiso {{code}} vencía el {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Un compromiso ha pasado su fecha límite",

@@ -185,6 +185,9 @@ const TODAYS_SIMPLE = [
   '/tax-withholding',
   '/tax-rates',
   '/einvoice-clearance',
+  // Payment requests: an opt-in module row in the commercial group, shown in
+  // Simple mode like contracts once the user switched the module on.
+  '/iskania',
 ];
 
 beforeEach(() => {

@@ -119,6 +119,10 @@ inside
 inspections
 integrations
 interface-management
+# iskania (payment requests) is served by this fork's own proxy: deploy/pmpm/Caddyfile
+# forwards every path to the app. The public origin this mirror was extracted from
+# does not carry it; add it there first if the module is ever offered on that host.
+iskania
 issues
 it-computo-exchange
 jobs

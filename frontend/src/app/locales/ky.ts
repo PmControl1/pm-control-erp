@@ -51763,6 +51763,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Видео колдонмолор",
     "nav.packs": "Пакеттер",
+    "nav.iskania": "Төлөм талаптары",
     "sidebar.group.learn": "Үйрөнүү",
     "sidebar.learn.hide": "Видео колдонмолорду жана колдонуу мисалдарын жашыруу",
     "sidebar.learn.hide_short": "Жашыруу",
@@ -54235,6 +54236,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Инженердик брифинг",
     "modules.catalog.hse_frame": "HSE алкагы",
     "modules.catalog.project_handbook": "Долбоордун колдонмосу",
+    "modules.catalog.iskania": "Төлөм талаптары",
     "modules.pp_desc_eleven_areas_framework": "Иеси тарабынан долбоорду башкаруу он бир башкаруу тармагында, эки этапта: долбоорду иштеп чыгуу жана курулушту аткаруу. Экөөнүн ортосунда бир дарбаза жана ар бир тармак үчүн бир бекитилген алкактык документ бар.",
     "notifications.stakeholders.commitment_overdue.body": "{{code}} милдеттенмесинин мөөнөтү {{due}} болчу.",
     "notifications.stakeholders.commitment_overdue.title": "Милдеттенменин мөөнөтү өттү",

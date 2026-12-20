@@ -51406,6 +51406,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "Panduan video",
     "nav.packs": "Paket",
+    "nav.iskania": "Permintaan pembayaran",
     "sidebar.group.learn": "Pelajari",
     "sidebar.learn.hide": "Sembunyikan panduan video & kasus penggunaan",
     "sidebar.learn.hide_short": "Sembunyikan",
@@ -53874,6 +53875,7 @@ const resource = {
     "modules.catalog.engineering_brief": "Ringkasan teknik",
     "modules.catalog.hse_frame": "Kerangka HSE",
     "modules.catalog.project_handbook": "Panduan proyek",
+    "modules.catalog.iskania": "Permintaan pembayaran",
     "modules.pp_desc_eleven_areas_framework": "Manajemen proyek dari sisi pemilik dalam sebelas area manajemen, dalam dua fase, pengembangan proyek dan pelaksanaan konstruksi, dengan satu gerbang di antaranya dan satu dokumen kerangka yang disetujui untuk setiap area.",
     "notifications.stakeholders.commitment_overdue.body": "Komitmen {{code}} jatuh tempo pada {{due}}.",
     "notifications.stakeholders.commitment_overdue.title": "Sebuah komitmen melewati tenggatnya",

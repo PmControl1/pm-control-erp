@@ -51407,6 +51407,7 @@ const resource = {
     // --- Learn: videos and cases ---
     "nav.videos": "คู่มือวิดีโอ",
     "nav.packs": "แพ็ก",
+    "nav.iskania": "คำขอเบิกจ่าย",
     "sidebar.group.learn": "เรียนรู้",
     "sidebar.learn.hide": "ซ่อนคู่มือวิดีโอและกรณีการใช้งาน",
     "sidebar.learn.hide_short": "ซ่อน",
@@ -53875,6 +53876,7 @@ const resource = {
     "modules.catalog.engineering_brief": "สรุปงานวิศวกรรม",
     "modules.catalog.hse_frame": "กรอบงาน HSE",
     "modules.catalog.project_handbook": "คู่มือโครงการ",
+    "modules.catalog.iskania": "คำขอเบิกจ่าย",
     "modules.pp_desc_eleven_areas_framework": "การบริหารโครงการจากฝั่งเจ้าของใน 11 ด้านการจัดการ แบ่งเป็นสองระยะ ได้แก่การพัฒนาโครงการและการดำเนินการก่อสร้าง มีจุดตรวจสอบหนึ่งจุดคั่นกลาง และเอกสารกรอบที่ได้รับอนุมัติหนึ่งฉบับต่อด้าน",
     "notifications.stakeholders.commitment_overdue.body": "ข้อผูกพัน {{code}} ครบกำหนดเมื่อ {{due}}",
     "notifications.stakeholders.commitment_overdue.title": "ข้อผูกพันเลยกำหนดแล้ว",
