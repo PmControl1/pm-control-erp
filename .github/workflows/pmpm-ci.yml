@@ -6,18 +6,30 @@ name: PM CI
 #   backend   ruff, then the backend unit tests in 6 shards against PostgreSQL 16
 #   frontend  ESLint and the Vitest suite
 #   typecheck full TypeScript diagnostics in memory-bounded compiler batches
-#   image     builds and smoke-tests the production image on PRs, runs the PWA
+#   scope     on PRs, picks the quick lane or everything (scripts/ci_scope.py)
+#   image     builds and smoke-tests the production image on PRs outside the
+#             quick lane and on main, runs the PWA
 #             tests on the frontend build inside it and the end-to-end harness
 #             against it (harness/README.md), and publishes on main
 #   harness-guard  on PRs, fails when existing harness checks lose lines, so a
 #             weakened check cannot slip through unnoticed
 #
-# Every run tests both halves. A `changes` job used to skip the backend or the
-# frontend when a pull request did not touch backend|packs|data|scripts or
-# frontend|packages, but the suites read across that line in both directions
-# (backend tests parse frontend/src, Vitest reads backend/app and packs) and
-# the filter knew nothing of deploy/, modules/, services/ or the root files,
-# so a pull request could merge what the next push to main found red (AUD-062).
+# Every push to main runs everything, and only a green run on main publishes
+# the image. Pull requests run a quick lane when their changes are confined
+# to places whose tests can be named (scripts/ci_scope.py decides: backend
+# modules, single unit test files, frontend module folders, docs): the backend
+# tests of what changed plus every backend test that reads outside backend/
+# or walks whole trees, the Vitest files of the changed folders plus every
+# test that reads backend/ or packs/, full lint and TypeScript, no PostgreSQL
+# lane and no image. Anything else runs everything, as main does.
+#
+# A `changes` job once skipped the backend or the frontend wholesale when a
+# pull request did not touch backend|packs|data|scripts or frontend|packages,
+# but the suites read across that line in both directions and the filter knew
+# nothing of deploy/, modules/, services/ or the root files, so a pull request
+# could merge what the next push to main found red (AUD-062). The quick lane
+# always runs the cross-reading tests for that reason, and whatever it still
+# misses is found by main's full run before an image exists.
 
 on:
   push:
@@ -38,8 +50,33 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    # What this run has to test. main and manual runs: everything.
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.decide.outputs.backend || 'full' }}
+      backend_targets: ${{ steps.decide.outputs.backend_targets }}
+      frontend: ${{ steps.decide.outputs.frontend || 'full' }}
+      frontend_targets: ${{ steps.decide.outputs.frontend_targets }}
+      image: ${{ steps.decide.outputs.image || 'build' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Decide (pull requests only)
+        id: decide
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_scope.py "$PR_BASE" "$GITHUB_SHA"
+
   backend:
     name: Backend (shard ${{ matrix.shard }}/6)
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -108,14 +145,27 @@ jobs:
         env:
           DATABASE_URL: postgresql+asyncpg://oe:oe@localhost:5432/openconstructionerp_test
           DATABASE_SYNC_URL: postgresql+psycopg2://oe:oe@localhost:5432/openconstructionerp_test
-        run: >-
-          pytest tests/unit tests/modules app -q -ra --durations=15
-          -p tests._known_failures -p tests._import_skips
-          --timeout=300 --timeout-method=signal
-          --splits 6 --group ${{ matrix.shard }}
+          SCOPE: ${{ needs.scope.outputs.backend }}
+          TARGETS: ${{ needs.scope.outputs.backend_targets }}
+        # In a quick lane a shard can be left with nothing to run (exit 5).
+        run: |
+          if [ "$SCOPE" = quick ]; then
+            # shellcheck disable=SC2086 # one path per word
+            set -- $TARGETS
+            echo "Quick lane: $# test files"
+          else
+            set -- tests/unit tests/modules app
+          fi
+          status=0
+          pytest "$@" -q -ra --durations=15 \
+            -p tests._known_failures -p tests._import_skips \
+            --timeout=300 --timeout-method=signal \
+            --splits 6 --group ${{ matrix.shard }} || status=$?
+          if [ "$SCOPE" = quick ] && [ "$status" = 5 ]; then status=0; fi
+          exit "$status"
 
       - name: Bulgarian workflow, Workspace AI and clash PostgreSQL regressions
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 1 }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 1 && needs.scope.outputs.backend == 'full' }}
         env:
           DATABASE_URL: postgresql+asyncpg://oe:oe@localhost:5432/openconstructionerp_test
           DATABASE_SYNC_URL: postgresql+psycopg2://oe:oe@localhost:5432/openconstructionerp_test
@@ -136,6 +186,9 @@ jobs:
     # and nothing set that in CI until AUD-011, so its 2,800 tests never ran.
     # It must run as a user other than root, which the runner is.
     name: Backend PostgreSQL lane (shard ${{ matrix.shard }}/3)
+    needs: scope
+    # Not in a pull request's quick lane; main runs it every time.
+    if: ${{ needs.scope.outputs.backend == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -177,15 +230,17 @@ jobs:
   backend-result:
     # One check name for branch protection, whatever the shard count.
     name: Backend
-    needs: [backend, backend-pg]
+    needs: [scope, backend, backend-pg]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - run: |
+      - env:
+          SCOPE: ${{ needs.scope.outputs.backend }}
+        run: |
           status=0
           for pair in "Backend shards=${{ needs.backend.result }}" "PostgreSQL lane=${{ needs.backend-pg.result }}"; do
             name="${pair%%=*}"; r="${pair#*=}"
-            if [ "$r" = "success" ]; then
+            if [ "$r" = "success" ] || { [ "$name" = "PostgreSQL lane" ] && [ "$r" = "skipped" ] && [ "$SCOPE" = quick ]; }; then
               echo "$name: $r"
             else
               echo "::error::$name: $r"
@@ -196,6 +251,7 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 75
     defaults:
@@ -221,9 +277,19 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          SCOPE: ${{ needs.scope.outputs.frontend }}
+          TARGETS: ${{ needs.scope.outputs.frontend_targets }}
         # tests/pwa reads the production build, which this job does not make.
-        # The image job runs it on the build inside the image.
-        run: npm run test -- --run --maxWorkers=2 --exclude "tests/pwa/**"
+        # The image job runs it on the build inside the image. In a quick lane
+        # the targets are the changed module folders and test files: Vitest
+        # runs the test files whose path contains one of them.
+        run: |
+          if [ "$SCOPE" = quick ]; then
+            # shellcheck disable=SC2086 # one path per word
+            npm run test -- --run --maxWorkers=2 --passWithNoTests --exclude "tests/pwa/**" $TARGETS
+          else
+            npm run test -- --run --maxWorkers=2 --exclude "tests/pwa/**"
+          fi
 
   typecheck:
     name: TypeScript
@@ -303,7 +369,7 @@ jobs:
 
   image:
     name: Docker image
-    needs: [backend-result, frontend, typecheck, deployment]
+    needs: [scope, backend-result, frontend, typecheck, deployment]
     # One publish at a time on main, so the tip check below and the push of
     # :main cannot interleave with another run's.
     concurrency:
@@ -316,7 +382,7 @@ jobs:
           && needs.backend-result.result == 'success'
           && needs.deployment.result == 'success'
           && needs.frontend.result == 'success'
-          && (github.event_name == 'pull_request'
+          && ((github.event_name == 'pull_request' && needs.scope.outputs.image == 'build')
               || (github.ref == 'refs/heads/main' && needs.typecheck.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
