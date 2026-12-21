@@ -18,7 +18,7 @@ import { AuthImage, Badge, Button, Card, ConfirmDialog } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 
 import {
-  IskaniaError,
+  errorCode,
   iskaniaApi,
   iskaniaUrls,
   type Adjustment,
@@ -66,14 +66,26 @@ export function ReviewScreen({
     if (!currentPage && req?.pages.length) setCurrentPage(req.pages[0]!.page_id);
   }, [req, currentPage]);
 
+  // Every change to this request runs after the one before it, and quotes the
+  // version the previous answer left in the cache, not the one this render saw:
+  // a field saved on blur followed by a click on "Accept" no longer collide.
+  const scope = { id: `iskania-request-${requestId}` };
+  const latestVersion = () =>
+    queryClient.getQueryData<IskaniaRequest>(['iskania', 'request', requestId])?.row_version ?? req!.row_version;
+
   const setRequest = (r: IskaniaRequest) => {
     queryClient.setQueryData(['iskania', 'request', requestId], r);
     queryClient.invalidateQueries({ queryKey: ['iskania', 'batch', r.batch_id] });
     queryClient.invalidateQueries({ queryKey: ['iskania', 'register'] });
   };
   const fail = (e: unknown) => {
-    if (e instanceof IskaniaError && e.code === 'iskania_version_conflict') {
-      addToast({ type: 'warning', title: t('iskania.review.conflict', { defaultValue: 'Someone else changed this request. The latest version is shown.' }) });
+    if (errorCode(e) === 'iskania_version_conflict') {
+      addToast({
+        type: 'warning',
+        title: t('iskania.review.conflict_reloaded', {
+          defaultValue: 'The request had changed in the meantime. The current version is shown now; please do that again.',
+        }),
+      });
       query.refetch();
       return;
     }
@@ -81,19 +93,22 @@ export function ReviewScreen({
   };
 
   const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => iskaniaApi.updateRequest(requestId, { expected_version: req!.row_version, ...body }),
+    scope,
+    mutationFn: (body: Record<string, unknown>) => iskaniaApi.updateRequest(requestId, { expected_version: latestVersion(), ...body }),
     onSuccess: setRequest,
     onError: fail,
   });
   const confirm = useMutation({
+    scope,
     mutationFn: () => {
-      const storageKey = `iskania:confirm:${requestId}:${req!.row_version}`;
+      const version = latestVersion();
+      const storageKey = `iskania:confirm:${requestId}:${version}`;
       let key = sessionStorage.getItem(storageKey);
       if (!key) {
-        key = newIdempotencyKey(requestId, req!.row_version);
+        key = newIdempotencyKey(requestId, version);
         sessionStorage.setItem(storageKey, key);
       }
-      return iskaniaApi.confirm(requestId, { expected_version: req!.row_version, idempotency_key: key });
+      return iskaniaApi.confirm(requestId, { expected_version: version, idempotency_key: key });
     },
     onSuccess: (r) => {
       setRequest(r);
@@ -103,6 +118,7 @@ export function ReviewScreen({
     onError: fail,
   });
   const reopen = useMutation({
+    scope,
     mutationFn: () => iskaniaApi.reopen(requestId),
     onSuccess: (r) => {
       setReopenOpen(false);
@@ -111,12 +127,14 @@ export function ReviewScreen({
     onError: fail,
   });
   const movePage = useMutation({
+    scope,
     mutationFn: (args: { pageId: string; target: string | null }) =>
       iskaniaApi.assignPage(req!.batch_id!, args.pageId, {
         request_id: args.target,
         state: args.target ? 'included' : 'held',
         reason: args.target ? '' : 'moved_by_engineer',
       }),
+    // Returned, so the next change in the scope waits for the new version.
     onSuccess: () => query.refetch(),
     onError: fail,
   });
@@ -270,7 +288,7 @@ export function ReviewScreen({
           {issued ? (
             <OutcomePanel request={req} onChanged={setRequest} />
           ) : (
-            <Blockers request={req} disabled={locked} onResolve={(id, note) => save.mutate({ resolutions: [{ id, note }] })} onShowField={(f) => document.getElementById(`iskania-field-${f}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
+            <Blockers request={req} disabled={locked || save.isPending} onResolve={(id, note) => save.mutate({ resolutions: [{ id, note }] })} onShowField={(f) => document.getElementById(`iskania-field-${f}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
           )}
 
           <Card className="space-y-1 p-3">
@@ -332,7 +350,7 @@ export function ReviewScreen({
           {!issued && (
             <Card className="space-y-2 p-3">
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" size="lg" disabled={req.blockers.length > 0 || locked} loading={confirm.isPending} onClick={() => confirm.mutate()}>
+                <Button variant="primary" size="lg" disabled={req.blockers.length > 0 || locked || save.isPending} loading={confirm.isPending} onClick={() => confirm.mutate()}>
                   {t('iskania.review.generate', { defaultValue: 'Generate the PDF' })}
                 </Button>
                 {req.blockers.length > 0 && (
