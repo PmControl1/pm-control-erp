@@ -102,6 +102,8 @@ export interface IskaniaRequest {
   fields: Record<string, MoneyField | TextField | Adjustment[] | undefined>;
   disagreements: Disagreement[];
   blockers: Disagreement[];
+  /** Noticed by the readings; shown to look at, never in the way of "Generate". */
+  warnings: Disagreement[];
   corrections: { at: string; by: string; field: string; note: string }[];
   pages: RequestPage[];
   notes: string;

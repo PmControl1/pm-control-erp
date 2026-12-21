@@ -442,12 +442,30 @@ function Blockers({
   const { t } = useTranslation();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const accepted = request.disagreements.filter((d) => d.resolved && d.resolution && !d.resolution.auto);
+  const warnings = request.warnings ?? [];
+  const warningList =
+    warnings.length > 0 ? (
+      <div className="space-y-1">
+        <div className="text-xs font-medium text-content-secondary">
+          {t('iskania.review.warnings', { defaultValue: 'Worth a look before you generate' })}
+        </div>
+        <ul className="space-y-1">
+          {warnings.map((d) => (
+            <li key={d.id} className="rounded-md bg-sky-50 p-2 text-xs text-content-primary dark:bg-sky-950/30">
+              {disagreementText(t, d.code, d.field, d.params)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
   if (request.blockers.length === 0) {
     return (
-      <Card className="p-3 text-sm text-green-700 dark:text-green-400">
-        {t('iskania.review.no_blockers_generate', { defaultValue: 'Nothing open. Check the values against the pages, then generate the PDF.' })}
+      <Card className="space-y-2 p-3">
+        <div className="text-sm text-green-700 dark:text-green-400">
+          {t('iskania.review.no_blockers_generate', { defaultValue: 'Nothing open. Check the values against the pages, then generate the PDF.' })}
+        </div>
         {accepted.length > 0 && (
-          <ul className="mt-1 text-xs text-content-secondary">
+          <ul className="text-xs text-content-secondary">
             {accepted.map((d) => (
               <li key={d.id}>
                 ✓ {disagreementText(t, d.code, d.field, d.params)} {d.resolution?.note ? `— ${d.resolution.note}` : ''}
@@ -455,6 +473,7 @@ function Blockers({
             ))}
           </ul>
         )}
+        {warningList}
       </Card>
     );
   }
@@ -491,6 +510,7 @@ function Blockers({
           </li>
         ))}
       </ul>
+      {warningList}
     </Card>
   );
 }

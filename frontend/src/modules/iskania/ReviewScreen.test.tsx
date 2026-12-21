@@ -62,6 +62,7 @@ function request(version: number, notes = ''): IskaniaRequest {
     fields: {},
     disagreements: [CONCERN],
     blockers: [CONCERN],
+    warnings: [],
     corrections: [],
     pages: [],
     notes,
@@ -155,5 +156,16 @@ describe('ReviewScreen versions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(server.updateRequest).toHaveBeenCalledTimes(2));
     expect((server.updateRequest.mock.calls[1]![1] as { expected_version: number }).expected_version).toBe(5);
+  });
+
+  it('shows what the reading noticed as a warning, with Generate available', async () => {
+    server.request.mockImplementation(() =>
+      Promise.resolve({ ...request(3), blockers: [], warnings: [{ ...CONCERN, blocking: false }] }),
+    );
+    renderScreen();
+    expect(await screen.findByText('Worth a look before you generate')).toBeInTheDocument();
+    expect(screen.getByText(/не е приложен/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Why this is acceptable (required)')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generate the PDF' })).toBeEnabled();
   });
 });

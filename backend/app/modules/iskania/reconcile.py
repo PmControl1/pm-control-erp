@@ -74,6 +74,13 @@ ACKNOWLEDGEABLE = frozenset(
     }
 )
 
+#: Shown on the review screen to look at, never in the way of "Generate": what
+#: the second reading noticed in words ("the invoice cites a protocol that is
+#: not attached"), and pages that joined only because the upload had one
+#: invoice. Requests stored before this was so still carry these as blocking,
+#: which is why :func:`open_blockers` checks the code too.
+WARNINGS = frozenset({"reading_concern", "single_invoice_attach"})
+
 #: Review flags the person reviewing has to look at and accept with a note:
 #: the arithmetic of these documents is unusual, not necessarily wrong.
 MANUAL_REVIEW_FLAGS = frozenset({"credit_note", "grouped_invoices", "currency", "vat_treatment"})
@@ -288,7 +295,7 @@ def build_fields(
         if not reading_b.corrected_versions_counted_once and "corrected_version" in group.get("flags", []):
             disagreements.append(_dis("corrected_version_count", "work_amount", True, {}))
         for concern in reading_b.concerns[:5]:
-            disagreements.append(_dis("reading_concern", "", True, {"text": concern[:300]}))
+            disagreements.append(_dis("reading_concern", "", False, {"text": concern[:300]}))
     return fields, disagreements
 
 
@@ -459,7 +466,7 @@ def recompute(
         elif flag == "handwritten_amendments":
             derived.append(_derived("handwritten_amendments", "", ack=True))
         elif flag == "single_invoice_attach":
-            derived.append(_derived("single_invoice_attach", "", ack=True))
+            derived.append({**_derived("single_invoice_attach", ""), "blocking": False})
     for issue in page_issues:
         derived.append(_derived(issue["code"], "pages", {k: str(v) for k, v in issue.get("params", {}).items()}))
     if duplicate_of:
@@ -493,7 +500,12 @@ def _derived(code: str, field: str, params: dict[str, str] | None = None, *, ack
 
 def open_blockers(disagreements: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What still stands between a request and issuance."""
-    return [d for d in disagreements if d.get("blocking") and not d.get("resolved")]
+    return [d for d in disagreements if d.get("blocking") and not d.get("resolved") and d.get("code") not in WARNINGS]
+
+
+def open_warnings(disagreements: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the readings noticed, to look at before generating; nothing to resolve."""
+    return [{**d, "blocking": False} for d in disagreements if d.get("code") in WARNINGS and not d.get("resolved")]
 
 
 def resolution(user_id: str, note: str) -> dict[str, Any]:

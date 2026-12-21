@@ -252,6 +252,27 @@ class TestRequest:
         assert again.status_code == 409
         assert again.json()["detail"]["code"] == "iskania_duplicate_upload"
 
+    async def test_two_photos_with_one_invoice_make_one_request_with_both_pages(
+        self, client, engineer, project, mock_model
+    ) -> None:
+        # The protocol photo is read as another supplier's, with a number the
+        # invoice does not cite: it still belongs to the only invoice uploaded.
+        mock_model.read_a = {
+            "f1p1": invoice_reading("f1p1", "0000000902"),
+            "f2p1": protocol_reading("f2p1", "19-6", supplier_eik="999000444"),
+        }
+        r = await _upload(
+            client, engineer, project, [("faktura.jpg", _photo()), ("protokol.jpg", _photo((1201, 1600)))]
+        )
+        assert r.status_code == 202, r.text
+        batch = await wait_for_batch(client, engineer, r.json()["id"])
+        assert len(batch["requests"]) == 1
+        assert all(p["request_id"] for p in batch["pages"])
+        req = (await client.get(f"{BASE}/requests/{batch['requests'][0]['id']}", headers=engineer)).json()
+        assert [p["page_id"] for p in req["pages"]] == ["f1p1", "f2p1"]
+        assert "single_invoice_attach" in [w["code"] for w in req["warnings"]]
+        assert "single_invoice_attach" not in [b["code"] for b in req["blockers"]]
+
     async def test_a_file_that_is_neither_pdf_nor_photo_is_refused(self, client, engineer, project, settings) -> None:
         r = await _upload(client, engineer, project, [("notes.txt", "бележка".encode())])
         assert r.status_code == 415
@@ -283,6 +304,18 @@ class TestRequest:
         assert req["fields"]["client_eik"]["value"] == "111222333"
         assert [b["code"] for b in req["blockers"]] == ["retention_confirm"]
         assert (await _resolve_and_confirm(client, engineer, req))["status"] == "issued"
+
+    async def test_a_note_from_the_reading_is_shown_but_does_not_block(
+        self, client, engineer, project, mock_model
+    ) -> None:
+        note = "Фактурата се позовава на Протокол образец 19-6, който не е приложен към искането."
+        mock_model.read_b = {**mock_model.read_b, "concerns": [note]}
+        req = await _processed_request(client, engineer, project, mock_model, "0000000556")
+        assert [w["params"]["text"] for w in req["warnings"]] == [note]
+        assert [b["code"] for b in req["blockers"]] == ["retention_confirm"]
+        issued = await _resolve_and_confirm(client, engineer, req)
+        assert issued["status"] == "issued"
+        assert issued["warnings"] == []
 
     async def test_without_external_processing_the_upload_goes_to_manual_review(
         self, client, engineer, project, mock_model, settings, monkeypatch

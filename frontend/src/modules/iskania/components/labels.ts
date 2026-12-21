@@ -138,7 +138,7 @@ export function disagreementText(t: TFunction, code: string, field: string, para
       t('iskania.dis.retention_already_deducted_reading', { defaultValue: 'Reading B says the invoice total already has the retention taken off.' }),
     corrected_version_count: () =>
       t('iskania.dis.corrected_version_count', { defaultValue: 'A protocol appears twice and the work may be counted twice. Check the work amount.' }),
-    reading_concern: () => t('iskania.dis.reading_concern', { defaultValue: 'Reading B notes: {{text}}', text: params.text }),
+    reading_concern: () => t('iskania.dis.reading_concern', { defaultValue: 'Noticed while reading: {{text}}', text: params.text }),
     read_b_truncated: () =>
       t('iskania.dis.read_b_truncated', { defaultValue: 'Too many pages for one money reading; check the amounts against all pages.' }),
     date_mismatch: () =>

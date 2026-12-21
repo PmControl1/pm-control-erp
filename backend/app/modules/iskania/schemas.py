@@ -292,6 +292,8 @@ class RequestResponse(BaseModel):
     fields: dict[str, Any]
     disagreements: list[dict[str, Any]]
     blockers: list[dict[str, Any]]
+    #: Noticed by the readings, shown to look at; they never hold "Generate" up.
+    warnings: list[dict[str, Any]] = Field(default_factory=list)
     corrections: list[dict[str, Any]]
     pages: list[dict[str, Any]]
     notes: str

@@ -62,9 +62,13 @@ details.
 3. Reading A classifies every page and reads numbers, parties, dates and the
    printed totals. Pages are grouped into one request per invoice by explicit
    references, continuations, or supplier and period and amount together.
-   Every page ends up included, held aside or excluded, always with a reason.
-   An upload that becomes one request with every page in it opens that
-   request's review straight away.
+   An upload with exactly one invoice is one request: every other page joins
+   it, recognised or not, except a second copy of a page or the cover of
+   another request. A page uploaded on its own (a photo) continues the
+   document uploaded just before it, so a two-page protocol photographed page
+   by page stays one document. Every page ends up included, held aside or
+   excluded, always with a reason. An upload that becomes one request with
+   every page in it opens that request's review straight away.
 4. Reading B reads the money of each proposed request again from the grouped
    pages alone, without reading A's answers or an earlier cover.
 5. The review screen shows the pages beside the values, each value with the
@@ -73,7 +77,10 @@ details.
    advance; VAT 20 %; payable = invoice gross − confirmed retention ± bonuses
    and penalties. What holds a request up: a supplier, ЕИК, invoice number or
    date that is missing; a printed total or the two readings disagreeing; an
-   unknown amount; a page that is not accounted for. Another currency, another
+   unknown amount; a page that is not accounted for. What the second reading
+   noticed in words (an invoice citing a protocol that is not attached), and
+   pages that joined only because the upload had one invoice, are shown to
+   look at and never hold "Generate" up. Another currency, another
    VAT treatment, a credit note or several invoices in one request are shown
    to look at closely and accepted with a note. The requester is the person
    who uploaded; budget article and payment type are printed when known and
