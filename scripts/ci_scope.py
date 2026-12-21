@@ -80,23 +80,15 @@ class Scope:
     def outputs(self) -> dict[str, str]:
         return {
             "backend": self.backend,
-            "backend_targets": " ".join(sorted(set(self.backend_targets)))
-            if self.backend == "quick"
-            else "",
+            "backend_targets": " ".join(sorted(set(self.backend_targets))) if self.backend == "quick" else "",
             "frontend": self.frontend,
-            "frontend_targets": " ".join(sorted(set(self.frontend_targets)))
-            if self.frontend == "quick"
-            else "",
+            "frontend_targets": " ".join(sorted(set(self.frontend_targets))) if self.frontend == "quick" else "",
             "image": self.image,
         }
 
 
 def _test_files(directory: Path) -> list[Path]:
-    return (
-        sorted(p for p in directory.rglob("test_*.py") if "__pycache__" not in p.parts)
-        if directory.is_dir()
-        else []
-    )
+    return sorted(p for p in directory.rglob("test_*.py") if "__pycache__" not in p.parts) if directory.is_dir() else []
 
 
 def backend_cross_tests(backend: Path = BACKEND) -> list[str]:
@@ -108,9 +100,7 @@ def backend_cross_tests(backend: Path = BACKEND) -> list[str]:
         backend / "app",
     ):
         for path in _test_files(base):
-            if _BACKEND_CROSS.search(
-                path.read_text(encoding="utf-8", errors="replace")
-            ):
+            if _BACKEND_CROSS.search(path.read_text(encoding="utf-8", errors="replace")):
                 out.append(str(path.relative_to(backend)))
     return out
 
@@ -124,23 +114,15 @@ def frontend_cross_tests(frontend: Path = FRONTEND) -> list[str]:
         for path in sorted(base.rglob("*.test.ts*")):
             if "node_modules" in path.parts:
                 continue
-            if _FRONTEND_CROSS.search(
-                path.read_text(encoding="utf-8", errors="replace")
-            ):
+            if _FRONTEND_CROSS.search(path.read_text(encoding="utf-8", errors="replace")):
                 out.append(str(path.relative_to(frontend)))
     return out
 
 
 def module_tests(name: str, backend: Path = BACKEND) -> list[str]:
     """The tests of one backend module, relative to backend/."""
-    out = [
-        str(p.relative_to(backend))
-        for p in _test_files(backend / "tests" / "modules" / name)
-    ]
-    out += [
-        str(p.relative_to(backend))
-        for p in _test_files(backend / "app" / "modules" / name)
-    ]
+    out = [str(p.relative_to(backend)) for p in _test_files(backend / "tests" / "modules" / name)]
+    out += [str(p.relative_to(backend)) for p in _test_files(backend / "app" / "modules" / name)]
     pattern = re.compile(rf"modules[./]{re.escape(name)}\b")
     for path in _test_files(backend / "tests" / "unit"):
         if pattern.search(path.read_text(encoding="utf-8", errors="replace")):
@@ -148,9 +130,7 @@ def module_tests(name: str, backend: Path = BACKEND) -> list[str]:
     return out
 
 
-def scope_for(
-    changed: list[str], *, backend: Path = BACKEND, frontend: Path = FRONTEND
-) -> Scope:
+def scope_for(changed: list[str], *, backend: Path = BACKEND, frontend: Path = FRONTEND) -> Scope:
     """What a pull request with these changed files has to run."""
     s = Scope()
     for path in changed:
@@ -199,11 +179,7 @@ def main(argv: list[str]) -> int:
         with open(target, "a", encoding="utf-8") as fh:
             fh.writelines(f"{key}={value}\n" for key, value in outputs.items())
     for key, value in outputs.items():
-        shown = (
-            value
-            if len(value) < 300
-            else f"{value[:300]}… ({len(value.split())} paths)"
-        )
+        shown = value if len(value) < 300 else f"{value[:300]}… ({len(value.split())} paths)"
         print(f"{key}: {shown}")
     return 0
 
