@@ -6,24 +6,16 @@ for both "missing" and "not yours"), on top of the permission named on the
 route. Sidebar visibility grants nothing.
 
     GET    /status                                 module state for the screen
-    GET    /projects                               profiles the caller may use
-    GET    /projects/{project_id}/settings         one profile (admin)
-    PUT    /projects/{project_id}/settings         save a new profile version (admin)
-    POST   /projects/{project_id}/template         upload the register workbook (admin)
-    POST   /projects/{project_id}/logo             upload a logo or project photo (admin)
-    POST   /projects/{project_id}/sample           generate a sample cover and workbook copy (admin)
-    GET    /projects/{project_id}/sample/{kind}    download the sample (admin)
-    POST   /projects/{project_id}/verify           record the administrator's check (admin)
-    POST   /projects/{project_id}/enable           enable or disable for engineers (admin)
+    GET    /projects                               every project the caller can open
     POST   /self-test                              read a synthetic page with the configured model (admin)
-    POST   /batches                                upload PDFs for one project
+    POST   /batches                                upload PDFs and photos for one project
     GET    /batches                                open and recent uploads
     GET    /batches/{id}                           progress, pages, proposed requests
     POST   /batches/{id}/retry | /cancel
     GET    /batches/{id}/pages/{page_id}/image     preview or thumbnail of a page
     POST   /batches/{id}/pages/{page_id}/assign    move a page between requests
     POST   /batches/{id}/requests                  add an empty request for manual entry
-    POST   /batches/{id}/export                    ZIP of PDFs and the cumulative workbook copy
+    POST   /batches/{id}/export                    ZIP of the upload's PDFs
     GET    /batches/{id}/export/{kind}             download them
     GET    /requests                               the register of requests
     GET    /requests/{id}                          one request with evidence
@@ -31,7 +23,7 @@ route. Sidebar visibility grants nothing.
     POST   /requests/{id}/confirm                  issue once (idempotent)
     POST   /requests/{id}/outputs/retry            re-run outputs that failed
     POST   /requests/{id}/reopen                   reopen an issued request for correction
-    GET    /requests/{id}/files/{kind}             pdf | cover | xlsx
+    GET    /requests/{id}/files/{kind}             pdf | cover
     POST   /requests/{id}/signed-cover             upload the signed first page
     POST   /requests/{id}/signed-cover/{cid}/accept  replace the cover with it
 """
@@ -60,7 +52,7 @@ from app.dependencies import (
 from app.modules.iskania import keys
 from app.modules.iskania.errors import refuse
 from app.modules.iskania.jobs import schedule
-from app.modules.iskania.models import IskaniaBatch, IskaniaProfile, IskaniaRequest
+from app.modules.iskania.models import IskaniaBatch, IskaniaRequest
 from app.modules.iskania.outputs import run_pending_outputs
 from app.modules.iskania.reconcile import open_blockers
 from app.modules.iskania.schemas import (
@@ -70,14 +62,11 @@ from app.modules.iskania.schemas import (
     BatchListResponse,
     BatchResponse,
     ConfirmBody,
-    EnableBody,
     ExportResponse,
     OutputState,
     PageState,
-    ProfileConfig,
-    ProfileListResponse,
-    ProfileResponse,
-    ProfileUpdate,
+    ProjectItem,
+    ProjectListResponse,
     RegisterItem,
     RegisterListResponse,
     RequestResponse,
@@ -86,13 +75,11 @@ from app.modules.iskania.schemas import (
     SelfTestResponse,
     SignedCoverAccept,
     StatusResponse,
-    VerifyBody,
 )
-from app.modules.iskania.service import IskaniaService, readiness, usable
+from app.modules.iskania.service import IskaniaService
 
 router = APIRouter()
 
-MAX_TEMPLATE_BYTES = 30 * 1024 * 1024
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
 
@@ -175,7 +162,6 @@ async def get_status(payload: CurrentUserPayload, service: ServiceDep) -> Status
         external_processing=s.iskania_allow_external_processing,
         key_configured=bool(s.iskania_anthropic_api_key and s.iskania_anthropic_api_key.get_secret_value()),
         model=s.iskania_model,
-        register_mode=s.iskania_register_mode,
         is_admin=_is_admin(payload),
         max_files=s.iskania_max_files,
         max_pages=s.iskania_max_pages,
@@ -183,142 +169,20 @@ async def get_status(payload: CurrentUserPayload, service: ServiceDep) -> Status
     )
 
 
-# ── Project profiles ─────────────────────────────────────────────────────────
+# ── Projects ─────────────────────────────────────────────────────────────────
 
 
-def _profile_response(profile: IskaniaProfile | None, project_id: uuid.UUID, name: str) -> ProfileResponse:
-    if profile is None:
-        return ProfileResponse(project_id=project_id, project_name=name, readiness=readiness(None))
-    verification = {k: v for k, v in (profile.verification or {}).items() if not k.endswith("_key")}
-    verification["has_sample_cover"] = bool((profile.verification or {}).get("sample_cover_key"))
-    verification["has_sample_workbook"] = bool((profile.verification or {}).get("sample_workbook_key"))
-    return ProfileResponse(
-        project_id=profile.project_id,
-        project_name=name,
-        version=profile.version,
-        enabled=profile.enabled,
-        verified=profile.verified_at is not None,
-        usable=usable(profile),
-        config=ProfileConfig.model_validate(profile.config or {}),
-        template_filename=profile.template_filename,
-        has_template=bool(profile.template_key),
-        has_logo=bool(profile.logo_key),
-        verification=verification,
-        verified_at=profile.verified_at,
-        readiness=readiness(profile),
-        updated_at=profile.created_at,
-    )
-
-
-@router.get("/projects", response_model=ProfileListResponse, summary="Projects the caller may use")
+@router.get("/projects", response_model=ProjectListResponse, summary="Projects the caller can make requests for")
 async def list_projects(
-    payload: CurrentUserPayload,
     user_id: CurrentUserId,
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
-) -> ProfileListResponse:
-    rows = await service.list_profiles(user_id, _is_admin(payload))
-    items = [_profile_response(p, p.project_id, name) for p, name in rows]
-    items.sort(key=lambda i: i.project_name.casefold())
-    return ProfileListResponse(items=items, total=len(items), offset=0, limit=len(items) or 1)
-
-
-async def _admin_project(service: IskaniaService, project_id: uuid.UUID, user_id: str) -> str:
-    await _check_project(service, project_id, user_id)
-    names = await service.repo.project_names({project_id})
-    return names.get(project_id, "")
-
-
-@router.get(
-    "/projects/{project_id}/settings",
-    response_model=ProfileResponse,
-    dependencies=[Depends(RequireRole("admin"))],
-    summary="One project's payment-request settings",
-)
-async def get_project_settings(project_id: uuid.UUID, user_id: CurrentUserId, service: ServiceDep) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    return _profile_response(await service.repo.current_profile(project_id), project_id, name)
-
-
-@router.put(
-    "/projects/{project_id}/settings",
-    response_model=ProfileResponse,
-    dependencies=[Depends(RequireRole("admin"))],
-    summary="Save a new version of a project's settings",
-    description="Every save is a new version. A changed configuration has to be verified again before engineers can use it.",
-)
-async def put_project_settings(
-    project_id: uuid.UUID, body: ProfileUpdate, user_id: CurrentUserId, service: ServiceDep
-) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    profile = await service.save_profile(project_id, body.config, user_id)
-    return _profile_response(profile, project_id, name)
-
-
-@router.post(
-    "/projects/{project_id}/template", response_model=ProfileResponse, dependencies=[Depends(RequireRole("admin"))]
-)
-async def upload_template(
-    project_id: uuid.UUID, user_id: CurrentUserId, service: ServiceDep, file: UploadFile = File(...)
-) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    data = await _read_upload(file, MAX_TEMPLATE_BYTES)
-    profile = await service.store_template(project_id, data, file.filename or "register.xlsx", user_id)
-    return _profile_response(profile, project_id, name)
-
-
-@router.post(
-    "/projects/{project_id}/logo", response_model=ProfileResponse, dependencies=[Depends(RequireRole("admin"))]
-)
-async def upload_logo(
-    project_id: uuid.UUID, user_id: CurrentUserId, service: ServiceDep, file: UploadFile = File(...)
-) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    data = await _read_upload(file, MAX_IMAGE_BYTES)
-    profile = await service.store_logo(project_id, data, user_id)
-    return _profile_response(profile, project_id, name)
-
-
-@router.post("/projects/{project_id}/sample", dependencies=[Depends(RequireRole("admin"))])
-async def generate_sample(project_id: uuid.UUID, user_id: CurrentUserId, service: ServiceDep) -> dict[str, Any]:
-    await _admin_project(service, project_id, user_id)
-    return await service.generate_sample(project_id, user_id)
-
-
-@router.get("/projects/{project_id}/sample/{kind}", dependencies=[Depends(RequireRole("admin"))])
-async def download_sample(project_id: uuid.UUID, kind: str, user_id: CurrentUserId, service: ServiceDep) -> Response:
-    await _admin_project(service, project_id, user_id)
-    profile = await service.repo.current_profile(project_id)
-    key_name = {"cover": "sample_cover_key", "workbook": "sample_workbook_key"}.get(kind)
-    key = (profile.verification or {}).get(key_name or "") if profile else None
-    if not key:
-        raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "No sample yet")
-    data = await get_storage_backend().get(key)
-    if kind == "cover":
-        return _file(data, "obrazets-iskane.pdf", "application/pdf", inline=True)
-    return _file(data, "obrazets-registar.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
-
-@router.post(
-    "/projects/{project_id}/verify", response_model=ProfileResponse, dependencies=[Depends(RequireRole("admin"))]
-)
-async def verify_project(
-    project_id: uuid.UUID, body: VerifyBody, user_id: CurrentUserId, service: ServiceDep
-) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    profile = await service.verify_profile(project_id, body, user_id)
-    return _profile_response(profile, project_id, name)
-
-
-@router.post(
-    "/projects/{project_id}/enable", response_model=ProfileResponse, dependencies=[Depends(RequireRole("admin"))]
-)
-async def enable_project(
-    project_id: uuid.UUID, body: EnableBody, user_id: CurrentUserId, service: ServiceDep
-) -> ProfileResponse:
-    name = await _admin_project(service, project_id, user_id)
-    profile = await service.set_enabled(project_id, body.enabled)
-    return _profile_response(profile, project_id, name)
+) -> ProjectListResponse:
+    """Every live project the caller can open. None needs setting up first."""
+    rows = await service.list_projects(user_id)
+    return ProjectListResponse(
+        items=[ProjectItem(project_id=pid, project_name=name) for pid, name in rows], total=len(rows)
+    )
 
 
 @router.post("/self-test", response_model=SelfTestResponse, dependencies=[Depends(RequireRole("admin"))])
@@ -407,11 +271,10 @@ def _usage_summary(usage: dict[str, Any]) -> dict[str, Any]:
     "/batches",
     response_model=BatchResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Upload PDFs for one project",
+    summary="Upload PDFs and photos for one project",
 )
 async def create_batch(
     session: SessionDep,
-    payload: CurrentUserPayload,
     user_id: CurrentUserId,
     service: ServiceDep,
     project_id: uuid.UUID = Form(...),
@@ -419,7 +282,7 @@ async def create_batch(
     _perm: None = Depends(RequirePermission("finance.create")),
 ) -> BatchResponse:
     await _check_project(service, project_id, user_id)
-    batch = await service.create_batch(project_id, files, user_id, _is_admin(payload))
+    batch = await service.create_batch(project_id, files, user_id)
     await session.commit()
     schedule(batch.id)
     return await _batch_response(service, batch)
@@ -591,47 +454,26 @@ async def export_batch(
             name = _safe_name(f"{r.number_display or r.draft_reference} {r.supplier_name} {r.invoice_number}")
             zf.writestr(f"{name}.pdf", await storage.get(key))
             included += 1
-    zip_key = keys.export(batch.project_id, batch.id, stamp, "zip")
+    zip_key = keys.export(batch.project_id, batch.id, stamp)
     await storage.put(zip_key, buffer.getvalue())
-    export: dict[str, Any] = {"zip_key": zip_key, "at": stamp, "requests": included}
-    workbook_error = None
-    revisions = [r.register_revision for r in requests if r.register_revision]
-    if revisions:
-        latest = await service.repo.latest_revision(batch.project_id, "copy")
-        if latest is not None:
-            export["workbook_key"] = latest.storage_key
-            export["workbook_revision"] = latest.revision
-    else:
-        workbook_error = "no_register_rows"
-    batch.export = export
+    batch.export = {"zip_key": zip_key, "at": stamp, "requests": included}
     await session.flush()
-    return ExportResponse(
-        batch_id=batch.id,
-        requests=included,
-        zip_ready=included > 0,
-        workbook_ready="workbook_key" in export,
-        workbook_error=workbook_error,
-    )
+    return ExportResponse(batch_id=batch.id, requests=included, zip_ready=included > 0)
 
 
-@router.get("/batches/{batch_id}/export/{kind}")
+@router.get("/batches/{batch_id}/export/zip")
 async def download_export(
     batch_id: uuid.UUID,
-    kind: str,
     user_id: CurrentUserId,
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> Response:
     batch = await _batch_for(service, batch_id, user_id)
-    key = (batch.export or {}).get("zip_key" if kind == "zip" else "workbook_key")
+    key = (batch.export or {}).get("zip_key")
     if not key:
         raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Export first")
     data = await get_storage_backend().get(key)
-    if kind == "zip":
-        return _file(data, f"iskania-{batch.id.hex[:8]}.zip", "application/zip")
-    return _file(
-        data, "testovo-kopie-na-registara.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+    return _file(data, f"iskania-{batch.id.hex[:8]}.zip", "application/zip")
 
 
 # ── Requests ─────────────────────────────────────────────────────────────────
@@ -674,9 +516,6 @@ async def _request_response(service: IskaniaService, req: IskaniaRequest) -> Req
         issued_by=req.issued_by,
         outputs=outputs,
         signed_covers=[{k: v for k, v in c.items() if k != "key"} for c in req.signed_covers or []],
-        register_row=req.register_row,
-        register_revision=req.register_revision,
-        register_mode=(req.frozen or {}).get("register_mode") or get_settings().iskania_register_mode,
         created_by=req.created_by,
         created_at=req.created_at,
         updated_at=req.updated_at,
@@ -734,7 +573,6 @@ async def list_requests(
                 created_by=r.created_by,
                 created_by_name=users.get(r.created_by, "") if r.created_by else "",
                 has_pdf=(r.outputs or {}).get("pdf", {}).get("status") == "done",
-                has_excel=(r.outputs or {}).get("excel", {}).get("status") == "done",
             )
             for r in rows
         ],
@@ -773,15 +611,14 @@ async def confirm_request(
     request_id: uuid.UUID,
     body: ConfirmBody,
     session: SessionDep,
-    payload: CurrentUserPayload,
     user_id: CurrentUserId,
     service: ServiceDep,
     _perm: None = Depends(RequirePermission("iskania.issue")),
 ) -> RequestResponse:
     await _request_for(service, request_id, user_id)
-    req, _issued_now = await service.confirm(request_id, body, user_id, _is_admin(payload))
+    req, _issued_now = await service.confirm(request_id, body, user_id)
     await session.commit()
-    await run_pending_outputs(req.id, app_name=get_settings().app_name, user_id=uuid.UUID(user_id))
+    await run_pending_outputs(req.id, app_name=get_settings().app_name)
     await session.refresh(req)
     return await _request_response(service, req)
 
@@ -798,36 +635,7 @@ async def retry_outputs(
     if req.status != "issued":
         raise refuse(status.HTTP_409_CONFLICT, "not_issued", "Only an issued request has outputs")
     await session.commit()
-    await run_pending_outputs(req.id, app_name=get_settings().app_name, user_id=uuid.UUID(user_id))
-    await session.refresh(req)
-    return await _request_response(service, req)
-
-
-@router.post(
-    "/requests/{request_id}/publish", response_model=RequestResponse, summary="Publish to the official register"
-)
-async def publish_request(
-    request_id: uuid.UUID,
-    session: SessionDep,
-    user_id: CurrentUserId,
-    service: ServiceDep,
-    _perm: None = Depends(RequirePermission("iskania.publish")),
-) -> RequestResponse:
-    """A manager's explicit step in live mode: write the row into the official register."""
-    req = await _request_for(service, request_id, user_id, for_update=True)
-    publish = (req.outputs or {}).get("publish") or {}
-    if req.status != "issued" or publish.get("status") not in ("awaiting", "failed", "blocked"):
-        raise refuse(status.HTTP_409_CONFLICT, "not_publishable", "This request is not waiting for publication")
-    outputs = dict(req.outputs or {})
-    outputs["publish"] = {
-        **publish,
-        "status": "pending",
-        "approved_by": user_id,
-        "approved_at": datetime.now(UTC).isoformat(),
-    }
-    req.outputs = outputs
-    await session.commit()
-    await run_pending_outputs(req.id, app_name=get_settings().app_name, user_id=uuid.UUID(user_id))
+    await run_pending_outputs(req.id, app_name=get_settings().app_name)
     await session.refresh(req)
     return await _request_response(service, req)
 
@@ -864,18 +672,6 @@ async def download_request_file(
             raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Not generated yet")
         suffix = "" if kind == "pdf" else " - zaglavna"
         return _file(await storage.get(key), f"{name}{suffix}.pdf", "application/pdf", inline=True)
-    if kind == "xlsx":
-        if not req.register_revision:
-            raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "No register copy yet")
-        revision = await service.repo.revision(req.project_id, req.register_revision)
-        if revision is None:
-            raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "No register copy yet")
-        label = "testovo-kopie-na-registara" if revision.mode == "copy" else "registar"
-        return _file(
-            await storage.get(revision.storage_key),
-            f"{label}-r{revision.revision}.xlsx",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
     raise refuse(status.HTTP_404_NOT_FOUND, "not_found", "Unknown file kind")
 
 

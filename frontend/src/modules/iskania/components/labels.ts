@@ -52,9 +52,6 @@ export function outputStatusLabel(t: TFunction, status: string): string {
     pending: () => t('iskania.ostatus.pending', { defaultValue: 'Pending' }),
     done: () => t('iskania.ostatus.done', { defaultValue: 'Done' }),
     failed: () => t('iskania.ostatus.failed', { defaultValue: 'Failed' }),
-    blocked: () => t('iskania.ostatus.blocked', { defaultValue: 'Blocked' }),
-    disabled: () => t('iskania.ostatus.disabled', { defaultValue: 'Not used' }),
-    awaiting: () => t('iskania.ostatus.awaiting', { defaultValue: 'Waiting for a manager' }),
   };
   return (map[status] ?? (() => status))();
 }
@@ -66,6 +63,7 @@ export function sourceLabel(t: TFunction, kind: string | undefined): string {
     'read_a+read_b': () => t('iskania.source.both', { defaultValue: 'Readings A and B agree' }),
     engineer: () => t('iskania.source.engineer', { defaultValue: 'Entered by engineer' }),
     profile: () => t('iskania.source.profile', { defaultValue: 'From project settings' }),
+    uploader: () => t('iskania.source.uploader', { defaultValue: 'You, who uploaded the documents' }),
     computed: () => t('iskania.source.computed', { defaultValue: 'Calculated' }),
     conflict: () => t('iskania.source.conflict', { defaultValue: 'Readings disagree' }),
   };
@@ -177,14 +175,11 @@ export function disagreementText(t: TFunction, code: string, field: string, para
         computed: params.computed,
       }),
     missing_field: () => t('iskania.dis.missing_field', { defaultValue: '{{field}} is missing.', field: f }),
-    budget_article_not_configured: () =>
-      t('iskania.dis.budget_article_not_configured', { defaultValue: 'Budget article {{value}} is not in this project’s list.', value: params.value }),
-    payment_type_not_configured: () =>
-      t('iskania.dis.payment_type_not_configured', { defaultValue: 'Payment type {{value}} is not configured for this project.', value: params.value }),
-    client_mismatch: () =>
-      t('iskania.dis.client_mismatch', { defaultValue: 'Client ЕИК {{value}} is not an approved client of this project.', value: params.value }),
     currency_not_supported: () =>
-      t('iskania.dis.currency_not_supported', { defaultValue: 'Currency {{value}} is not supported yet.', value: params.value }),
+      t('iskania.dis.currency_other', {
+        defaultValue: 'The amounts are in {{value}}, not euro. Check them, then accept with a note.',
+        value: params.value,
+      }),
     manual_review: () => {
       const reasons: Record<string, () => string> = {
         credit_note: () => t('iskania.manual.credit_note', { defaultValue: 'a credit note' }),
@@ -192,8 +187,8 @@ export function disagreementText(t: TFunction, code: string, field: string, para
         currency: () => t('iskania.manual.currency', { defaultValue: 'another currency' }),
         vat_treatment: () => t('iskania.manual.vat_treatment', { defaultValue: 'another VAT treatment' }),
       };
-      return t('iskania.dis.manual_review', {
-        defaultValue: 'Manual review: {{reason}} is outside what this version issues.',
+      return t('iskania.dis.look_closer', {
+        defaultValue: 'Look closer: {{reason}}. Check the amounts, then accept with a note.',
         reason: (reasons[field] ?? (() => field))(),
       });
     },
@@ -244,42 +239,9 @@ export function batchErrorText(t: TFunction, code: string | null): string {
   return (map[code ?? ''] ?? (() => t('iskania.berror.other', { defaultValue: 'Processing failed. You can try again.' })))();
 }
 
-export function readinessLabel(t: TFunction, code: string): string {
-  const map: Record<string, () => string> = {
-    not_configured: () => t('iskania.ready.not_configured', { defaultValue: 'Not configured yet' }),
-    display_name: () => t('iskania.ready.display_name', { defaultValue: 'Display name' }),
-    clients: () => t('iskania.ready.clients', { defaultValue: 'Approved client with ЕИК' }),
-    budget_codes: () => t('iskania.ready.budget_codes', { defaultValue: 'Budget articles' }),
-    approvers: () => t('iskania.ready.approvers', { defaultValue: 'Approval names' }),
-    requester: () => t('iskania.ready.requester', { defaultValue: 'Requester' }),
-    template: () => t('iskania.ready.template', { defaultValue: 'Register workbook' }),
-    register_columns: () => t('iskania.ready.register_columns', { defaultValue: 'Register columns' }),
-    verification: () => t('iskania.ready.verification', { defaultValue: 'Sample checked by an administrator' }),
-  };
-  return (map[code] ?? (() => code))();
-}
-
 export function outputErrorText(t: TFunction, code: string | null | undefined): string {
   const map: Record<string, () => string> = {
-    no_template: () => t('iskania.oerror.no_template', { defaultValue: 'The project has no register workbook.' }),
-    mapping_not_verified: () =>
-      t('iskania.oerror.mapping_not_verified', { defaultValue: 'The register mapping is not verified yet. The request is kept; the export waits.' }),
-    mapping_incomplete: () => t('iskania.oerror.mapping_incomplete', { defaultValue: 'The register mapping is missing the work amount column.' }),
-    register_full: () => t('iskania.oerror.register_full', { defaultValue: 'The register has no supported empty row left.' }),
-    header_mismatch: () => t('iskania.oerror.header_mismatch', { defaultValue: 'The register headers do not match the verified layout.' }),
-    formula_missing: () => t('iskania.oerror.formula_missing', { defaultValue: 'A protected formula is missing on the next row.' }),
-    verification_failed: () => t('iskania.oerror.verification_failed', { defaultValue: 'The written workbook did not pass its check and was not saved.' }),
-    row_taken: () => t('iskania.oerror.row_taken', { defaultValue: 'The request’s row now holds another number.' }),
     assembly_failed: () => t('iskania.oerror.assembly_failed', { defaultValue: 'The PDF did not pass its check and was not saved.' }),
-    publisher_not_configured: () =>
-      t('iskania.oerror.publisher_not_configured', { defaultValue: 'Publication to the official register is not set up. Download the files instead.' }),
-    live_not_approved: () =>
-      t('iskania.oerror.live_not_approved', { defaultValue: 'Publication is not approved for this project’s register.' }),
-    publish_conflict: () =>
-      t('iskania.oerror.publish_conflict', { defaultValue: 'The register was saved by someone else meanwhile. Nothing was replaced; publish again.' }),
-    publisher_auth: () => t('iskania.oerror.publisher_auth', { defaultValue: 'The register store refused the server’s credentials.' }),
-    register_not_found: () => t('iskania.oerror.register_not_found', { defaultValue: 'The official register was not found at the configured path.' }),
-    publisher_unavailable: () => t('iskania.oerror.publisher_unavailable', { defaultValue: 'The register store is unavailable. Try again later.' }),
   };
   return (map[code ?? ''] ?? (() => t('iskania.oerror.other', { defaultValue: 'This output failed. Try again.' })))();
 }

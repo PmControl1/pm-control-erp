@@ -8,8 +8,8 @@ manifest = ModuleManifest(
     display_name="Payment Requests",
     display_name_i18n={"bg": "Искания за плащане"},
     description=(
-        "Bulgarian payment requests: signed scans in, a reviewed cover with the original pages and "
-        "a filled register copy out"
+        "Bulgarian payment requests: signed scans and photos in, one reviewed PDF out, a cover "
+        "followed by the original pages"
     ),
     author="PM Project Management",
     category="business",
@@ -32,8 +32,7 @@ manifest = ModuleManifest(
             "OE_ISKANIA_ALLOW_EXTERNAL_PROCESSING is on. Nothing the model returns is applied by itself: "
             "money.py recomputes every total with Decimal rules, disagreements between the two readings "
             "and the printed values block issuance, and a person confirms each request before a number, "
-            "a cover, a PDF or a register row exists. The model assigns no numbers, writes no workbook "
-            "and approves no payment"
+            "a cover or a PDF exists. The model assigns no numbers and approves no payment"
         ),
     ),
 )

@@ -324,7 +324,6 @@
     "backend/app/modules/integrations/telegram.py",
     "backend/app/modules/integrations/whatsapp.py",
     "backend/app/modules/iskania/anthropic_reader.py",
-    "backend/app/modules/iskania/publisher.py",
     "backend/app/modules/match_elements/qdrant_supervisor.py",
     "backend/app/modules/permits/service.py",
     "backend/app/modules/phonelog/transcription.py",

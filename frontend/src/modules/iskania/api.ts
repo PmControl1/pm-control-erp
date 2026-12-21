@@ -6,7 +6,7 @@
  * version it was looking at.
  */
 
-import { API_BASE, apiGet, apiPatch, apiPost, apiPut, extractErrorMessageFromBody, fetchWithAuth } from '@/shared/lib/api';
+import { API_BASE, apiGet, apiPatch, apiPost, extractErrorMessageFromBody, fetchWithAuth } from '@/shared/lib/api';
 
 export const ISKANIA_BASE = '/v1/iskania';
 
@@ -66,7 +66,7 @@ export interface RequestPage {
 }
 
 export interface OutputState {
-  status: 'pending' | 'done' | 'failed' | 'blocked' | 'disabled' | 'awaiting';
+  status: 'pending' | 'done' | 'failed';
   error?: string | null;
   error_code?: string | null;
   at?: string | null;
@@ -110,9 +110,6 @@ export interface IskaniaRequest {
   issued_at: string | null;
   outputs: Record<string, OutputState>;
   signed_covers: SignedCover[];
-  register_row: number | null;
-  register_revision: number | null;
-  register_mode: 'copy' | 'live';
 }
 
 export interface BatchPage {
@@ -161,7 +158,7 @@ export interface Batch {
   requests: RequestSummary[];
   warnings: { code: string; params: Record<string, string> }[];
   usage: { calls?: number; input_tokens?: number; output_tokens?: number };
-  export: { at?: string; requests?: number; workbook_revision?: number };
+  export: { at?: string; requests?: number };
   created_at: string;
 }
 
@@ -184,63 +181,16 @@ export interface Status {
   external_processing: boolean;
   key_configured: boolean;
   model: string;
-  register_mode: 'copy' | 'live';
   is_admin: boolean;
   max_files: number;
   max_pages: number;
   max_file_mb: number;
 }
 
-export interface ProfileConfig {
-  display_name: string;
-  clients: { name: string; eik: string }[];
-  subprojects: string[];
-  manager: string;
-  requesters: string[];
-  default_requester: string;
-  approvers: { role: 'prepared' | 'checked' | 'approved'; name: string; title: string }[];
-  budget_codes: { code: string; activity: string }[];
-  supplier_contracts: { supplier_eik: string; supplier_name: string; contract: string; budget_code: string; payment_type: string }[];
-  payment_types: { code: string; label: string; vat_exempt: boolean; verified: boolean }[];
-  money: { currency: 'EUR'; vat_rate: string; rounding_places: number; tolerance: string };
-  documents: { cover_template: string; title: string; attachment_order: string[]; output_name: string };
-  register: {
-    worksheet: string;
-    header_row: number;
-    header_fingerprint: Record<string, string>;
-    first_row: number;
-    last_row: number;
-    columns: Record<string, string>;
-    formula_columns: string[];
-    signs: Record<string, number>;
-    work_amount_multiplier: string;
-    mapping_verified: boolean;
-    live_approved: boolean;
-    publish_path: string;
-  };
-  numbering: { mode: 'test' | 'erp' | 'manual'; series: string; prefix: string; test_prefix: string; start_at: number; width: number };
-}
-
-export interface Profile {
+/** A project the caller can make requests for. None needs setting up first. */
+export interface Project {
   project_id: string;
   project_name: string;
-  version: number;
-  enabled: boolean;
-  verified: boolean;
-  usable: boolean;
-  config: ProfileConfig;
-  template_filename: string | null;
-  has_template: boolean;
-  has_logo: boolean;
-  verification: {
-    report?: { workbook?: boolean; template?: { ok?: boolean; next_row?: number; problems?: Record<string, string>[] } | null; sample_row?: number; sample_payable?: string };
-    has_sample_cover?: boolean;
-    has_sample_workbook?: boolean;
-    excel_checked?: boolean;
-    note?: string;
-  };
-  verified_at: string | null;
-  readiness: string[];
 }
 
 export interface RegisterItem {
@@ -259,7 +209,6 @@ export interface RegisterItem {
   created_at: string;
   created_by_name: string;
   has_pdf: boolean;
-  has_excel: boolean;
 }
 
 export interface Page<T> {
@@ -303,25 +252,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
 
 export const iskaniaApi = {
   status: () => apiGet<Status>(`${ISKANIA_BASE}/status`),
-  projects: () => apiGet<Page<Profile>>(`${ISKANIA_BASE}/projects`),
-  profile: (projectId: string) => apiGet<Profile>(`${ISKANIA_BASE}/projects/${projectId}/settings`),
-  saveProfile: (projectId: string, config: ProfileConfig) =>
-    apiPut<Profile>(`${ISKANIA_BASE}/projects/${projectId}/settings`, { config }),
-  uploadTemplate: (projectId: string, file: File) => {
-    const fd = new FormData();
-    fd.append('file', file);
-    return send<Profile>(`${ISKANIA_BASE}/projects/${projectId}/template`, { method: 'POST', body: fd });
-  },
-  uploadLogo: (projectId: string, file: File) => {
-    const fd = new FormData();
-    fd.append('file', file);
-    return send<Profile>(`${ISKANIA_BASE}/projects/${projectId}/logo`, { method: 'POST', body: fd });
-  },
-  sample: (projectId: string) => apiPost<Record<string, unknown>>(`${ISKANIA_BASE}/projects/${projectId}/sample`),
-  verify: (projectId: string, body: { note: string; excel_checked: boolean; mapping_verified: boolean }) =>
-    apiPost<Profile>(`${ISKANIA_BASE}/projects/${projectId}/verify`, body),
-  enable: (projectId: string, enabled: boolean) =>
-    apiPost<Profile>(`${ISKANIA_BASE}/projects/${projectId}/enable`, { enabled }),
+  projects: () => apiGet<{ items: Project[]; total: number }>(`${ISKANIA_BASE}/projects`),
   selfTest: () =>
     apiPost<{ ok: boolean; model: string; duration_ms: number; error_code: string | null; message: string }>(
       `${ISKANIA_BASE}/self-test`,
@@ -341,15 +272,13 @@ export const iskaniaApi = {
     apiPost<Batch>(`${ISKANIA_BASE}/batches/${batchId}/pages/${pageId}/assign`, body),
   addRequest: (batchId: string) => apiPost<IskaniaRequest>(`${ISKANIA_BASE}/batches/${batchId}/requests`),
   exportBatch: (batchId: string) =>
-    apiPost<{ requests: number; zip_ready: boolean; workbook_ready: boolean; workbook_error: string | null }>(
-      `${ISKANIA_BASE}/batches/${batchId}/export`,
-    ),
+    apiPost<{ requests: number; zip_ready: boolean }>(`${ISKANIA_BASE}/batches/${batchId}/export`),
 
   request: (id: string) => apiGet<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}`),
   register: (query: string) => apiGet<Page<RegisterItem>>(`${ISKANIA_BASE}/requests?${query}`),
   updateRequest: (id: string, body: Record<string, unknown>) =>
     apiPatch<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}`, body),
-  confirm: (id: string, body: { expected_version: number; idempotency_key: string; manual_number?: number }) =>
+  confirm: (id: string, body: { expected_version: number; idempotency_key: string }) =>
     send<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}/confirm`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -357,7 +286,6 @@ export const iskaniaApi = {
     }),
   retryOutputs: (id: string) => apiPost<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}/outputs/retry`),
   reopen: (id: string) => apiPost<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}/reopen`),
-  publish: (id: string) => apiPost<IskaniaRequest>(`${ISKANIA_BASE}/requests/${id}/publish`),
   uploadSignedCover: (id: string, file: File) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -371,7 +299,6 @@ export const iskaniaApi = {
 export const iskaniaUrls = {
   pageImage: (batchId: string, pageId: string, kind: 'preview' | 'thumb' = 'preview') =>
     `${API_BASE}${ISKANIA_BASE}/batches/${batchId}/pages/${pageId}/image?kind=${kind}`,
-  requestFile: (id: string, kind: 'pdf' | 'cover' | 'xlsx') => `${API_BASE}${ISKANIA_BASE}/requests/${id}/files/${kind}`,
-  exportFile: (batchId: string, kind: 'zip' | 'xlsx') => `${API_BASE}${ISKANIA_BASE}/batches/${batchId}/export/${kind}`,
-  sample: (projectId: string, kind: 'cover' | 'workbook') => `${API_BASE}${ISKANIA_BASE}/projects/${projectId}/sample/${kind}`,
+  requestFile: (id: string, kind: 'pdf' | 'cover') => `${API_BASE}${ISKANIA_BASE}/requests/${id}/files/${kind}`,
+  exportZip: (batchId: string) => `${API_BASE}${ISKANIA_BASE}/batches/${batchId}/export/zip`,
 };

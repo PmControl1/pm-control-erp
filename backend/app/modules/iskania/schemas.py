@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-_COLUMN = re.compile(r"^[A-Z]{1,3}$")
-
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # ── Project profile ──────────────────────────────────────────────────────────
 
@@ -77,89 +73,24 @@ class DocumentsConfig(BaseModel):
     output_name: str = "{number} {supplier} {invoice}"
 
 
-class RegisterConfig(BaseModel):
-    """How the register workbook is laid out, and which cells this module may write.
-
-    ``columns`` maps a request field to a column letter. Only mapped fields are
-    written, never a column listed in ``formula_columns``. ``mapping_verified``
-    is set by an administrator after checking a sample copy in desktop Excel;
-    until then the official export of this profile is blocked and the draft is
-    kept.
-    """
-
-    worksheet: str = ""
-    header_row: int = Field(default=0, ge=0)
-    header_fingerprint: dict[str, str] = Field(default_factory=dict)
-    first_row: int = Field(default=2, ge=1)
-    last_row: int = Field(default=1000, ge=1)
-    columns: dict[str, str] = Field(default_factory=dict)
-    formula_columns: list[str] = Field(default_factory=list)
-    signs: dict[str, int] = Field(default_factory=dict)
-    work_amount_multiplier: str = "1"
-    mapping_verified: bool = False
-    live_approved: bool = False
-    #: Live mode: where the official workbook lives with the publisher.
-    publish_path: str = ""
-
-    @field_validator("columns")
-    @classmethod
-    def _letters(cls, value: dict[str, str]) -> dict[str, str]:
-        out: dict[str, str] = {}
-        for key, col in value.items():
-            col = (col or "").strip().upper()
-            if not col:
-                continue
-            if not _COLUMN.match(col):
-                raise ValueError(f"column for {key!r} must be letters like 'A' or 'AB'")
-            out[key] = col
-        return out
-
-    @field_validator("formula_columns")
-    @classmethod
-    def _formula_letters(cls, value: list[str]) -> list[str]:
-        out = [c.strip().upper() for c in value if c and c.strip()]
-        for col in out:
-            if not _COLUMN.match(col):
-                raise ValueError("formula columns must be letters like 'J'")
-        return out
-
-    @field_validator("signs")
-    @classmethod
-    def _signs(cls, value: dict[str, int]) -> dict[str, int]:
-        for key, sign in value.items():
-            if sign not in (1, -1):
-                raise ValueError(f"sign for {key!r} must be 1 or -1")
-        return value
-
-    @model_validator(mode="after")
-    def _no_overlap(self) -> RegisterConfig:
-        clash = sorted(set(self.columns.values()) & set(self.formula_columns))
-        if clash:
-            raise ValueError(f"columns {clash} are both written and protected as formulas")
-        if self.last_row < self.first_row:
-            raise ValueError("last_row must not be before first_row")
-        return self
-
-
 class NumberingConfig(BaseModel):
-    """Who gives requests their numbers.
+    """How the ERP numbers a project's requests: the next number of ``series``,
+    reserved in a database transaction, shown with ``prefix`` and padded to
+    ``width`` digits (0 = no padding)."""
 
-    ``test``: the ERP gives test numbers with ``test_prefix`` (always used in
-    copy mode). ``erp``: the ERP reserves the next number of ``series`` in a
-    database transaction. ``manual``: a registrar types the number when
-    confirming, and the database refuses a duplicate.
-    """
-
-    mode: Literal["test", "erp", "manual"] = "test"
     series: str = ""
     prefix: str = ""
-    test_prefix: str = "ТЕСТ-"
     start_at: int = Field(default=1, ge=1)
     width: int = Field(default=0, ge=0, le=10)
 
 
 class ProfileConfig(BaseModel):
-    """A project's configuration. Stored as JSON with the key ``register`` for the workbook layout."""
+    """What a project may add to its requests: cover title, approvers, lists to pick from.
+
+    Nothing here is required. A project without a stored profile works with
+    these defaults, and keys of older profiles that no longer exist (the
+    register layout) are ignored.
+    """
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True, serialize_by_alias=True)
 
@@ -175,49 +106,17 @@ class ProfileConfig(BaseModel):
     payment_types: list[PaymentType] = Field(default_factory=list)
     money: MoneyConfig = Field(default_factory=MoneyConfig)
     documents: DocumentsConfig = Field(default_factory=DocumentsConfig)
-    # ``register`` is a BaseModel attribute name, so the field is named
-    # differently and keeps ``register`` as its JSON key.
-    register_layout: RegisterConfig = Field(default_factory=RegisterConfig, alias="register")
     numbering: NumberingConfig = Field(default_factory=NumberingConfig)
 
 
-class ProfileUpdate(BaseModel):
-    config: ProfileConfig
-    note: str = ""
-
-
-class ProfileResponse(BaseModel):
+class ProjectItem(BaseModel):
     project_id: uuid.UUID
     project_name: str = ""
-    version: int = 0
-    enabled: bool = False
-    verified: bool = False
-    usable: bool = False
-    config: ProfileConfig = Field(default_factory=ProfileConfig)
-    template_filename: str | None = None
-    has_template: bool = False
-    has_logo: bool = False
-    verification: dict[str, Any] = Field(default_factory=dict)
-    verified_at: datetime | None = None
-    readiness: list[str] = Field(default_factory=list)
-    updated_at: datetime | None = None
 
 
-class ProfileListResponse(BaseModel):
-    items: list[ProfileResponse]
+class ProjectListResponse(BaseModel):
+    items: list[ProjectItem]
     total: int
-    offset: int = 0
-    limit: int = 500
-
-
-class EnableBody(BaseModel):
-    enabled: bool
-
-
-class VerifyBody(BaseModel):
-    note: str = ""
-    excel_checked: bool = False
-    mapping_verified: bool = False
 
 
 class StatusResponse(BaseModel):
@@ -227,7 +126,6 @@ class StatusResponse(BaseModel):
     external_processing: bool
     key_configured: bool
     model: str
-    register_mode: str
     is_admin: bool
     max_files: int
     max_pages: int
@@ -362,8 +260,6 @@ class RequestUpdate(BaseModel):
 class ConfirmBody(BaseModel):
     expected_version: int
     idempotency_key: str = Field(min_length=8, max_length=80)
-    #: Only for manual numbering: the number the registrar gives this request.
-    manual_number: int | None = Field(default=None, ge=1)
 
 
 class OutputState(BaseModel):
@@ -405,9 +301,6 @@ class RequestResponse(BaseModel):
     issued_by: uuid.UUID | None
     outputs: dict[str, OutputState]
     signed_covers: list[dict[str, Any]]
-    register_row: int | None
-    register_revision: int | None
-    register_mode: str
     created_by: uuid.UUID | None
     created_at: datetime | None
     updated_at: datetime | None
@@ -430,7 +323,6 @@ class RegisterItem(BaseModel):
     created_by: uuid.UUID | None
     created_by_name: str = ""
     has_pdf: bool
-    has_excel: bool
 
 
 class RegisterListResponse(BaseModel):
@@ -448,8 +340,6 @@ class ExportResponse(BaseModel):
     batch_id: uuid.UUID
     requests: int
     zip_ready: bool
-    workbook_ready: bool
-    workbook_error: str | None = None
 
 
 class SelfTestResponse(BaseModel):

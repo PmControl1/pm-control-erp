@@ -53,7 +53,9 @@ TEXT_FIELDS = (
     "currency",
 )
 EDITABLE_MONEY = MONEY_INPUTS + PRINTED
-REQUIRED_TEXT = ("supplier_name", "supplier_eik", "invoice_number", "invoice_date", "budget_article", "requester")
+#: What a request cannot be issued without. Budget article, payment type and
+#: requester are shown and printed when known, but never hold a request up.
+REQUIRED_TEXT = ("supplier_name", "supplier_eik", "invoice_number", "invoice_date")
 
 #: Disagreements an engineer may accept with a written reason. Everything else
 #: has to be fixed (a value entered, a page assigned) before issuance.
@@ -72,7 +74,8 @@ ACKNOWLEDGEABLE = frozenset(
     }
 )
 
-#: Review flags that route a request to manual review in the first version.
+#: Review flags the person reviewing has to look at and accept with a note:
+#: the arithmetic of these documents is unusual, not necessarily wrong.
 MANUAL_REVIEW_FLAGS = frozenset({"credit_note", "grouped_invoices", "currency", "vat_treatment"})
 
 
@@ -127,6 +130,13 @@ def empty_fields(profile_config: dict[str, Any] | None = None) -> dict[str, Any]
         "source": {"kind": "profile"},
     }
     fields["adjustments"] = []
+    return fields
+
+
+def with_requester(fields: dict[str, Any], name: str) -> dict[str, Any]:
+    """Name the person who uploaded the documents as requester, unless one is already known."""
+    if name and not str((fields.get("requester") or {}).get("value") or "").strip():
+        fields["requester"] = _text(name, "uploader")
     return fields
 
 
@@ -435,29 +445,13 @@ def recompute(
     for name in REQUIRED_TEXT:
         if not str((fields.get(name) or {}).get("value") or "").strip():
             derived.append(_derived("missing_field", name))
-    budget = str((fields.get("budget_article") or {}).get("value") or "")
-    codes = {str(c.get("code")) for c in profile_config.get("budget_codes") or []}
-    if budget and codes and budget not in codes:
-        derived.append(_derived("budget_article_not_configured", "budget_article", {"value": budget}))
-    payment_type = str((fields.get("payment_type") or {}).get("value") or "")
-    types = {str(t.get("code")) for t in profile_config.get("payment_types") or []}
-    if types and not payment_type:
-        derived.append(_derived("missing_field", "payment_type"))
-    elif payment_type and types and payment_type not in types:
-        derived.append(_derived("payment_type_not_configured", "payment_type", {"value": payment_type}))
-    client_eik = str((fields.get("client_eik") or {}).get("value") or "")
-    approved = {str(c.get("eik")) for c in profile_config.get("clients") or [] if c.get("eik")}
-    if approved and client_eik and client_eik not in approved:
-        derived.append(_derived("client_mismatch", "client_eik", {"value": client_eik}))
-    if approved and not client_eik:
-        derived.append(_derived("missing_field", "client_eik"))
     currency = str((fields.get("currency") or {}).get("value") or "")
     expected_currency = (profile_config.get("money") or {}).get("currency", "EUR")
     if currency and currency != expected_currency:
-        derived.append(_derived("currency_not_supported", "currency", {"value": currency}))
+        derived.append(_derived("currency_not_supported", "currency", {"value": currency}, ack=True))
     for flag in review_flags:
         if flag in MANUAL_REVIEW_FLAGS:
-            derived.append(_derived("manual_review", flag))
+            derived.append(_derived("manual_review", flag, ack=True))
         elif flag == "existing_cover":
             derived.append(_derived("existing_cover", "", ack=True))
         elif flag == "corrected_version":

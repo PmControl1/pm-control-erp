@@ -715,29 +715,17 @@ class Settings(BaseSettings):
     # ``iskania_enabled`` switches the module on. ``iskania_allow_external_
     # processing`` is a second, independent switch for sending real uploaded
     # pages to the provider: with it off, uploads still work and go straight
-    # to manual review, and only the administrator's synthetic self-test
-    # reaches the API. ``iskania_register_mode`` is ``copy`` (a private copy of
-    # each project's workbook is filled, the official register is untouched) or
-    # ``live`` (publication to the official register, after the register owner
-    # approved the process).
+    # to manual entry, and only the administrator's synthetic self-test
+    # reaches the API.
     iskania_enabled: bool = False
     iskania_anthropic_api_key: SecretStr | None = None
     iskania_model: str = "claude-opus-5-5"
     iskania_allow_external_processing: bool = False
-    iskania_register_mode: Literal["copy", "live"] = "copy"
     iskania_max_files: int = Field(default=20, ge=1, le=200)
     iskania_max_pages: int = Field(default=150, ge=1, le=2000)
     iskania_max_file_mb: int = Field(default=40, ge=1, le=400)
     iskania_max_concurrent_batches: int = Field(default=1, ge=1, le=8)
     iskania_request_timeout_s: float = Field(default=240.0, ge=10.0, le=1800.0)
-    # Live publication of the official register to the cloud folder it lives
-    # in. Used only in ``live`` mode, for a project whose register owner
-    # approved publication, and only by a manager's explicit action. The app
-    # key and secret identify the integration; the refresh token is the
-    # register owner's grant. All three are secrets of this module alone.
-    iskania_dropbox_app_key: str = ""
-    iskania_dropbox_app_secret: SecretStr | None = None
-    iskania_dropbox_refresh_token: SecretStr | None = None
 
     # ── Email ────────────────────────────────────────────────────────────
     # ``email_backend`` picks the transport for outbound email.  Dev

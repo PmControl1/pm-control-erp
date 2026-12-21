@@ -1,11 +1,12 @@
 """ORM models of the payment-request module.
 
 Tables:
-    oe_iskania_profile            - versioned per-project configuration
+    oe_iskania_profile            - versioned per-project configuration (defaults, stored on first use)
     oe_iskania_batch              - one upload: original files, pages, readings, status
     oe_iskania_request            - one proposed / reviewed / issued payment request
     oe_iskania_number_series      - per-project number reservation (one row per series)
-    oe_iskania_register_revision  - every revision of a project's register workbook copy
+    oe_iskania_register_revision  - register workbook revisions of the first version; nothing
+                                    writes it while filling the register is parked
 
 Page evidence, review history and output states are structured JSON on the
 rows that own them. They are read and written whole with their row, never
@@ -32,11 +33,11 @@ from app.database import GUID, Base
 class IskaniaProfile(Base):
     """One version of a project's payment-request configuration.
 
-    A new version is written on every change, so a request records exactly the
-    configuration it was reviewed and issued under. ``is_current`` marks the
-    version in force. A changed configuration is not verified: an administrator
-    has to look at a sample cover and workbook copy again before engineers can
-    use it, which is what ``verified_at`` records.
+    A project needs no setup: the first upload stores version 1 with the
+    defaults. A request records the version it was read and issued under.
+    ``is_current`` marks the version in force. The template, verification and
+    ``enabled`` columns belong to the first version's per-project setup and are
+    no longer consulted.
     """
 
     __tablename__ = "oe_iskania_profile"
@@ -175,13 +176,10 @@ class IskaniaNumberSeries(Base):
 
 
 class IskaniaRegisterRevision(Base):
-    """One saved revision of a project's register workbook.
+    """One saved revision of a project's register workbook, from the first version.
 
-    In copy mode the chain starts from the administrator's uploaded template
-    and every confirmation appends a row into a new revision, so the official
-    register never changes. In live mode ``published`` records the revision of
-    the official file the change was written against, so a newer file is never
-    replaced by a stale copy.
+    Kept so the table created by v203 stays described; nothing writes it while
+    filling the register is parked.
     """
 
     __tablename__ = "oe_iskania_register_revision"

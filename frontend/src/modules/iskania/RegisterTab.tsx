@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, FileText, Printer, Table2 } from 'lucide-react';
+import { FileText, Printer, Table2 } from 'lucide-react';
 
 import { Badge, Card, EmptyState } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 
 import { iskaniaApi, iskaniaUrls } from './api';
-import { download, openPdf } from './components/files';
+import { openPdf } from './components/files';
 import { requestStatusLabel } from './components/labels';
 import { formatAmount, formatDate } from './data/format';
 
@@ -50,7 +50,7 @@ export function RegisterTab() {
           <option value="">{t('iskania.register.all_projects', { defaultValue: 'All projects' })}</option>
           {(projects.data?.items ?? []).map((p) => (
             <option key={p.project_id} value={p.project_id}>
-              {p.config.display_name || p.project_name}
+              {p.project_name}
             </option>
           ))}
         </select>
@@ -120,11 +120,6 @@ export function RegisterTab() {
                             <Printer size={15} />
                           </ActionBtn>
                         </>
-                      )}
-                      {r.has_excel && (
-                        <ActionBtn label={t('iskania.register.excel', { defaultValue: 'Register copy' })} onClick={() => download(iskaniaUrls.requestFile(r.id, 'xlsx'), 'register.xlsx').catch(onError)}>
-                          <FileSpreadsheet size={15} />
-                        </ActionBtn>
                       )}
                     </td>
                   </tr>

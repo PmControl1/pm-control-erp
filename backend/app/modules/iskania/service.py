@@ -1,4 +1,4 @@
-"""Business rules of the payment-request module: profiles, uploads, review, confirmation.
+"""Business rules of the payment-request module: uploads, review, confirmation.
 
 The router authenticates and checks permissions; everything that decides what
 a person may do with a project, a batch or a request is here, so the rules do
@@ -9,11 +9,9 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import io
 import logging
 import re
 import uuid
-import zipfile
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -29,11 +27,11 @@ from app.dependencies import accessible_project_ids, verify_project_access
 from app.modules.iskania import keys
 from app.modules.iskania.anthropic_reader import reader_from_settings
 from app.modules.iskania.assembly import image_to_pdf_page
-from app.modules.iskania.cover import format_money, render_cover, verification_code
+from app.modules.iskania.cover import format_money, verification_code
 from app.modules.iskania.errors import refuse
 from app.modules.iskania.models import IskaniaBatch, IskaniaProfile, IskaniaRequest
 from app.modules.iskania.money import parse_amount_text
-from app.modules.iskania.outputs import COPY_LABEL, cover_data, initial_outputs
+from app.modules.iskania.outputs import initial_outputs
 from app.modules.iskania.pages import PdfRejected, inspect_pdf, page_id
 from app.modules.iskania.reconcile import (
     COMPUTED,
@@ -43,15 +41,14 @@ from app.modules.iskania.reconcile import (
     open_blockers,
     recompute,
     resolution,
+    with_requester,
 )
 from app.modules.iskania.repository import IskaniaRepository
 from app.modules.iskania.schemas import (
     ConfirmBody,
     ProfileConfig,
     RequestUpdate,
-    VerifyBody,
 )
-from app.modules.iskania.workbook import WorkbookError, fill_request, inspect_template
 
 logger = logging.getLogger(__name__)
 
@@ -70,35 +67,6 @@ def _uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
         return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
     except ValueError:
         return None
-
-
-def readiness(profile: IskaniaProfile | None) -> list[str]:
-    """What a profile still needs before engineers can use it."""
-    if profile is None:
-        return ["not_configured"]
-    cfg = ProfileConfig.model_validate(profile.config or {})
-    missing: list[str] = []
-    if not cfg.display_name.strip():
-        missing.append("display_name")
-    if not any(c.eik for c in cfg.clients):
-        missing.append("clients")
-    if not cfg.budget_codes:
-        missing.append("budget_codes")
-    if not cfg.approvers:
-        missing.append("approvers")
-    if not (cfg.default_requester or cfg.requesters):
-        missing.append("requester")
-    if not profile.template_key:
-        missing.append("template")
-    if not cfg.register_layout.columns:
-        missing.append("register_columns")
-    if not profile.verified_at:
-        missing.append("verification")
-    return missing
-
-
-def usable(profile: IskaniaProfile | None) -> bool:
-    return bool(profile and profile.enabled and profile.verified_at)
 
 
 class IskaniaService:
@@ -131,272 +99,48 @@ class IskaniaService:
     async def require_project(self, project_id: uuid.UUID, user_id: str) -> None:
         await verify_project_access(project_id, user_id, self.session)
 
-    async def require_profile_for_work(self, project_id: uuid.UUID, is_admin: bool) -> IskaniaProfile:
+    async def profile_for_work(self, project_id: uuid.UUID) -> IskaniaProfile:
         """The profile an upload or a confirmation runs under.
 
-        Engineers need an enabled, verified profile. An administrator may also
-        work on a configured profile before enabling it, which is how a test
-        upload is made before engineers see the project.
+        Every project the caller can open works without any setup: the first
+        upload stores a profile with the defaults, so a request still records
+        the configuration it was read and issued under.
         """
         profile = await self.repo.current_profile(project_id)
-        if profile is None:
-            raise refuse(
-                status.HTTP_409_CONFLICT, "project_not_configured", "This project is not set up for payment requests"
-            )
-        if usable(profile):
+        if profile is not None:
             return profile
-        if is_admin:
+        await self.repo.lock_project(project_id, "profile")
+        profile = await self.repo.current_profile(project_id)
+        if profile is not None:
             return profile
-        raise refuse(
-            status.HTTP_409_CONFLICT, "project_not_enabled", "This project is not enabled for payment requests"
-        )
-
-    # ── Profiles ─────────────────────────────────────────────────────────
-
-    async def list_profiles(self, user_id: str, is_admin: bool) -> list[tuple[IskaniaProfile, str]]:
-        if is_admin:
-            profiles = await self.repo.current_profiles()
-        else:
-            ids = await accessible_project_ids(self.session, user_id, live_only=True)
-            profiles = [p for p in await self.repo.current_profiles(ids) if usable(p)]
-        names = await self.repo.project_names({p.project_id for p in profiles})
-        return [(p, names.get(p.project_id, "")) for p in profiles if p.project_id in names]
-
-    async def save_profile(self, project_id: uuid.UUID, config: ProfileConfig, user_id: str) -> IskaniaProfile:
-        current = await self.repo.current_profile(project_id)
-        data = config.model_dump(mode="json", by_alias=True)
-        if current is not None:
-            # Verification of the register mapping belongs to a version; a
-            # changed configuration has to be looked at again.
-            data["register"]["mapping_verified"] = False
-        profile = await self.repo.new_profile_version(current, project_id, config=data, created_by=_uuid(user_id))
-        await self._sync_series(project_id, config)
-        return profile
-
-    async def _sync_series(self, project_id: uuid.UUID, config: ProfileConfig) -> None:
-        if config.numbering.mode == "erp":
-            # Creating the series row now makes start_at take effect before the first issue.
-            from sqlalchemy import select
-
-            from app.modules.iskania.models import IskaniaNumberSeries
-
-            stmt = select(IskaniaNumberSeries).where(
-                IskaniaNumberSeries.project_id == project_id, IskaniaNumberSeries.series == config.numbering.series
-            )
-            row = (await self.session.execute(stmt)).scalars().first()
-            if row is None:
-                self.session.add(
-                    IskaniaNumberSeries(
-                        project_id=project_id, series=config.numbering.series, next_number=config.numbering.start_at
-                    )
-                )
-            elif row.next_number < config.numbering.start_at:
-                row.next_number = config.numbering.start_at
-
-    async def store_template(self, project_id: uuid.UUID, data: bytes, filename: str, user_id: str) -> IskaniaProfile:
-        if not data.startswith(b"PK"):
-            raise refuse(
-                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "template_not_xlsx", "The register must be an .xlsx workbook"
-            )
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                if "xl/workbook.xml" not in zf.namelist():
-                    raise ValueError("no workbook part")
-        except (zipfile.BadZipFile, ValueError) as exc:
-            raise refuse(
-                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "template_not_xlsx", "The register must be an .xlsx workbook"
-            ) from exc
-        sha = hashlib.sha256(data).hexdigest()
-        key = keys.template(project_id, sha)
-        await get_storage_backend().put(key, data)
-        current = await self.repo.current_profile(project_id)
-        cfg = dict(current.config or {}) if current else ProfileConfig().model_dump(mode="json", by_alias=True)
-        cfg.setdefault("register", {})["mapping_verified"] = False
         return await self.repo.new_profile_version(
-            current,
+            None,
             project_id,
-            config=cfg,
-            template_key=key,
-            template_sha256=sha,
-            template_filename=filename[:255],
-            created_by=_uuid(user_id),
+            enabled=True,
+            config=ProfileConfig().model_dump(mode="json", by_alias=True),
         )
 
-    async def store_logo(self, project_id: uuid.UUID, data: bytes, user_id: str) -> IskaniaProfile:
-        from PIL import Image
+    # ── Projects ─────────────────────────────────────────────────────────
 
-        try:
-            img = Image.open(io.BytesIO(data))
-            img.load()
-            img.thumbnail((800, 800))
-            buffer = io.BytesIO()
-            img.convert("RGBA").save(buffer, format="PNG")
-        except Exception as exc:  # noqa: BLE001
-            raise refuse(
-                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "logo_not_image", "The logo must be a PNG or JPEG image"
-            ) from exc
-        png = buffer.getvalue()
-        key = keys.logo(project_id, hashlib.sha256(png).hexdigest())
-        await get_storage_backend().put(key, png)
-        current = await self.repo.current_profile(project_id)
-        if current is None:
-            return await self.repo.new_profile_version(
-                None,
-                project_id,
-                config=ProfileConfig().model_dump(mode="json", by_alias=True),
-                logo_key=key,
-                created_by=_uuid(user_id),
-            )
-        return await self.repo.new_profile_version(current, project_id, logo_key=key, created_by=_uuid(user_id))
-
-    async def generate_sample(self, project_id: uuid.UUID, user_id: str) -> dict[str, Any]:
-        """A sample cover and a sample register copy for the administrator to inspect."""
-        profile = await self.repo.current_profile(project_id)
-        if profile is None:
-            raise refuse(status.HTTP_409_CONFLICT, "project_not_configured", "Save the project settings first")
-        storage = get_storage_backend()
-        names = await self.repo.project_names({project_id})
-        frozen = self._sample_record(profile, names.get(project_id, ""))
-        logo = await storage.get(profile.logo_key) if profile.logo_key else None
-        cover_pdf = render_cover(cover_data(frozen, app_name=self.settings.app_name, logo_png=logo))
-        cover_key = keys.sample(project_id, profile.version, "cover")
-        await storage.put(cover_key, cover_pdf)
-        report: dict[str, Any] = {"cover": True, "workbook": False, "template": None}
-        verification = dict(profile.verification or {})
-        verification.update({"sample_cover_key": cover_key, "sample_at": _now().isoformat(), "sample_by": user_id})
-        if profile.template_key:
-            template = await storage.get(profile.template_key)
-            cfg = (profile.config or {}).get("register") or {}
-            try:
-                inspection = inspect_template(template, cfg, require_verified=False)
-                report["template"] = inspection.to_json()
-                if inspection.ok:
-                    record = {
-                        "fields": frozen["fields"],
-                        "number_display": frozen["number_display"],
-                        "draft_reference": "",
-                    }
-                    sample_xlsx, row = fill_request(template, cfg, record, require_verified=False)
-                    wb_key = keys.sample(project_id, profile.version, "workbook")
-                    await storage.put(wb_key, sample_xlsx)
-                    verification.update(
-                        {
-                            "sample_workbook_key": wb_key,
-                            "sample_row": row,
-                            "sample_payable": frozen["fields"]["payable"]["value"],
-                        }
-                    )
-                    report["workbook"] = True
-                    report["sample_row"] = row
-                    report["sample_payable"] = frozen["fields"]["payable"]["value"]
-            except WorkbookError as exc:
-                report["template"] = {"ok": False, "problems": [{"code": exc.code, **exc.params}]}
-        verification["report"] = report
-        profile.verification = verification
-        await self.session.flush()
-        return report
-
-    def _sample_record(self, profile: IskaniaProfile, project_name: str) -> dict[str, Any]:
-        """A synthetic request built only from the profile: no real document in it."""
-        cfg = profile.config or {}
-        fields = empty_fields(cfg)
-        sample_money = {
-            "work_gross": "10000.00",
-            "discount": None,
-            "work_amount": "10000.00",
-            "advance_applied": "2000.00",
-            "retention": "400.00",
-        }
-        for name, value in sample_money.items():
-            fields[name] = {
-                "state": "known" if value else "absent",
-                "value": value,
-                "source": {"kind": "sample"},
-                "candidates": {},
-            }
-        for name in ("printed_tax_base", "printed_vat", "printed_gross", "printed_payable"):
-            fields[name] = {"state": "unknown", "value": None, "source": {"kind": "sample"}, "candidates": {}}
-        codes = cfg.get("budget_codes") or [{}]
-        types = cfg.get("payment_types") or [{}]
-        for name, value in (
-            ("supplier_name", "Примерен изпълнител ЕООД"),
-            ("supplier_eik", "000000000"),
-            ("invoice_number", "0000000001"),
-            ("invoice_date", date.today().isoformat()),
-            ("description", "Примерно описание на работите (тестов ред)"),
-            ("act_numbers", "1"),
-            ("budget_article", str(codes[0].get("code", ""))),
-            ("payment_type", str(types[0].get("code", ""))),
-        ):
-            fields[name] = {"value": value, "source": {"kind": "sample"}, "candidates": {}}
-        fields, _, _ = recompute(fields, [], profile_config=cfg, review_flags=[], page_issues=[])
-        return {
-            "fields": fields,
-            "pages": [],
-            "profile": cfg,
-            "project_name": project_name,
-            "number_display": "ОБРАЗЕЦ",
-            "draft_reference": "ОБРАЗЕЦ",
-            "issue_version": 0,
-            "issued_at": _now().isoformat(),
-            "verification_code": "ISK-SAMPLE",
-            "test": True,
-        }
-
-    async def verify_profile(self, project_id: uuid.UUID, body: VerifyBody, user_id: str) -> IskaniaProfile:
-        profile = await self.repo.current_profile(project_id)
-        if profile is None:
-            raise refuse(status.HTTP_409_CONFLICT, "project_not_configured", "Save the project settings first")
-        verification = dict(profile.verification or {})
-        if not verification.get("sample_cover_key"):
-            raise refuse(status.HTTP_409_CONFLICT, "sample_missing", "Generate and inspect a sample first")
-        if profile.template_key and not verification.get("sample_workbook_key"):
-            raise refuse(
-                status.HTTP_409_CONFLICT, "sample_workbook_missing", "The sample register copy could not be produced"
-            )
-        if profile.template_key and body.mapping_verified and not body.excel_checked:
-            raise refuse(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
-                "excel_check_required",
-                "Open the sample copy in desktop Excel and compare its payable before confirming the mapping",
-            )
-        cfg = copy.deepcopy(profile.config or {})
-        cfg.setdefault("register", {})["mapping_verified"] = bool(body.mapping_verified)
-        profile.config = cfg
-        verification.update({"note": body.note[:1000], "excel_checked": body.excel_checked, "verified_by": user_id})
-        profile.verification = verification
-        profile.verified_at = _now()
-        profile.verified_by = _uuid(user_id)
-        await self.session.flush()
-        return profile
-
-    async def set_enabled(self, project_id: uuid.UUID, enabled: bool) -> IskaniaProfile:
-        profile = await self.repo.current_profile(project_id)
-        if profile is None:
-            raise refuse(status.HTTP_409_CONFLICT, "project_not_configured", "Save the project settings first")
-        if enabled:
-            missing = readiness(profile)
-            if missing:
-                raise refuse(
-                    status.HTTP_409_CONFLICT,
-                    "project_not_ready",
-                    "The project is not ready",
-                    missing=", ".join(missing),
-                )
-        profile.enabled = enabled
-        await self.session.flush()
-        return profile
+    async def list_projects(self, user_id: str) -> list[tuple[uuid.UUID, str]]:
+        """Every live project the caller can open, by name."""
+        ids = await accessible_project_ids(self.session, user_id, live_only=True) or set()
+        names = await self.repo.project_names(ids)
+        return sorted(names.items(), key=lambda item: item[1].casefold())
 
     # ── Batches ──────────────────────────────────────────────────────────
 
-    async def create_batch(
-        self, project_id: uuid.UUID, files: list[UploadFile], user_id: str, is_admin: bool
-    ) -> IskaniaBatch:
+    async def create_batch(self, project_id: uuid.UUID, files: list[UploadFile], user_id: str) -> IskaniaBatch:
+        """Store the uploaded documents for one project and queue them for reading.
+
+        PDFs are kept as uploaded. A photo or scan (JPEG, PNG, ...) becomes a
+        one-page PDF on arrival, so everything after this treats pages alike.
+        """
         self.require_enabled()
-        profile = await self.require_profile_for_work(project_id, is_admin)
+        profile = await self.profile_for_work(project_id)
         s = self.settings
         if not files:
-            raise refuse(status.HTTP_400_BAD_REQUEST, "no_files", "Choose at least one PDF")
+            raise refuse(status.HTTP_400_BAD_REQUEST, "no_files", "Choose at least one document")
         if len(files) > s.iskania_max_files:
             raise refuse(status.HTTP_413_CONTENT_TOO_LARGE, "too_many_files", "Too many files", max=s.iskania_max_files)
 
@@ -419,6 +163,10 @@ class IskaniaService:
                 ) from exc
             if not data:
                 raise refuse(status.HTTP_400_BAD_REQUEST, "file_empty", "A file is empty", file=name)
+            if not _looks_like_pdf(data):
+                # The fingerprint stays the uploaded photo's, so the same
+                # photo uploaded twice is still recognised.
+                data, name = _photo_as_pdf(data, name)
             try:
                 info = inspect_pdf(data)
             except PdfRejected as exc:
@@ -571,6 +319,8 @@ class IskaniaService:
         profile = await self.repo.profile_version(batch.project_id, batch.profile_version)
         existing = await self.repo.batch_requests(batch.id)
         index = max((r.packet_index for r in existing), default=-1) + 1
+        uid = _uuid(user_id)
+        uploader = (await self.repo.user_names({uid})).get(uid, "") if uid else ""
         req = IskaniaRequest(
             project_id=batch.project_id,
             batch_id=batch.id,
@@ -579,7 +329,7 @@ class IskaniaService:
             status="draft",
             review_flags=["manual_entry"],
             draft_reference=draft_reference(batch.id, index),
-            fields=empty_fields(profile.config if profile else {}),
+            fields=with_requester(empty_fields(profile.config if profile else {}), uploader),
             pages=[],
             created_by=_uuid(user_id),
         )
@@ -826,9 +576,7 @@ class IskaniaService:
 
     # ── Confirmation ─────────────────────────────────────────────────────
 
-    async def confirm(
-        self, request_id: uuid.UUID, body: ConfirmBody, user_id: str, is_admin: bool
-    ) -> tuple[IskaniaRequest, bool]:
+    async def confirm(self, request_id: uuid.UUID, body: ConfirmBody, user_id: str) -> tuple[IskaniaRequest, bool]:
         """Freeze, number and mark issued, once. Returns the request and whether this call issued it."""
         self.require_enabled()
         req = await self.get_request_checked(request_id, user_id, for_update=True)
@@ -844,8 +592,9 @@ class IskaniaService:
                 "The request changed since you opened it",
                 current=req.row_version,
             )
-        current_profile = await self.require_profile_for_work(req.project_id, is_admin)
-        profile = await self.repo.profile_version(req.project_id, req.profile_version) or current_profile
+        profile = await self.repo.profile_version(req.project_id, req.profile_version) or await self.profile_for_work(
+            req.project_id
+        )
         batch = await self.repo.get_batch(req.batch_id) if req.batch_id else None
         await self.refresh(req, profile, batch)
         blockers = open_blockers(req.disagreements or [])
@@ -859,32 +608,13 @@ class IskaniaService:
                 first=blockers[0]["code"],
             )
 
-        mode = self.settings.iskania_register_mode
         cfg = ProfileConfig.model_validate(profile.config or {})
-        test = mode == "copy" or cfg.numbering.mode == "test"
         if req.number is None:
-            if test:
-                series = "__test__"
-                number = await self.repo.reserve_number(req.project_id, series)
-                display = f"{cfg.numbering.test_prefix}{number:04d}"
-            elif cfg.numbering.mode == "erp":
-                series = cfg.numbering.series
-                number = await self.repo.reserve_number(req.project_id, series, cfg.numbering.start_at)
-                display = (
-                    f"{cfg.numbering.prefix}{str(number).zfill(cfg.numbering.width) if cfg.numbering.width else number}"
-                )
-            else:
-                if body.manual_number is None:
-                    raise refuse(
-                        status.HTTP_422_UNPROCESSABLE_CONTENT,
-                        "manual_number_required",
-                        "Enter the number the registrar gave",
-                    )
-                series, number = cfg.numbering.series, body.manual_number
-                if await self.repo.number_taken(req.project_id, series, number):
-                    raise refuse(status.HTTP_409_CONFLICT, "number_taken", "This number is already used", number=number)
-                display = f"{cfg.numbering.prefix}{number}"
-            req.series, req.number, req.number_display = series, number, display
+            # A reopened request keeps the number it was first issued with.
+            series = cfg.numbering.series
+            number = await self.repo.reserve_number(req.project_id, series, cfg.numbering.start_at)
+            digits = str(number).zfill(cfg.numbering.width) if cfg.numbering.width else str(number)
+            req.series, req.number, req.number_display = series, number, f"{cfg.numbering.prefix}{digits}"
 
         req.issue_version += 1
         payable = req.payable
@@ -908,10 +638,6 @@ class IskaniaService:
             )
         if any(not p["file_key"] for p in pages):
             raise refuse(status.HTTP_409_CONFLICT, "page_source_missing", "A page's original file is missing")
-        # The register is the project's, not the review's: it is written with the
-        # template and mapping in force now, which an administrator may have
-        # verified after this request was read.
-        register_cfg = copy.deepcopy((current_profile.config or {}).get("register") or {})
         req.frozen = {
             "issue_version": req.issue_version,
             "number": req.number,
@@ -924,14 +650,6 @@ class IskaniaService:
             "profile": copy.deepcopy(profile.config or {}),
             "project_name": names.get(req.project_id, ""),
             "logo_key": profile.logo_key,
-            "register": {
-                "profile_version": current_profile.version,
-                "template_key": current_profile.template_key,
-                "template_sha256": current_profile.template_sha256,
-                "config": register_cfg,
-            },
-            "register_mode": mode,
-            "test": test,
             "issued_at": issued_at.isoformat(),
             "issued_by": user_id,
             "verification_code": verification_code(
@@ -942,9 +660,7 @@ class IskaniaService:
         req.idempotency_key = body.idempotency_key
         req.issued_at = issued_at
         req.issued_by = _uuid(user_id)
-        req.outputs = initial_outputs(
-            mode, bool(current_profile.template_key), bool(register_cfg.get("mapping_verified"))
-        )
+        req.outputs = initial_outputs()
         req.signed_covers = [
             dict(c, status="stale")
             if c.get("status") in ("pending", "accepted") and int(c.get("issue_version") or 0) < req.issue_version
@@ -962,12 +678,6 @@ class IskaniaService:
     async def reopen(self, req: IskaniaRequest, user_id: str) -> IskaniaRequest:
         if req.status != "issued":
             raise refuse(status.HTTP_409_CONFLICT, "not_issued", "Only an issued request can be reopened")
-        if (req.outputs or {}).get("publish", {}).get("status") == "done":
-            raise refuse(
-                status.HTTP_409_CONFLICT,
-                "already_published",
-                "A request published to the official register cannot be reopened here",
-            )
         req.status = "reopened"
         req.idempotency_key = None
         req.row_version += 1
@@ -1133,6 +843,25 @@ class IskaniaService:
         return entry
 
 
+def _looks_like_pdf(data: bytes) -> bool:
+    return data.startswith(b"%PDF-") or b"%PDF-" in data[:1024]
+
+
+def _photo_as_pdf(data: bytes, name: str) -> tuple[bytes, str]:
+    """A photographed or scanned page as a one-page PDF, or a refusal naming the file."""
+    try:
+        pdf = image_to_pdf_page(data)
+    except Exception as exc:  # noqa: BLE001 - anything Pillow cannot open is not a page we can use
+        raise refuse(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "file_type",
+            "Only PDF files and photos of pages are accepted",
+            file=name,
+        ) from exc
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    return pdf, f"{stem or 'photo'}.pdf"[:255]
+
+
 def draft_reference(batch_id: uuid.UUID, index: int) -> str:
     return f"ЧЕРН-{batch_id.hex[:6].upper()}-{index + 1}"
 
@@ -1147,4 +876,4 @@ def payable_text(req: IskaniaRequest) -> str:
     return format_money(req.payable)
 
 
-__all__ = ["COPY_LABEL", "IskaniaService", "draft_reference", "readiness", "usable"]
+__all__ = ["IskaniaService", "draft_reference"]

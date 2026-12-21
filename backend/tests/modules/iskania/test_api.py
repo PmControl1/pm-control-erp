@@ -1,11 +1,12 @@
 """The payment-request workflow through the API, against a real database and a mocked model.
 
-Covers the first demonstration end to end: an administrator enables a project
-against a test copy of its register; an engineer uploads an invoice and a
-protocol in either order; the website proposes one request with a source for
-each monetary field; the engineer corrects and confirms; the result is one PDF
-and a filled register copy; reopening shows the same request; confirming again
-creates no second record. Every document and value is invented.
+Covers the simple flow end to end: nobody sets a project up; an engineer picks
+a project they can open, uploads an invoice and a protocol in either order (or
+photos of pages); the website proposes one request with a source for each
+monetary field; the engineer corrects and confirms; the result is one PDF, the
+cover followed by the original pages; reopening shows the same request;
+confirming again creates no second record. Every document and value is
+invented.
 """
 
 from __future__ import annotations
@@ -15,13 +16,13 @@ import io
 import uuid
 
 from httpx import AsyncClient
+from PIL import Image
 from pypdf import PdfReader
 
 from app.modules.iskania.synthetic import SyntheticInvoice, invoice_pdf, protocol_pdf
 from tests.modules.iskania.conftest import (
     BASE,
     MockModel,
-    configure_project,
     invoice_reading,
     protocol_reading,
     wait_for_batch,
@@ -32,13 +33,19 @@ async def _upload(client: AsyncClient, headers: dict, project_id: str, files: li
     return await client.post(
         f"{BASE}/batches",
         data={"project_id": project_id},
-        files=[("files", (name, data, "application/pdf")) for name, data in files],
+        files=[("files", (name, data, "application/octet-stream")) for name, data in files],
         headers=headers,
     )
 
 
 def _docs(number: str) -> list[tuple[str, bytes]]:
     return [("protokol.pdf", protocol_pdf()), (f"faktura-{number}.pdf", invoice_pdf(SyntheticInvoice(number=number)))]
+
+
+def _photo(size: tuple[int, int] = (1200, 1600)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", size, "white").save(buffer, format="JPEG")
+    return buffer.getvalue()
 
 
 async def _processed_request(client: AsyncClient, headers: dict, project: str, model: MockModel, number: str) -> dict:
@@ -84,47 +91,36 @@ class TestAccess:
         assert r.json()["is_admin"] is False
         assert "test-key" not in r.text
 
-    async def test_settings_are_admin_only(self, client, engineer, project, settings) -> None:
-        r = await client.put(f"{BASE}/projects/{project}/settings", json={"config": {}}, headers=engineer)
-        assert r.status_code == 403
+    async def test_every_project_the_engineer_can_open_is_ready_without_setup(
+        self, client, engineer, outsider, project, settings
+    ) -> None:
+        mine = (await client.get(f"{BASE}/projects", headers=engineer)).json()["items"]
+        assert project in [p["project_id"] for p in mine]
+        assert all(p["project_name"] for p in mine)
+        theirs = (await client.get(f"{BASE}/projects", headers=outsider)).json()["items"]
+        assert project not in [p["project_id"] for p in theirs]
 
-    async def test_engineer_sees_only_enabled_projects(self, client, admin, engineer, project, settings) -> None:
-        await configure_project(client, admin, project, enable=False)
-        ids = [p["project_id"] for p in (await client.get(f"{BASE}/projects", headers=engineer)).json()["items"]]
-        assert project not in ids
-        r = await _upload(client, engineer, project, _docs("0000000990"))
-        assert r.status_code == 409
-        assert r.json()["detail"]["code"] == "iskania_project_not_enabled"
-        await client.post(f"{BASE}/projects/{project}/enable", json={"enabled": True}, headers=admin)
-        ids = [p["project_id"] for p in (await client.get(f"{BASE}/projects", headers=engineer)).json()["items"]]
-        assert project in ids
-
-    async def test_enabling_needs_a_complete_verified_profile(self, client, admin, project, settings) -> None:
-        r = await client.put(
-            f"{BASE}/projects/{project}/settings", json={"config": {"display_name": "Само име"}}, headers=admin
-        )
-        assert r.status_code == 200
-        r = await client.post(f"{BASE}/projects/{project}/enable", json={"enabled": True}, headers=admin)
-        assert r.status_code == 409
-        assert "verification" in r.json()["detail"]["params"]["missing"]
+    async def test_the_old_setup_endpoints_are_gone(self, client, admin, project, settings) -> None:
+        for method, url in (
+            ("put", f"{BASE}/projects/{project}/settings"),
+            ("post", f"{BASE}/projects/{project}/enable"),
+            ("post", f"{BASE}/projects/{project}/verify"),
+        ):
+            r = await getattr(client, method)(url, json={}, headers=admin)
+            assert r.status_code in (404, 405), (url, r.status_code)
 
     async def test_an_outsider_cannot_list_open_or_download(
-        self, client, admin, engineer, outsider, project, mock_model
+        self, client, engineer, outsider, project, mock_model
     ) -> None:
-        await configure_project(client, admin, project)
         req = await _processed_request(client, engineer, project, mock_model, "0000000991")
         issued = await _resolve_and_confirm(client, engineer, req)
         batch_id = issued["batch_id"]
 
-        assert project not in [
-            p["project_id"] for p in (await client.get(f"{BASE}/projects", headers=outsider)).json()["items"]
-        ]
         assert (await client.get(f"{BASE}/requests", headers=outsider)).json()["total"] == 0
         assert (await client.get(f"{BASE}/requests?project_id={project}", headers=outsider)).status_code == 404
         for url in (
             f"{BASE}/requests/{req['id']}",
             f"{BASE}/requests/{req['id']}/files/pdf",
-            f"{BASE}/requests/{req['id']}/files/xlsx",
             f"{BASE}/batches/{batch_id}",
             f"{BASE}/batches/{batch_id}/pages/f1p1/image",
         ):
@@ -140,11 +136,8 @@ class TestAccess:
         assert (await _upload(client, outsider, project, _docs("0000000992"))).status_code == 404
 
 
-class TestFirstDemonstration:
-    async def test_scan_to_issued_request_with_pdf_and_register_copy(
-        self, client, admin, engineer, project, mock_model
-    ) -> None:
-        await configure_project(client, admin, project)
+class TestRequest:
+    async def test_scan_to_one_pdf_without_any_setup(self, client, engineer, project, mock_model) -> None:
         req = await _processed_request(client, engineer, project, mock_model, "0000004711")
 
         # One request, the invoice first, every money field with its source page.
@@ -153,6 +146,9 @@ class TestFirstDemonstration:
         assert req["fields"]["advance_applied"]["source"] == {"kind": "read_b", "page_id": "f1p1", "location": ""}
         assert req["fields"]["printed_tax_base"]["source"]["kind"] == "read_a+read_b"
         assert req["fields"]["payable"]["value"] == "11500.00"
+        # The person who uploaded is the requester; nothing else is asked for.
+        assert req["fields"]["requester"]["source"]["kind"] == "uploader"
+        assert req["fields"]["requester"]["value"].startswith("editor ")
         assert [b["code"] for b in req["blockers"]] == ["retention_confirm"]
         assert mock_model.calls.count("read_a") == 1 and mock_model.calls.count("read_b") == 1
 
@@ -190,27 +186,19 @@ class TestFirstDemonstration:
         key = uuid.uuid4().hex
         issued = await _resolve_and_confirm(client, engineer, req, key)
         assert issued["status"] == "issued"
-        assert issued["number_display"].startswith("ТЕСТ-")
+        assert issued["number_display"] == "1"
+        assert set(issued["outputs"]) == {"pdf", "cover"}
         assert issued["outputs"]["pdf"]["status"] == "done"
-        assert issued["outputs"]["excel"]["status"] == "done"
-        assert issued["outputs"]["excel"]["label"] == "Тестово копие на регистъра"
-        assert issued["register_row"] == 7
 
         pdf = await client.get(f"{BASE}/requests/{req['id']}/files/pdf", headers=engineer)
         reader = PdfReader(io.BytesIO(pdf.content))
         assert len(reader.pages) == 3
         cover_text = " ".join((reader.pages[0].extract_text() or "").replace("\u00a0", " ").split())
-        assert issued["number_display"] in cover_text and "11 400,00" in cover_text
+        assert "ИСКАНЕ ЗА ПЛАЩАНЕ № 1" in cover_text and "11 400,00" in cover_text
+        assert "ТЕСТОВО" not in cover_text
+        assert "Изготвил" in cover_text and "Одобрил" in cover_text
         assert "ФАКТУРА" in (reader.pages[1].extract_text() or "")
-        xlsx = await client.get(f"{BASE}/requests/{req['id']}/files/xlsx", headers=engineer)
-        assert xlsx.content[:2] == b"PK"
-        from openpyxl import load_workbook
-
-        ws = load_workbook(io.BytesIO(xlsx.content))["Регистър"]
-        assert ws["A7"].value == issued["number_display"]
-        assert ws["C7"].value == "0000004711"
-        assert ws["O7"].value == -600
-        assert ws["M7"].value == "=X7*1"
+        assert (await client.get(f"{BASE}/requests/{req['id']}/files/xlsx", headers=engineer)).status_code == 404
 
         # Confirming again, with the same key or another: no second record or number.
         for again in (key, uuid.uuid4().hex):
@@ -224,7 +212,7 @@ class TestFirstDemonstration:
             assert r.json()["issue_version"] == 1
         register = (await client.get(f"{BASE}/requests?project_id={project}", headers=engineer)).json()
         assert register["total"] == 1
-        assert register["items"][0]["has_pdf"] and register["items"][0]["has_excel"]
+        assert register["items"][0]["has_pdf"]
 
         # An issued request is frozen.
         r = await client.patch(
@@ -234,8 +222,43 @@ class TestFirstDemonstration:
         )
         assert r.status_code == 409
 
-    async def test_duplicate_upload_has_a_visible_outcome(self, client, admin, engineer, project, mock_model) -> None:
-        await configure_project(client, admin, project)
+        # The next request of the project gets the next number.
+        second = await _processed_request(client, engineer, project, mock_model, "0000004712")
+        assert (await _resolve_and_confirm(client, engineer, second))["number_display"] == "2"
+
+    async def test_photos_of_pages_are_accepted_beside_pdfs(self, client, engineer, project, mock_model) -> None:
+        mock_model.read_a = {
+            "f1p1": invoice_reading("f1p1", "0000000901"),
+            "f2p1": protocol_reading("f2p1"),
+        }
+        files = [
+            ("faktura.pdf", invoice_pdf(SyntheticInvoice(number="0000000901"))),
+            ("protokol.jpg", _photo()),
+        ]
+        r = await _upload(client, engineer, project, files)
+        assert r.status_code == 202, r.text
+        batch = r.json()
+        assert [f["name"] for f in batch["files"]] == ["faktura.pdf", "protokol.pdf"]
+        assert [f["page_count"] for f in batch["files"]] == [1, 1]
+        batch = await wait_for_batch(client, engineer, batch["id"])
+        req = (await client.get(f"{BASE}/requests/{batch['requests'][0]['id']}", headers=engineer)).json()
+        issued = await _resolve_and_confirm(client, engineer, req)
+        pdf = await client.get(f"{BASE}/requests/{req['id']}/files/pdf", headers=engineer)
+        assert issued["outputs"]["pdf"]["status"] == "done"
+        assert len(PdfReader(io.BytesIO(pdf.content)).pages) == 3
+
+        # The same photo again is recognised as the same upload.
+        again = await _upload(client, engineer, project, files)
+        assert again.status_code == 409
+        assert again.json()["detail"]["code"] == "iskania_duplicate_upload"
+
+    async def test_a_file_that_is_neither_pdf_nor_photo_is_refused(self, client, engineer, project, settings) -> None:
+        r = await _upload(client, engineer, project, [("notes.txt", "бележка".encode())])
+        assert r.status_code == 415
+        assert r.json()["detail"]["code"] == "iskania_file_type"
+        assert r.json()["detail"]["params"]["file"] == "notes.txt"
+
+    async def test_duplicate_upload_has_a_visible_outcome(self, client, engineer, project, mock_model) -> None:
         mock_model.read_a = {"f1p1": protocol_reading("f1p1"), "f2p1": invoice_reading("f2p1", "0000000777")}
         first = await _upload(client, engineer, project, _docs("0000000777"))
         assert first.status_code == 202
@@ -244,14 +267,12 @@ class TestFirstDemonstration:
         assert again.json()["detail"]["code"] == "iskania_duplicate_upload"
         assert again.json()["detail"]["params"]["batch_id"] == first.json()["id"]
 
-    async def test_unreadable_upload_is_refused_with_a_reason(self, client, admin, engineer, project, settings) -> None:
-        await configure_project(client, admin, project)
+    async def test_unreadable_upload_is_refused_with_a_reason(self, client, engineer, project, settings) -> None:
         r = await _upload(client, engineer, project, [("bad.pdf", b"%PDF-1.4 broken")])
         assert r.status_code == 422
         assert r.json()["detail"]["code"] == "iskania_pdf_unreadable"
 
-    async def test_mismatched_client_is_shown_and_blocks(self, client, admin, engineer, project, mock_model) -> None:
-        await configure_project(client, admin, project)
+    async def test_any_client_is_accepted(self, client, engineer, project, mock_model) -> None:
         mock_model.read_a = {
             "f1p1": protocol_reading("f1p1"),
             "f2p1": invoice_reading("f2p1", "0000000555", client_eik="111222333"),
@@ -259,20 +280,13 @@ class TestFirstDemonstration:
         r = await _upload(client, engineer, project, _docs("0000000555"))
         batch = await wait_for_batch(client, engineer, r.json()["id"])
         req = (await client.get(f"{BASE}/requests/{batch['requests'][0]['id']}", headers=engineer)).json()
-        mismatch = [b for b in req["blockers"] if b["code"] == "client_mismatch"]
-        assert mismatch and not mismatch[0]["acknowledgeable"]
-        r = await client.post(
-            f"{BASE}/requests/{req['id']}/confirm",
-            json={"expected_version": req["row_version"], "idempotency_key": uuid.uuid4().hex},
-            headers=engineer,
-        )
-        assert r.status_code == 422
-        assert r.json()["detail"]["code"] == "iskania_blocked"
+        assert req["fields"]["client_eik"]["value"] == "111222333"
+        assert [b["code"] for b in req["blockers"]] == ["retention_confirm"]
+        assert (await _resolve_and_confirm(client, engineer, req))["status"] == "issued"
 
     async def test_without_external_processing_the_upload_goes_to_manual_review(
-        self, client, admin, engineer, project, mock_model, settings, monkeypatch
+        self, client, engineer, project, mock_model, settings, monkeypatch
     ) -> None:
-        await configure_project(client, admin, project)
         monkeypatch.setattr(settings, "iskania_allow_external_processing", False)
         r = await _upload(client, engineer, project, _docs("0000000444"))
         batch = await wait_for_batch(client, engineer, r.json()["id"])
@@ -282,6 +296,7 @@ class TestFirstDemonstration:
         assert req["review_flags"] == ["manual_entry"]
         assert {p["page_id"] for p in req["pages"]} == {"f1p1", "f2p1"}
         assert req["fields"]["payable"]["state"] == "unknown"
+        assert req["fields"]["requester"]["source"]["kind"] == "uploader"
         # The engineer can still complete it by hand.
         fields = {
             "supplier_name": {"value": "Изпълнител Пример ЕООД"},
@@ -309,11 +324,10 @@ class TestFirstDemonstration:
         assert r.json()["blockers"] == []
 
     async def test_failed_reading_is_visible_and_retryable(
-        self, client, admin, engineer, project, mock_model, monkeypatch
+        self, client, engineer, project, mock_model, monkeypatch
     ) -> None:
         import app.modules.iskania.pipeline as pipeline
 
-        await configure_project(client, admin, project)
         monkeypatch.setattr(pipeline, "MAX_ATTEMPTS", 1)
         mock_model.fail_with = 401
         r = await _upload(client, engineer, project, _docs("0000000333"))
@@ -330,36 +344,33 @@ class TestFirstDemonstration:
 
 
 class TestOutputsAndRetries:
-    async def test_register_failure_after_pdf_is_retried_without_a_new_reading_or_number(
-        self, client, admin, engineer, project, mock_model, monkeypatch
+    async def test_failed_pdf_is_retried_without_a_new_reading_or_number(
+        self, client, engineer, project, mock_model, monkeypatch
     ) -> None:
         import app.modules.iskania.outputs as outputs
-        from app.modules.iskania.workbook import WorkbookError
+        from app.modules.iskania.assembly import AssemblyError
 
-        await configure_project(client, admin, project)
         req = await _processed_request(client, engineer, project, mock_model, "0000000222")
-        real = outputs.fill_request
+        real = outputs.assemble
 
         def broken(*a, **k):
-            raise WorkbookError("verification_failed", "simulated")
+            raise AssemblyError(["simulated"])
 
-        monkeypatch.setattr(outputs, "fill_request", broken)
+        monkeypatch.setattr(outputs, "assemble", broken)
         issued = await _resolve_and_confirm(client, engineer, req)
-        assert issued["outputs"]["pdf"]["status"] == "done"
-        assert issued["outputs"]["excel"]["status"] == "failed"
-        assert issued["outputs"]["excel"]["error_code"] == "verification_failed"
+        assert issued["outputs"]["pdf"]["status"] == "failed"
+        assert issued["outputs"]["pdf"]["error_code"] == "assembly_failed"
         calls_before = list(mock_model.calls)
 
-        monkeypatch.setattr(outputs, "fill_request", real)
+        monkeypatch.setattr(outputs, "assemble", real)
         r = await client.post(f"{BASE}/requests/{req['id']}/outputs/retry", headers=engineer)
         assert r.status_code == 200, r.text
         retried = r.json()
-        assert retried["outputs"]["excel"]["status"] == "done"
+        assert retried["outputs"]["pdf"]["status"] == "done"
         assert retried["number"] == issued["number"]
         assert mock_model.calls == calls_before
 
-    async def test_simultaneous_confirmations_issue_once(self, client, admin, engineer, project, mock_model) -> None:
-        await configure_project(client, admin, project)
+    async def test_simultaneous_confirmations_issue_once(self, client, engineer, project, mock_model) -> None:
         req = await _processed_request(client, engineer, project, mock_model, "0000000111")
         resolutions = [{"id": d["id"], "note": "проверено"} for d in req["blockers"] if d["acknowledgeable"]]
         req = (
@@ -383,7 +394,7 @@ class TestOutputsAndRetries:
         from sqlalchemy import func, select
 
         from app.database import async_session_factory
-        from app.modules.iskania.models import IskaniaRegisterRevision, IskaniaRequest
+        from app.modules.iskania.models import IskaniaRequest
 
         async with async_session_factory() as session:
             count = (
@@ -393,21 +404,9 @@ class TestOutputsAndRetries:
                     )
                 )
             ).scalar_one()
-            revisions = (
-                (
-                    await session.execute(
-                        select(IskaniaRegisterRevision).where(IskaniaRegisterRevision.project_id == uuid.UUID(project))
-                    )
-                )
-                .scalars()
-                .all()
-            )
         assert count == 1
-        rows = [r for rev in revisions for r in rev.rows]
-        assert len({r["row"] for r in rows if r["request_id"] == req["id"]}) == 1
 
-    async def test_reopen_and_reissue_keeps_number_and_row(self, client, admin, engineer, project, mock_model) -> None:
-        await configure_project(client, admin, project)
+    async def test_reopen_and_reissue_keeps_the_number(self, client, engineer, project, mock_model) -> None:
         req = await _processed_request(client, engineer, project, mock_model, "0000000666")
         issued = await _resolve_and_confirm(client, engineer, req)
         r = await client.post(f"{BASE}/requests/{req['id']}/reopen", headers=engineer)
@@ -426,32 +425,25 @@ class TestOutputsAndRetries:
         again = await _resolve_and_confirm(client, engineer, r.json())
         assert again["number"] == issued["number"]
         assert again["issue_version"] == 2
-        assert again["register_row"] == issued["register_row"]
-        assert again["register_revision"] > issued["register_revision"]
+        assert again["outputs"]["pdf"]["status"] == "done"
 
-    async def test_batch_export_gives_a_zip_and_the_cumulative_workbook(
-        self, client, admin, engineer, project, mock_model
-    ) -> None:
-        await configure_project(client, admin, project)
+    async def test_batch_export_gives_a_zip_of_the_pdfs(self, client, engineer, project, mock_model) -> None:
         req = await _processed_request(client, engineer, project, mock_model, "0000000888")
         issued = await _resolve_and_confirm(client, engineer, req)
         r = await client.post(f"{BASE}/batches/{issued['batch_id']}/export", headers=engineer)
         assert r.status_code == 200, r.text
-        assert r.json()["zip_ready"] and r.json()["workbook_ready"]
+        assert r.json()["zip_ready"]
         z = await client.get(f"{BASE}/batches/{issued['batch_id']}/export/zip", headers=engineer)
         import zipfile
 
         names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
         assert len(names) == 1 and names[0].endswith(".pdf")
-        x = await client.get(f"{BASE}/batches/{issued['batch_id']}/export/xlsx", headers=engineer)
-        assert x.content[:2] == b"PK"
 
 
 class TestSignedCover:
     async def test_signed_first_page_is_matched_then_replaces_only_the_cover(
-        self, client, admin, engineer, project, mock_model
+        self, client, engineer, project, mock_model
     ) -> None:
-        await configure_project(client, admin, project)
         req = await _processed_request(client, engineer, project, mock_model, "0000000321")
         issued = await _resolve_and_confirm(client, engineer, req)
         cover = await client.get(f"{BASE}/requests/{req['id']}/files/cover", headers=engineer)
@@ -490,10 +482,7 @@ class TestSignedCover:
         pdf = await client.get(f"{BASE}/requests/{req['id']}/files/pdf", headers=engineer)
         assert len(PdfReader(io.BytesIO(pdf.content)).pages) == 3
 
-    async def test_a_signature_for_an_earlier_version_is_refused(
-        self, client, admin, engineer, project, mock_model
-    ) -> None:
-        await configure_project(client, admin, project)
+    async def test_a_signature_for_an_earlier_version_is_refused(self, client, engineer, project, mock_model) -> None:
         req = await _processed_request(client, engineer, project, mock_model, "0000000432")
         await _resolve_and_confirm(client, engineer, req)
         cover = (await client.get(f"{BASE}/requests/{req['id']}/files/cover", headers=engineer)).content

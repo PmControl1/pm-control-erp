@@ -43,7 +43,6 @@ def _cover(**kw) -> CoverData:
         ],
         "verification_code": verification_code("1b0c3b1e-0000-4000-8000-000000000000", 1, "11500.00", "0000004711"),
         "footer": "PM Project Management",
-        "test_mark": "ТЕСТОВО КОПИЕ",
     }
     data.update(kw)
     return CoverData(**data)

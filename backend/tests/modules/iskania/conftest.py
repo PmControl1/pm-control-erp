@@ -1,7 +1,8 @@
 """Fixtures for the payment-request API suites: one app, three people, a mocked model.
 
-People: an administrator who configures projects, an engineer (editor) who owns
-the project and works on it, and an outsider (editor) with no access to it.
+People: an administrator, an engineer (editor) who owns the project and works
+on it, and an outsider (editor) with no access to it. No project is set up
+first: any project the engineer can open is ready for requests.
 
 The model is never called. ``mock_model`` swaps the reader the pipeline and the
 signed-cover check use for one whose transport answers from invented readings,
@@ -23,7 +24,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 
 from app.modules.iskania.anthropic_reader import AnthropicReader
-from tests.modules.iskania.factories import CLIENT, page
+from tests.modules.iskania.factories import page
 
 BASE = "/api/v1/iskania"
 
@@ -115,79 +116,7 @@ def settings(app_instance, monkeypatch):
     monkeypatch.setattr(s, "iskania_enabled", True)
     monkeypatch.setattr(s, "iskania_anthropic_api_key", SecretStr("test-key-never-sent"))
     monkeypatch.setattr(s, "iskania_allow_external_processing", True)
-    monkeypatch.setattr(s, "iskania_register_mode", "copy")
     return s
-
-
-def register_template() -> bytes:
-    from tests.modules.iskania.test_workbook import _template
-
-    return _template(filled_rows=1, image=False)
-
-
-REGISTER = {
-    "worksheet": "Регистър",
-    "header_row": 5,
-    "header_fingerprint": {"A": "№ искане", "C": "№ фактура"},
-    "first_row": 6,
-    "last_row": 12,
-    "columns": {
-        "request_number": "A",
-        "invoice_date": "B",
-        "invoice_number": "C",
-        "client": "D",
-        "supplier": "G",
-        "budget_article": "I",
-        "payment_type": "K",
-        "advance": "N",
-        "guarantee": "O",
-        "work_amount": "X",
-    },
-    "formula_columns": ["J", "M", "Q", "S"],
-    "signs": {"advance": -1, "guarantee": -1},
-}
-
-PROFILE = {
-    "display_name": "Обект Пример",
-    "clients": [{"name": "Възложител Пример АД", "eik": CLIENT}],
-    "subprojects": ["Секция А"],
-    "manager": "Ръководител Пример",
-    "requesters": ["инж. Пример"],
-    "default_requester": "инж. Пример",
-    "approvers": [
-        {"role": "prepared", "name": "Пример Едно", "title": "инженер"},
-        {"role": "approved", "name": "Пример Две", "title": "управител"},
-    ],
-    "budget_codes": [{"code": "02-100", "activity": "Груб строеж"}],
-    "payment_types": [{"code": "СМР", "label": "Строително-монтажни работи"}],
-    "register": REGISTER,
-}
-
-
-async def configure_project(
-    client: AsyncClient, admin: dict[str, str], project_id: str, *, enable: bool = True
-) -> dict[str, Any]:
-    r = await client.put(f"{BASE}/projects/{project_id}/settings", json={"config": PROFILE}, headers=admin)
-    assert r.status_code == 200, r.text
-    r = await client.post(
-        f"{BASE}/projects/{project_id}/template",
-        files={"file": ("register.xlsx", register_template(), "application/octet-stream")},
-        headers=admin,
-    )
-    assert r.status_code == 200, r.text
-    r = await client.post(f"{BASE}/projects/{project_id}/sample", headers=admin)
-    assert r.status_code == 200, r.text
-    assert r.json()["workbook"] is True, r.json()
-    r = await client.post(
-        f"{BASE}/projects/{project_id}/verify",
-        json={"note": "ok", "excel_checked": True, "mapping_verified": True},
-        headers=admin,
-    )
-    assert r.status_code == 200, r.text
-    if enable:
-        r = await client.post(f"{BASE}/projects/{project_id}/enable", json={"enabled": True}, headers=admin)
-        assert r.status_code == 200, r.text
-    return r.json()
 
 
 @pytest_asyncio.fixture
