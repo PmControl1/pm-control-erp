@@ -56,5 +56,12 @@ jobs:
           uv pip compile backend/pyproject.toml
           --extra server --extra semantic-clients
           --python-version 3.12 -q -o "$RUNNER_TEMP/image-requirements.txt"
+      # CVE-2026-137940: Pillow's ImageMath crashes on INT32_MIN / -1. No fixed
+      # release exists (13.0.0 is the latest and is affected), and nothing in
+      # backend/app uses ImageMath. Remove the exception, and raise the Pillow
+      # floor in pyproject.toml, once a fixed version is out.
       - name: Audit it
-        run: pip-audit -r "$RUNNER_TEMP/image-requirements.txt" --no-deps --disable-pip --progress-spinner off
+        run: >-
+          pip-audit -r "$RUNNER_TEMP/image-requirements.txt"
+          --no-deps --disable-pip --progress-spinner off
+          --ignore-vuln CVE-2026-137940
