@@ -137,11 +137,42 @@ def test_existing_cover_is_kept_for_comparison_not_attached() -> None:
 def test_unclassified_page_is_held_not_dropped() -> None:
     readings = {
         "f1p1": page("f1p1", "invoice", doc_number="901"),
-        "f2p1": page("f2p1", "unknown"),
+        "f2p1": page("f2p1", "invoice", doc_number="902", supplier_eik=SUPPLIER_B),
+        "f3p1": page("f3p1", "unknown"),
+        "f4p1": page("f4p1", "protocol", doc_number="77", supplier_eik="999000444"),
     }
-    result = group_pages(refs("f1p1", "f2p1"), readings)
-    assert {"page_id": "f2p1", "state": "held", "reason": "unclassified", "candidates": []} in result.pool
-    assert sorted(_all_pages(result)) == ["f1p1", "f2p1"]
+    result = group_pages(refs("f1p1", "f2p1", "f3p1", "f4p1"), readings)
+    assert {"page_id": "f3p1", "state": "held", "reason": "unclassified", "candidates": []} in result.pool
+    assert {"page_id": "f4p1", "state": "held", "reason": "no_invoice", "candidates": []} in result.pool
+    assert sorted(_all_pages(result)) == ["f1p1", "f2p1", "f3p1", "f4p1"]
+
+
+def test_with_one_invoice_every_other_page_of_the_upload_joins_it() -> None:
+    readings = {
+        "f1p1": page("f1p1", "invoice", doc_number="903"),
+        "f2p1": page("f2p1", "protocol", doc_number="19-6", supplier_eik=SUPPLIER_B),  # read the wrong party
+        "f3p1": page("f3p1", "unknown"),
+        "f4p1": page("f4p1", "invoice", doc_number="903"),  # the same invoice photographed twice
+    }
+    result = group_pages(refs("f1p1", "f2p1", "f3p1", "f4p1"), readings)
+    assert len(result.groups) == 1
+    g = result.groups[0]
+    assert [p["page_id"] for p in g.pages] == ["f1p1", "f2p1", "f3p1"]
+    assert all(p["state"] == "included" for p in g.pages)
+    assert {"page_id": "f2p1", "how": "single_invoice"} in g.links
+    assert result.pool == [{"page_id": "f4p1", "state": "excluded", "reason": "duplicate_copy", "candidates": []}]
+
+
+def test_pages_photographed_one_by_one_stay_one_document() -> None:
+    readings = {
+        "f1p1": page("f1p1", "invoice", doc_number="904"),
+        "f2p1": page("f2p1", "invoice_continuation"),
+        "f3p1": page("f3p1", "invoice", doc_number="905", supplier_eik=SUPPLIER_B),
+        "f4p1": page("f4p1", "invoice_continuation"),
+    }
+    result = group_pages(refs("f1p1", "f2p1", "f3p1", "f4p1"), readings)
+    assert [[p["page_id"] for p in g.pages] for g in result.groups] == [["f1p1", "f2p1"], ["f3p1", "f4p1"]]
+    assert result.pool == []
 
 
 def test_second_copy_of_an_invoice_is_excluded_with_reason() -> None:
@@ -184,6 +215,8 @@ def test_every_page_comes_back_exactly_once() -> None:
     assert sorted(_all_pages(result)) == sorted(ids)
     assert len(_all_pages(result)) == len(ids)
     held = {p["page_id"]: p["reason"] for p in result.pool}
-    assert held["f3p2"] == "existing_cover_unmatched"
-    assert held["f4p1"] == "no_invoice"
+    # The cover of another request stays out; with one invoice in the upload
+    # everything else joins it, even a protocol that names another supplier.
+    assert held == {"f3p2": "existing_cover_unmatched"}
+    assert {"page_id": "f4p1", "how": "single_invoice"} in result.groups[0].links
     assert SUPPLIER_A  # keeps the import meaningful for readers

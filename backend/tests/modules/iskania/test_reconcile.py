@@ -5,7 +5,14 @@ from __future__ import annotations
 import copy
 from decimal import Decimal
 
-from app.modules.iskania.reconcile import build_fields, empty_fields, open_blockers, recompute, with_requester
+from app.modules.iskania.reconcile import (
+    build_fields,
+    empty_fields,
+    open_blockers,
+    open_warnings,
+    recompute,
+    with_requester,
+)
 from tests.modules.iskania.factories import CLIENT, page, reading_b
 
 PROFILE = {
@@ -196,3 +203,30 @@ def test_page_issues_and_missing_fields_are_blockers() -> None:
     assert ("missing_field", "invoice_number") in codes
     assert ("unknown_value", "work_amount") in codes
     assert payable is None
+
+
+def test_what_the_second_reading_noticed_is_a_warning_not_a_blocker() -> None:
+    readings = {"f1p1": _invoice()}
+    note = "Фактурата се позовава на протокол, който не е приложен."
+    fields, dis = build_fields(
+        _group(("f1p1", "invoice")), readings, reading_b(work_amount="10 000,00", concerns=[note]), PROFILE
+    )
+    _, dis, _ = _settle(fields, dis)
+    assert "reading_concern" not in {d["code"] for d in open_blockers(dis)}
+    assert [w["params"]["text"] for w in open_warnings(dis)] == [note]
+
+
+def test_a_note_stored_as_blocking_by_an_earlier_version_no_longer_blocks() -> None:
+    stored = {
+        "id": "reading_concern",
+        "code": "reading_concern",
+        "field": "",
+        "blocking": True,
+        "params": {"text": "x"},
+        "acknowledgeable": True,
+        "resolved": False,
+        "resolution": None,
+        "origin": "reading",
+    }
+    assert open_blockers([stored]) == []
+    assert open_warnings([stored])[0]["blocking"] is False

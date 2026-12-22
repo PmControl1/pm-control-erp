@@ -54,7 +54,7 @@ from app.modules.iskania.errors import refuse
 from app.modules.iskania.jobs import schedule
 from app.modules.iskania.models import IskaniaBatch, IskaniaRequest
 from app.modules.iskania.outputs import run_pending_outputs
-from app.modules.iskania.reconcile import open_blockers
+from app.modules.iskania.reconcile import open_blockers, open_warnings
 from app.modules.iskania.schemas import (
     AssignPageBody,
     BatchFile,
@@ -507,6 +507,7 @@ async def _request_response(service: IskaniaService, req: IskaniaRequest) -> Req
         fields=req.fields or {},
         disagreements=req.disagreements or [],
         blockers=open_blockers(req.disagreements or []) if req.status != "issued" else [],
+        warnings=open_warnings(req.disagreements or []) if req.status != "issued" else [],
         corrections=list(req.corrections or [])[-100:],
         pages=list(req.pages or []),
         notes=req.notes,

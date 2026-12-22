@@ -14,6 +14,12 @@ strength: an explicit reference between their numbers; the continuation of an
 invoice onto a following page; and supplier together with period together with
 a comparable amount, all three. Supplier and amount alone are never enough,
 because two equal invoices from one supplier are an everyday case.
+
+An upload with exactly one invoice is one request: every other page that is
+not a second copy or an old cover joins it, recognised or not, flagged so the
+review shows which pages joined only for that reason. A page photographed on
+its own (a one-page file) continues the document of the file before it, so a
+two-page invoice or protocol taken as two photos stays one document.
 """
 
 from __future__ import annotations
@@ -198,6 +204,28 @@ def group_pages(
             for pid in doc.pages:
                 pool.append({"page_id": pid, "state": "held", "reason": reason, "candidates": cand_idx})
 
+    if len(groups) == 1 and len(invoices) == 1:
+        # One invoice in the upload: everything else that was uploaded with it
+        # belongs to it. Held pages join; second copies and covers of other
+        # requests stay out.
+        only = groups[0]
+        kept = []
+        for entry in pool:
+            if entry["state"] != "held" or entry["reason"] == "existing_cover_unmatched":
+                kept.append(entry)
+                continue
+            reading = readings.get(entry["page_id"])
+            only.pages.append(
+                {
+                    "page_id": entry["page_id"],
+                    "doc_type": reading.doc_type if reading and reading.doc_type != "unknown" else "supporting",
+                    "state": "included",
+                    "reason": "",
+                }
+            )
+            only.links.append({"page_id": entry["page_id"], "how": "single_invoice"})
+        pool = kept
+
     for g in groups:
         _flag_versions(g, readings)
         g.pages = _sorted_pages(g.pages, attachment_order, {p.page_id: p.order for p in ordered})
@@ -212,10 +240,17 @@ def _documents(ordered: list[PageRef], readings: dict[str, PageReading]) -> list
     docs: list[_Doc] = []
     last_in_file: dict[int, _Doc] = {}
     invoices_by_number: dict[str, _Doc] = {}
+    pages_in_file: dict[int, int] = {}
+    for ref in ordered:
+        pages_in_file[ref.file_index] = pages_in_file.get(ref.file_index, 0) + 1
     for ref in ordered:
         reading = readings[ref.page_id]
         kind = reading.doc_type
         prev = last_in_file.get(ref.file_index)
+        if prev is None and pages_in_file[ref.file_index] == 1 and docs:
+            # A page uploaded on its own, as a photo usually is, continues what
+            # was uploaded just before it.
+            prev = docs[-1]
 
         if kind == "invoice_continuation":
             target = invoices_by_number.get(norm_number(reading.continues_doc_number or reading.doc_number))

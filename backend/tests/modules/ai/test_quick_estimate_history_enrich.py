@@ -40,14 +40,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-# Eager-import the model namespaces the suite touches so Base.metadata sees a
-# coherent table set when create_all runs.
-import app.modules.ai.models  # noqa: E402,F401
-import app.modules.boq.models  # noqa: E402,F401
-import app.modules.costs.models  # noqa: E402,F401
-import app.modules.projects.models  # noqa: E402,F401
-import app.modules.teams.models  # noqa: E402,F401
-import app.modules.users.models  # noqa: E402,F401
+from tests._pg import _import_all_models
 
 # ── Schema bootstrap (no ASGI client needed) ───────────────────────────────
 
@@ -57,6 +50,9 @@ async def schema():
     """Create all ORM tables once for the module against the embedded cluster."""
     from app.database import Base, engine
 
+    # create_all covers every table any collected test file has registered, so
+    # each foreign key's target must be registered too, whatever else is run.
+    _import_all_models()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield

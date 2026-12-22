@@ -6,7 +6,7 @@
  * version it was looking at.
  */
 
-import { API_BASE, apiGet, apiPatch, apiPost, extractErrorMessageFromBody, fetchWithAuth } from '@/shared/lib/api';
+import { API_BASE, ApiError, apiGet, apiPatch, apiPost, extractErrorMessageFromBody, fetchWithAuth } from '@/shared/lib/api';
 
 export const ISKANIA_BASE = '/v1/iskania';
 
@@ -102,6 +102,8 @@ export interface IskaniaRequest {
   fields: Record<string, MoneyField | TextField | Adjustment[] | undefined>;
   disagreements: Disagreement[];
   blockers: Disagreement[];
+  /** Noticed by the readings; shown to look at, never in the way of "Generate". */
+  warnings: Disagreement[];
   corrections: { at: string; by: string; field: string; note: string }[];
   pages: RequestPage[];
   notes: string;
@@ -228,6 +230,19 @@ export class IskaniaError extends Error {
   ) {
     super(message);
   }
+}
+
+/**
+ * The server's refusal code (``iskania_version_conflict`` and the like), from
+ * either client: uploads go through `send` below, edits through `apiPatch`.
+ */
+export function errorCode(e: unknown): string | null {
+  if (e instanceof IskaniaError) return e.code;
+  if (e instanceof ApiError) {
+    const detail = (e.body as { detail?: { code?: string } } | null)?.detail;
+    return typeof detail === 'object' && detail ? (detail.code ?? null) : null;
+  }
+  return null;
 }
 
 async function send<T>(path: string, init: RequestInit): Promise<T> {

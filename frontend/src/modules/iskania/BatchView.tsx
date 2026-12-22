@@ -42,6 +42,8 @@ export function BatchView({
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['iskania', 'batch', batchId] });
     queryClient.invalidateQueries({ queryKey: ['iskania', 'batches'] });
+    // Moving a page changes the requests it leaves and joins.
+    queryClient.invalidateQueries({ queryKey: ['iskania', 'request'] });
   };
   const onError = (e: unknown) =>
     addToast({ type: 'error', title: t('iskania.action_failed', { defaultValue: 'That did not work' }), message: e instanceof Error ? e.message : String(e) });
