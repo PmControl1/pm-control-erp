@@ -72,6 +72,9 @@ class WorkspaceAI:
 
 
 _current: WorkspaceAI | None = None
+#: Counts every change to ``_current``, so a refresh can tell that one landed
+#: while it was reading the database.
+_revision = 0
 _refresh_task: asyncio.Task[None] | None = None
 
 
@@ -81,8 +84,9 @@ def current() -> WorkspaceAI | None:
 
 
 def set_current(value: WorkspaceAI | None) -> None:
-    global _current
+    global _current, _revision
     _current = value
+    _revision += 1
 
 
 PUBLIC_AI_ERROR = "AI could not complete this request. Please try again or contact your workspace administrator."
@@ -123,12 +127,18 @@ async def load_row(session: AsyncSession) -> WorkspaceAIConfig | None:
 
 
 async def refresh() -> WorkspaceAI | None:
-    """Re-read the configuration from the database into this worker."""
+    """Re-read the configuration from the database into this worker.
+
+    A save or removal handled by this worker while the read is in flight is
+    newer than what was read, so it is kept and the read is dropped.
+    """
     from app.database import async_session_factory
 
+    revision = _revision
     async with async_session_factory() as session:
         row = await load_row(session)
-    set_current(from_row(row))
+    if _revision == revision:
+        set_current(from_row(row))
     return _current
 
 
