@@ -88,6 +88,10 @@ def drawn_runs(pdf_bytes: bytes, page_number: int = 0) -> list[Run]:
     end of their predecessor, which is where they are actually drawn. Without
     that, every bold label followed by a value reads as a cell overprinting
     itself.
+
+    pypdf reports the gap between two cells on one line as a space in front of
+    the second. Nothing draws that space, so it is left out of the width. A
+    space that opens a chained fragment is drawn and stays.
     """
     page = pypdf.PdfReader(io.BytesIO(pdf_bytes)).pages[page_number]
     found: list[Run] = []
@@ -100,8 +104,13 @@ def drawn_runs(pdf_bytes: bytes, page_number: int = 0) -> list[Run]:
         face = str(font_dict.get("/BaseFont", "") if isinstance(font_dict, dict) else "").lstrip("/")
         face = face.split("+", 1)[1] if "+" in face else face
         here = (tm[4] + cm[4], tm[5] + cm[5])
-        x0 = previous[1] if previous is not None and previous[0] == here else here[0]
-        x1 = x0 + stringWidth("".join(text.splitlines()), face, font_size)
+        drawn = "".join(text.splitlines())
+        if previous is not None and previous[0] == here:
+            x0 = previous[1]
+        else:
+            x0 = here[0]
+            drawn = drawn.removeprefix(" ")
+        x1 = x0 + stringWidth(drawn, face, font_size)
         previous = (here, x1)
         found.append(Run(text.strip(), x0, x1, here[1], font_size, face))
 

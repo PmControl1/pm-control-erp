@@ -134,8 +134,9 @@ def burn_pdf_stamp(
 
         writer = PdfWriter()
         for page in reader.pages:
-            page.merge_page(overlay_page)
-            writer.add_page(page)
+            # Merge into the writer's copy: pypdf 7 refuses to change a page
+            # that still belongs to a reader.
+            writer.add_page(page).merge_page(overlay_page)
         out = BytesIO()
         writer.write(out)
         return out.getvalue()

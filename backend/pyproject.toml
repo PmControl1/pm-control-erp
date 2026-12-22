@@ -153,8 +153,10 @@ dependencies = [
     # pypdf was imported but never declared, so a clean install only had it by
     # accident (transitively present in some environments, absent in others) -
     # which silently degraded the PDF stamp to the JSON sidecar fallback.
-    # 6.21.4 is the first release past the known advisories (it parses uploads).
-    "pypdf>=6.21.4,<7",
+    # It parses uploads, so the floor sits past its known advisories: 7.2.0 fixes
+    # CVE-2026-150312, and the releases up to 7.4.2 bound more of the memory a
+    # crafted file can claim.
+    "pypdf>=7.4.2,<8",
     # Image decoding for uploads, thumbnails and photo EXIF. It arrives with
     # reportlab and pdfplumber, but neither floors it past the known advisories
     # that 13.0.0 fixes, so the floor lives here.
