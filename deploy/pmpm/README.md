@@ -87,10 +87,12 @@ The shell scripts source `.env` as shell assignments. Single-quote values
 containing spaces or shell characters, for example
 `SMTP_PASSWORD='literal password with $ signs'`. Do not put commands in `.env`.
 
-The repository is private, so its images are too. Give the server read access
-once with a GitHub **classic** personal access token that has only the
-`read:packages` scope (github.com → Settings → Developer settings → Personal
-access tokens → Tokens (classic)):
+The repository is public. Never commit the firm's documents, names, amounts or
+a filled-in `.env` to it. Its image normally downloads without signing in. If
+`docker compose pull` answers `denied` or `unauthorized`, the image has been
+made private; give the server read access once with a GitHub **classic**
+personal access token that has only the `read:packages` scope (github.com →
+Settings → Developer settings → Personal access tokens → Tokens (classic)):
 
 ```bash
 docker login ghcr.io -u PmControl1     # paste the token as the password
