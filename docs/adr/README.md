@@ -17,6 +17,7 @@ architectural choices. Each file answers three questions:
 | [003](003-vector-match-service.md) | Accepted | Vector match service | — |
 | [2026-05-28](2026-05-28-partner-pack-architecture.md) | Accepted | Partner-pack architecture (Shape A, single-tenant, entry-points) | 2026-05-28 |
 | [004](004-case-role-marks-replace-portraits.md) | Accepted | Case role cells are drawn marks, not photographs | 2026-08-26 |
+| [005](005-one-product-for-one-firm.md) | Accepted | One product for one firm; the lab is frozen | 2026-12-22 |
 
 ## Writing a new ADR
 
