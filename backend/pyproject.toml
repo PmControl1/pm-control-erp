@@ -341,7 +341,7 @@ semantic = [
     # `<region>_workitems_costs_resources_DDC_CWICR.parquet`. polars'
     # `pl.scan_parquet()` mmap-backed lazy frame keeps lookup-by-rate_code
     # under 50 ms across 50K-row catalogues without loading everything.
-    "polars>=1.0.0,<2",
+    "polars>=2.2.0,<3",
 ]
 # Backwards-compat alias. Deprecated since v1.3.14 - prefer `[semantic]`.
 # Kept so existing `pip install openconstructionerp[ai]` commands still work.
